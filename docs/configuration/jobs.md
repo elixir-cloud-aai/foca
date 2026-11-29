@@ -119,7 +119,7 @@ change that:
 |---|---|---|
 | `task_acks_late` | `False` | Acknowledge after the task ran, so that the broker delivers it again if the worker's connection is lost before the acknowledgment |
 | `task_reject_on_worker_lost` | `False` | With `task_acks_late`, put the task back on the queue if the process running it dies (by default, it is acknowledged and marked as failed) |
-| `worker_prefetch_multiplier` | `4` | Messages each worker process fetches ahead; `1` suits long tasks, as fewer tasks then wait behind a running one |
+| `worker_prefetch_multiplier` | `4` | Messages each worker process fetches ahead; `1` suits long tasks, as fewer tasks then wait behind a running one, but see [Scheduled tasks and prefetch](#scheduled-tasks-and-prefetch) |
 
 `jobs` has no field for these settings. Set them on the app that
 `Foca.create_celery_app()` returns, in your worker entry point:
@@ -157,6 +157,60 @@ chart](../helm-chart.md), it is `worker.terminationGracePeriodSeconds`
 (default: 30 seconds). A worker must get the signal itself: start it directly
 (e.g., `command: [celery, --app, my_app.worker:celery_app, worker]`), not through a
 shell that doesn't pass signals on.
+
+## Scheduled tasks and prefetch
+
+A task sent with `countdown` or `eta` (e.g., a poll that schedules its
+successor) is delivered to a worker at once, and the worker holds the
+message, unacknowledged, until the task is due. A worker reserves at most
+concurrency x `worker_prefetch_multiplier` messages. With RabbitMQ 3, Celery
+widened this window for each held task. With RabbitMQ 4, it can't (kombu
+uses per-consumer prefetch limits, and a changed limit applies only to
+consumers created later), so held tasks use up the window: once they fill
+it, every other task, also new ones, waits in the queue until a held task is
+due. With the multiplier `1` recommended above and 2 processes, two
+scheduled tasks are enough. Apps that schedule tasks have two options:
+
+- **Size the window.** Set the multiplier so that concurrency x multiplier
+  exceeds the number of scheduled tasks a worker holds at once, but not far
+  beyond: a held message stays unacknowledged until it ran, and RabbitMQ
+  closes the channel of a consumer that holds one for longer than
+  `consumer_timeout` (30 minutes by default), which returns all of its
+  messages. A window only moves the limit; more scheduled tasks than it
+  holds bring the problem back, and the load is spread less evenly over
+  several workers.
+- **Use Celery's [native delayed
+  delivery](https://docs.celeryq.dev/en/stable/userguide/routing.html#native-delayed-delivery)**
+  (RabbitMQ only, from Celery 5.5). The message goes to delay queues and
+  reaches the work queue only when due, so no worker holds it. It needs a
+  quorum queue on a **topic** exchange: with the default queue (classic, on
+  a direct exchange), Celery logs "Direct exchanges are not supported with
+  native delayed delivery" and falls back to held tasks. Declare the queue
+  in your worker entry point, for example:
+
+  ```python
+  from kombu import Exchange, Queue
+
+  celery_app.conf.task_queues = [
+      Queue(
+          "my_app",
+          Exchange("my_app", type="topic"),
+          routing_key="my_app",
+          queue_arguments={"x-queue-type": "quorum"},
+      )
+  ]
+  celery_app.conf.task_default_queue = "my_app"
+  celery_app.conf.task_default_exchange = "my_app"
+  celery_app.conf.task_default_routing_key = "my_app"
+  ```
+
+  A classic queue can't be redeclared as a quorum queue, so use a new
+  queue name, and let workers also consume the old queue for a release so
+  that queued tasks still run. Native delayed delivery declares 28
+  additional queues, which costs broker memory and disk; it needs RabbitMQ
+  3.10 or later with quorum queues allowed (check this for an external
+  broker), and does not work with Redis or SQS, where scheduled tasks stay
+  with the worker.
 
 ::: foca.models.config.JobsConfig
     options:

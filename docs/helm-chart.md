@@ -873,8 +873,10 @@ broker's NetworkPolicy admits Flower through `<app>-broker-from-flower`.
   "my_app.worker:celery_app", "worker"]`, with the app's worker entry point;
   the petstore example has one, `worker.py`), and with the app's config
   overlay, MongoDB credentials and security contexts. `broker.enabled`
-  deploys RabbitMQ as the broker. Both need an existing Secret
-  (`broker.existingSecret`) with the key `broker-url`, passed to the app and
+  deploys RabbitMQ as the broker (RabbitMQ 4; for tasks scheduled with
+  `countdown` or `eta`, see [Scheduled tasks and
+  prefetch](configuration/jobs.md#scheduled-tasks-and-prefetch)). Both need an
+  existing Secret (`broker.existingSecret`) with the key `broker-url`, passed to the app and
   the worker as `CELERY_BROKER_URL`, which takes precedence over `jobs.host`
   and `jobs.port`; an optional key `result-backend` is passed as
   `CELERY_RESULT_BACKEND`. For the bundled RabbitMQ, the Secret also has the
