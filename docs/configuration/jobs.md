@@ -163,7 +163,9 @@ shell that doesn't pass signals on.
 A task sent with `countdown` or `eta` (e.g., a poll that schedules its
 successor) is delivered to a worker at once, and the worker holds the
 message, unacknowledged, until the task is due. A worker reserves at most
-concurrency x `worker_prefetch_multiplier` messages. With RabbitMQ 3, Celery
+concurrency x `worker_prefetch_multiplier` messages per consumer (a worker
+that consumes several queues has one consumer, and window, per queue). With
+RabbitMQ 3, Celery
 widened this window for each held task. With RabbitMQ 4, it can't (kombu
 uses per-consumer prefetch limits, and a changed limit applies only to
 consumers created later), so held tasks use up the window: once they fill
@@ -204,7 +206,9 @@ scheduled tasks are enough. Apps that schedule tasks have two options:
   celery_app.conf.task_default_routing_key = "my_app"
   ```
 
-  A classic queue can't be redeclared as a quorum queue, so use a new
+  Every app that publishes these tasks (e.g., the web app) needs the same
+  queue settings as the worker, so that it publishes to the queue the
+  worker consumes. A classic queue can't be redeclared as a quorum queue, so use a new
   queue name, and let workers also consume the old queue for a release so
   that queued tasks still run. Native delayed delivery declares 28
   additional queues, which costs broker memory and disk; it needs RabbitMQ
