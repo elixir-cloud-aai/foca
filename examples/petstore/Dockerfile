@@ -2,7 +2,7 @@
 ## uv, to install the app's packages: the FOCA image has no pip. Mounted into
 ## the step that installs them only, so that the image doesn't contain it;
 ## pinned by digest (Dependabot updates the tag and digest together)
-FROM ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
 
 ### BASE IMAGE ###
 FROM foca-petstore-root:latest
