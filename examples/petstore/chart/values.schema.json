@@ -2,6 +2,41 @@
   "$schema": "https://json-schema.org/draft-07/schema#",
   "$comment": "app-values.schema.json of the library chart foca-common, with the values key of the app (petstore)",
   "$defs": {
+    "extraVolumes": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "not": {
+              "enum": ["config", "tmp"]
+            }
+          }
+        }
+      },
+      "description": "Further volumes of the pods (Volume), e.g., a PersistentVolumeClaim or ConfigMap with read-only data; must not use the names config and tmp, which the chart uses"
+    },
+    "extraVolumeMounts": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "required": ["name", "mountPath"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mountPath": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "description": "Mounts of the extraVolumes in the container (VolumeMount); must not mount /tmp or the config directory, which the chart mounts"
+    },
     "tmpSizeLimit": {
       "type": ["string", "integer", "null"],
       "pattern": "^([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([KMGTPE]i|[mkMGTPE]|[eE][+-]?[0-9]+)?$",
@@ -425,6 +460,14 @@
           },
           "description": "Secrets and ConfigMaps whose keys become environment variables of the app and the worker (EnvFromSource); variables that the chart sets take precedence"
         },
+        "extraVolumes": {
+          "$ref": "#/$defs/extraVolumes",
+          "description": "Further volumes of the app's pods (Volume), and of the worker's unless worker.extraVolumes or worker.extraVolumeMounts is set"
+        },
+        "extraVolumeMounts": {
+          "$ref": "#/$defs/extraVolumeMounts",
+          "description": "Mounts of the extraVolumes in the app's container (VolumeMount), and in the worker's unless worker.extraVolumes or worker.extraVolumeMounts is set; must not mount /tmp or the config directory"
+        },
         "rolloutOnSecrets": {
           "type": "array",
           "items": {
@@ -670,6 +713,14 @@
         },
         "tmpSizeLimit": {
           "$ref": "#/$defs/tmpSizeLimit"
+        },
+        "extraVolumes": {
+          "$ref": "#/$defs/extraVolumes",
+          "description": "Further volumes of the worker's pods (Volume) instead of the app's; the app's apply if neither this nor extraVolumeMounts is set"
+        },
+        "extraVolumeMounts": {
+          "$ref": "#/$defs/extraVolumeMounts",
+          "description": "Mounts of the worker's extraVolumes (VolumeMount) instead of the app's; the app's apply if neither this nor extraVolumes is set"
         }
       }
     },

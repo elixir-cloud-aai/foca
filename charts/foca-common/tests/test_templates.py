@@ -3119,6 +3119,314 @@ def test_extra_settings_without_schema(
     assert message in error
 
 
+# Extra volumes and mounts
+
+
+EXTRA_VOLUMES = [
+    {"name": "geoip", "persistentVolumeClaim": {"claimName": "geoip"}},
+    {"name": "ca-bundle", "configMap": {"name": "ca-bundle"}},
+]
+EXTRA_VOLUME_MOUNTS = [
+    {"name": "geoip", "mountPath": "/data/geoip", "readOnly": True},
+    {
+        "name": "ca-bundle",
+        "mountPath": "/etc/ssl/custom/ca.crt",
+        "subPath": "ca.crt",
+        "readOnly": True,
+    },
+]
+EXTRA_VOLUME_VALUES = (
+    "--set-json",
+    f"petstore.extraVolumes={json.dumps(EXTRA_VOLUMES)}",
+    "--set-json",
+    f"petstore.extraVolumeMounts={json.dumps(EXTRA_VOLUME_MOUNTS)}",
+)
+# The chart's own volumes and mounts of the app and the worker
+CHART_VOLUMES = ["config", "tmp"]
+CHART_MOUNTS = [
+    {"mountPath": "/etc/petstore", "name": "config", "readOnly": True},
+    {"mountPath": "/tmp", "name": "tmp"},  # noqa: S108
+]
+
+
+def _volume_names(docs: Docs, name: str = APP) -> list[str]:
+    return [volume["name"] for volume in _pod_spec(docs, name)["volumes"]]
+
+
+def _set_volumes(
+    prefix: str, volumes: list[Any], mounts: list[Any] | None = None
+) -> tuple[str, ...]:
+    """Arguments of `helm template` setting extra volumes and mounts.
+
+    Args:
+        prefix: Key of the values (`petstore` or `worker`).
+        volumes: Extra volumes.
+        mounts: Extra volume mounts; one read-only mount per volume at
+            `/data/<name>` if not given.
+
+    Returns:
+        The arguments.
+    """
+    if mounts is None:
+        mounts = [
+            {"name": volume["name"], "mountPath": f"/data/{volume['name']}"}
+            for volume in volumes
+            if isinstance(volume, dict) and "name" in volume
+        ]
+    return (
+        "--set-json",
+        f"{prefix}.extraVolumes={json.dumps(volumes)}",
+        "--set-json",
+        f"{prefix}.extraVolumeMounts={json.dumps(mounts)}",
+    )
+
+
+def test_extra_volumes_default(render: Callable[..., Docs]) -> None:
+    """Without extra volumes, the app and the worker have the chart's only."""
+    docs = render(*CELERY)
+    for name in (APP, WORKER):
+        assert _volume_names(docs, name) == CHART_VOLUMES
+        assert _container(docs, name)["volumeMounts"] == CHART_MOUNTS
+
+
+def test_extra_volumes(render: Callable[..., Docs]) -> None:
+    """Extra volumes and mounts go to the app and, by default, the worker."""
+    docs = render(*CELERY, *EXTRA_VOLUME_VALUES)
+    for name in (APP, WORKER):
+        spec = _pod_spec(docs, name)
+        assert spec["volumes"][2:] == EXTRA_VOLUMES
+        assert _volume_names(docs, name)[:2] == CHART_VOLUMES
+        mounts = _container(docs, name)["volumeMounts"]
+        assert mounts == CHART_MOUNTS + EXTRA_VOLUME_MOUNTS
+    for key, doc in docs.items():
+        if key not in {("Deployment", APP), ("Deployment", WORKER)}:
+            assert "geoip" not in json.dumps(doc)
+
+
+@pytest.mark.parametrize(
+    ("volumes", "mounts"),
+    [
+        ([{"name": "other", "emptyDir": {}}], None),
+        ([{"name": "other", "emptyDir": {}}], []),
+        ([], None),
+        ([], []),
+    ],
+)
+def test_worker_extra_volumes_own(
+    render: Callable[..., Docs], volumes: list[Any], mounts: list[Any] | None
+) -> None:
+    """The worker's own extra volumes or mounts replace the app's."""
+    args: tuple[str, ...] = ("--set-json", f"worker.extraVolumes={json.dumps(volumes)}")
+    if mounts is not None:
+        args += ("--set-json", f"worker.extraVolumeMounts={json.dumps(mounts)}")
+    docs = render(*CELERY, *EXTRA_VOLUME_VALUES, *args)
+    assert _pod_spec(docs)["volumes"][2:] == EXTRA_VOLUMES
+    assert _pod_spec(docs, WORKER)["volumes"][2:] == volumes
+    assert _container(docs, WORKER)["volumeMounts"][2:] == (mounts or [])
+
+
+def test_worker_extra_volume_mounts_own(render: Callable[..., Docs]) -> None:
+    """The worker's own mounts alone take none of the app's volumes."""
+    docs = render(
+        *CELERY,
+        *EXTRA_VOLUME_VALUES,
+        "--set-json",
+        "worker.extraVolumeMounts=[]",
+    )
+    assert _volume_names(docs, WORKER) == CHART_VOLUMES
+    assert _container(docs, WORKER)["volumeMounts"] == CHART_MOUNTS
+
+
+def test_extra_volumes_config_dir(chart_with_settings: Callable[[str], Path]) -> None:
+    """Mounts in the default config directory are free with another one."""
+    chart = chart_with_settings(FULL_SETTINGS)
+    volumes = EXTRA_VOLUMES[:1]
+    default_dir = [{"name": "geoip", "mountPath": "/etc/petstore"}]
+    docs = index(
+        template(chart, *AUDIENCE, *_set_volumes("petstore", volumes, default_dir))
+    )
+    assert _container(docs)["volumeMounts"][-1]["mountPath"] == "/etc/petstore"
+    config_dir = [{"name": "geoip", "mountPath": "/etc/store"}]
+    error = template_error(
+        chart, *AUDIENCE, *_set_volumes("petstore", volumes, config_dir)
+    )
+    assert "petstore.extraVolumeMounts must not mount /etc/store" in error
+
+
+@pytest.mark.parametrize("prefix", ["petstore", "worker"])
+@pytest.mark.parametrize("name", ["config", "tmp"])
+def test_extra_volumes_reserved_names(
+    chart: Path, tmp_path: Path, prefix: str, name: str
+) -> None:
+    """The chart's volume names can't be used, also without the schema."""
+    volumes = [{"name": name, "emptyDir": {}}]
+    args = (*CELERY, *_set_volumes(prefix, volumes))
+    assert "schema" in template_error(chart, *args)
+    error = template_error(_chart_without_schema(chart, tmp_path), *args)
+    assert f"{prefix}.extraVolumes must not use the name {name}" in error
+
+
+@pytest.mark.parametrize("prefix", ["petstore", "worker"])
+@pytest.mark.parametrize(
+    "path",
+    ["/tmp", "/tmp/", "/etc/petstore", "/etc/petstore/", "/etc/petstore/x"],  # noqa: S108
+)
+def test_extra_volume_mounts_reserved_paths(
+    render_error: Callable[..., str], prefix: str, path: str
+) -> None:
+    """Mounts can't hide or go into the chart's mounts at `/tmp` and the config."""
+    volumes = [{"name": "data", "emptyDir": {}}]
+    mounts = [{"name": "data", "mountPath": path}]
+    error = render_error(*CELERY, *_set_volumes(prefix, volumes, mounts))
+    assert f"{prefix}.extraVolumeMounts must not mount" in error
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/tmp/geoip", "/etc/petstore-data", "/etc"],  # noqa: S108
+)
+def test_extra_volume_mounts_allowed_paths(
+    render: Callable[..., Docs], path: str
+) -> None:
+    """Other paths, also below `/tmp`, are free."""
+    volumes = [{"name": "data", "emptyDir": {}}]
+    mounts = [{"name": "data", "mountPath": path}]
+    docs = render(*_set_volumes("petstore", volumes, mounts))
+    assert _container(docs)["volumeMounts"][-1] == mounts[0]
+
+
+@pytest.mark.parametrize("prefix", ["petstore", "worker"])
+@pytest.mark.parametrize(
+    ("volumes", "mounts", "message"),
+    [
+        (
+            [{"name": "a", "emptyDir": {}}],
+            [{"name": "b", "mountPath": "/data/b"}],
+            "extraVolumeMounts must name one of the extraVolumes (b)",
+        ),
+        (
+            [],
+            [{"name": "config", "mountPath": "/data/config"}],
+            "extraVolumeMounts must name one of the extraVolumes (config)",
+        ),
+        (
+            [{"name": "a", "emptyDir": {}}, {"name": "a", "emptyDir": {}}],
+            [],
+            "extraVolumes must not use the name a twice",
+        ),
+        (
+            [{"name": "a", "emptyDir": {}}],
+            [
+                {"name": "a", "mountPath": "/data/a"},
+                {"name": "a", "mountPath": "/data/a/"},
+            ],
+            "extraVolumeMounts must not mount /data/a twice",
+        ),
+    ],
+)
+def test_extra_volumes_inconsistent(
+    render_error: Callable[..., str],
+    prefix: str,
+    volumes: list[Any],
+    mounts: list[Any],
+    message: str,
+) -> None:
+    """Mounts of unknown volumes, and names or paths used twice, fail."""
+    error = render_error(*CELERY, *_set_volumes(prefix, volumes, mounts))
+    assert f"{prefix}.{message}" in error
+
+
+def test_extra_volumes_several_mounts_of_one_volume(
+    render: Callable[..., Docs],
+) -> None:
+    """A volume can be mounted at several paths (e.g., with `subPath`)."""
+    volumes = EXTRA_VOLUMES[1:]
+    mounts = [
+        {"name": "ca-bundle", "mountPath": "/etc/a.crt", "subPath": "a.crt"},
+        {"name": "ca-bundle", "mountPath": "/etc/b.crt", "subPath": "b.crt"},
+    ]
+    docs = render(*_set_volumes("petstore", volumes, mounts))
+    assert _container(docs)["volumeMounts"][2:] == mounts
+
+
+@pytest.mark.parametrize("prefix", ["petstore", "worker"])
+@pytest.mark.parametrize(
+    ("volumes", "mounts"),
+    [
+        ([{"emptyDir": {}}], []),
+        ([{"name": "", "emptyDir": {}}], []),
+        (["x"], []),
+        ([{"name": "a", "emptyDir": {}}], [{"name": "a"}]),
+        ([{"name": "a", "emptyDir": {}}], [{"mountPath": "/data/a"}]),
+        ([{"name": "a", "emptyDir": {}}], [{"name": "a", "mountPath": ""}]),
+    ],
+)
+def test_extra_volumes_schema(
+    render_error: Callable[..., str],
+    prefix: str,
+    volumes: list[Any],
+    mounts: list[Any],
+) -> None:
+    """The schema rejects volumes without a name and mounts without name or path."""
+    error = render_error(*CELERY, *_set_volumes(prefix, volumes, mounts))
+    assert "schema" in error
+
+
+@pytest.mark.parametrize("prefix", ["petstore", "worker"])
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    [
+        ("extraVolumes", {}, "extraVolumes must be a list of Volume"),
+        ("extraVolumes", "x", "extraVolumes must be a list of Volume"),
+        ("extraVolumes", [{}], "extraVolumes must be a list of Volume"),
+        ("extraVolumes", [{"name": 1}], "extraVolumes must be a list of Volume"),
+        ("extraVolumes", ["x"], "extraVolumes must be a list of Volume"),
+        ("extraVolumeMounts", {}, "extraVolumeMounts must be a list of VolumeMount"),
+        (
+            "extraVolumeMounts",
+            [{"name": "a"}],
+            "extraVolumeMounts must be a list of VolumeMount",
+        ),
+        (
+            "extraVolumeMounts",
+            [{"mountPath": "/a"}],
+            "extraVolumeMounts must be a list of VolumeMount",
+        ),
+        (
+            "extraVolumeMounts",
+            [{"name": "a", "mountPath": ""}],
+            "extraVolumeMounts must be a list of VolumeMount",
+        ),
+    ],
+)
+def test_extra_volumes_without_schema(
+    chart: Path, tmp_path: Path, prefix: str, key: str, value: object, message: str
+) -> None:
+    """Without the schema, wrong types fail on rendering."""
+    error = template_error(
+        _chart_without_schema(chart, tmp_path),
+        *CELERY,
+        "--set-json",
+        f"{prefix}.{key}={json.dumps(value)}",
+    )
+    assert f"{prefix}.{message}" in error
+
+
+def test_extra_volumes_without_values(chart: Path, tmp_path: Path) -> None:
+    """App charts without the values render as before."""
+    chart_copy = tmp_path / "chart"
+    shutil.copytree(chart, chart_copy)
+    values = yaml.safe_load((chart_copy / "values.yaml").read_text())
+    for key in ("extraVolumes", "extraVolumeMounts"):
+        values["petstore"].pop(key, None)
+        values["worker"].pop(key, None)
+    (chart_copy / "values.yaml").write_text(yaml.safe_dump(values))
+    docs = index(template(chart_copy, *CELERY))
+    for name in (APP, WORKER):
+        assert _volume_names(docs, name) == CHART_VOLUMES
+        assert _container(docs, name)["volumeMounts"] == CHART_MOUNTS
+
+
 # Autoscaling and topology spread constraints
 
 

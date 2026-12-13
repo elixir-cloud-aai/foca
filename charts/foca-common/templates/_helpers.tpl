@@ -401,6 +401,73 @@ list (for app charts without the schema). Call with the context dict.
 {{- end -}}
 
 {{/*
+Further volumes and their mounts of the app (`component` "app") or the worker
+(`component` "worker"), as YAML of a map with the lists `volumes` and
+`volumeMounts` (empty if none): `<valuesKey>.extraVolumes` (a list of Volume)
+and `<valuesKey>.extraVolumeMounts` (a list of VolumeMount); for the worker,
+`worker.extraVolumes` and `worker.extraVolumeMounts` if either is set (the
+one not set is then empty), otherwise the app's, so that plugins loaded in
+both see the same files. Fails if they aren't such lists (for app charts
+without the schema), if a volume uses a name that the chart uses (`config`,
+`tmp`) or a name twice, if a mount names no extra volume, or mounts a path
+twice, at `/tmp` or at or below the config directory (`configDir`), which
+would hide or go into the chart's mounts. Call with the context dict and
+`component`.
+*/}}
+{{- define "foca-common.extraVolumes" -}}
+{{- $key := .settings.valuesKey -}}
+{{- $values := index .root.Values $key -}}
+{{- $volumes := $values.extraVolumes -}}
+{{- $mounts := $values.extraVolumeMounts -}}
+{{- if eq .component "worker" -}}
+{{- $worker := .root.Values.worker | default dict -}}
+{{- if not (and (kindIs "invalid" $worker.extraVolumes) (kindIs "invalid" $worker.extraVolumeMounts)) -}}
+{{- $key = "worker" -}}
+{{- $volumes = $worker.extraVolumes -}}
+{{- $mounts = $worker.extraVolumeMounts -}}
+{{- end -}}
+{{- end -}}
+{{- $configDir := clean (.settings.configDir | default (printf "/etc/%s" .root.Chart.Name)) -}}
+{{- if not (or (kindIs "invalid" $volumes) (kindIs "slice" $volumes)) -}}
+{{- fail (printf "%s.extraVolumes must be a list of Volume" $key) -}}
+{{- end -}}
+{{- if not (or (kindIs "invalid" $mounts) (kindIs "slice" $mounts)) -}}
+{{- fail (printf "%s.extraVolumeMounts must be a list of VolumeMount" $key) -}}
+{{- end -}}
+{{- $names := list -}}
+{{- range $volumes -}}
+{{- if not (and (kindIs "map" .) (kindIs "string" .name) .name) -}}
+{{- fail (printf "%s.extraVolumes must be a list of Volume, each with a name" $key) -}}
+{{- end -}}
+{{- if has .name (list "config" "tmp") -}}
+{{- fail (printf "%s.extraVolumes must not use the name %s, which the chart uses" $key .name) -}}
+{{- end -}}
+{{- if has .name $names -}}
+{{- fail (printf "%s.extraVolumes must not use the name %s twice" $key .name) -}}
+{{- end -}}
+{{- $names = append $names .name -}}
+{{- end -}}
+{{- $paths := list -}}
+{{- range $mounts -}}
+{{- if not (and (kindIs "map" .) (kindIs "string" .name) .name (kindIs "string" .mountPath) .mountPath) -}}
+{{- fail (printf "%s.extraVolumeMounts must be a list of VolumeMount, each with a name and a mountPath" $key) -}}
+{{- end -}}
+{{- if not (has .name $names) -}}
+{{- fail (printf "%s.extraVolumeMounts must name one of the extraVolumes (%s)" $key .name) -}}
+{{- end -}}
+{{- $path := clean .mountPath -}}
+{{- if or (eq $path "/tmp") (eq $path $configDir) (hasPrefix (printf "%s/" $configDir) $path) -}}
+{{- fail (printf "%s.extraVolumeMounts must not mount %s, as the chart mounts /tmp and the config directory %s" $key .mountPath $configDir) -}}
+{{- end -}}
+{{- if has $path $paths -}}
+{{- fail (printf "%s.extraVolumeMounts must not mount %s twice" $key $path) -}}
+{{- end -}}
+{{- $paths = append $paths $path -}}
+{{- end -}}
+{{- toYaml (dict "volumes" ($volumes | default list) "volumeMounts" ($mounts | default list)) -}}
+{{- end -}}
+
+{{/*
 Names of the environment variables that the chart sets for the app or the
 worker, separated by spaces. Call with the context dict.
 */}}
