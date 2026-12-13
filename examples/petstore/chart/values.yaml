@@ -98,6 +98,23 @@ petstore:
   # Secrets, whose data checksum becomes an annotation. Needs Helm to read
   # them from the cluster, so it does nothing with `helm template` and Argo CD
   rolloutOnSecrets: []
+  # Further volumes of the app's pods (Volume) and their mounts in its
+  # container (VolumeMount), e.g., read-only data that doesn't fit a
+  # ConfigMap, such as a database file on a PersistentVolumeClaim; also of
+  # the worker, unless `worker.extraVolumes` or `worker.extraVolumeMounts`
+  # is set. Rendering fails for the volume names `config` and `tmp` and for
+  # mounts at `/tmp` or the config directory, which the chart uses, e.g.:
+  # extraVolumes:
+  #   - name: geoip
+  #     persistentVolumeClaim:
+  #       claimName: geoip
+  #       readOnly: true
+  # extraVolumeMounts:
+  #   - name: geoip
+  #     mountPath: /data/geoip
+  #     readOnly: true
+  extraVolumes: []
+  extraVolumeMounts: []
   # The app is exposed for `hostName` via one of: an Ingress (`ingress`), a
   # Gateway API HTTPRoute (`httpRoute`; disable the Ingress to enable it) or,
   # if neither is enabled and the cluster serves Routes, an OpenShift Route
@@ -339,6 +356,12 @@ worker:
   # Size limit of the `emptyDir` at `/tmp` (the pod is evicted if it is
   # exceeded): a quantity (e.g., `64Mi`) or a number of bytes; `null` for none
   tmpSizeLimit: 64Mi
+  # Further volumes of the worker's pods and their mounts, instead of the
+  # app's (`petstore.extraVolumes` and `petstore.extraVolumeMounts`), which
+  # apply if neither is set, so that plugins loaded in the app and the
+  # worker see the same files; `[]` for none
+  # extraVolumes: []
+  # extraVolumeMounts: []
 
 # Message broker of Celery
 broker:

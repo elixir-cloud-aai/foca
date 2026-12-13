@@ -74,6 +74,24 @@ CASES: dict[str, tuple[str, ...]] = {
         "--set",
         "broker.existingSecret=celery",
     ),
+    # A PersistentVolumeClaim and a ConfigMap in the app and the worker
+    "extra-volumes": (
+        "--set",
+        "worker.enabled=true",
+        "--set-json",
+        'worker.command=["python", "-m", "celery", "--app", "worker:celery_app", '
+        '"worker"]',
+        "--set",
+        "broker.existingSecret=celery",
+        "--set-json",
+        'petstore.extraVolumes=[{"name": "geoip", "persistentVolumeClaim": '
+        '{"claimName": "geoip", "readOnly": true}}, {"name": "ca-bundle", '
+        '"configMap": {"name": "ca-bundle"}}]',
+        "--set-json",
+        'petstore.extraVolumeMounts=[{"name": "geoip", "mountPath": "/data/geoip", '
+        '"readOnly": true}, {"name": "ca-bundle", "mountPath": '
+        '"/etc/ssl/custom/ca.crt", "subPath": "ca.crt", "readOnly": true}]',
+    ),
 }
 
 
