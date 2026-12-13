@@ -3350,12 +3350,22 @@ def test_extra_volumes_reserved_names(
 @pytest.mark.parametrize("prefix", ["petstore", "worker"])
 @pytest.mark.parametrize(
     "path",
-    ["/tmp", "/tmp/", "/etc/petstore", "/etc/petstore/", "/etc/petstore/x"],  # noqa: S108
+    [
+        "/",
+        "//",
+        "/.",
+        "/tmp/..",  # noqa: S108
+        "/tmp",  # noqa: S108
+        "/tmp/",  # noqa: S108
+        "/etc/petstore",
+        "/etc/petstore/",
+        "/etc/petstore/x",
+    ],
 )
 def test_extra_volume_mounts_reserved_paths(
     render_error: Callable[..., str], prefix: str, path: str
 ) -> None:
-    """Mounts can't hide or go into the chart's mounts at `/tmp` and the config."""
+    """Mounts can't be at `/` or hide or go into the chart's mounts."""
     volumes = [{"name": "data", "emptyDir": {}}]
     mounts = [{"name": "data", "mountPath": path}]
     error = render_error(*CELERY, *_set_volumes(prefix, volumes, mounts))

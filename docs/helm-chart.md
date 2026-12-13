@@ -1055,9 +1055,11 @@ broker's NetworkPolicy admits Flower through `<app>-broker-from-flower`.
     nodes that share it. Rendering fails if a volume uses the name `config`
     or `tmp`, which the chart uses, or a name twice, if a mount names no
     volume of `extraVolumes` of the same pod, and if one mounts a relative
-    path, a path twice, `/tmp`, or the config directory (the setting
-    `configDir`) or a path below it, which would hide or go into the
-    chart's mounts; paths below `/tmp` are fine.
+    path, a path twice, the root `/`, `/tmp`, or the config directory (the
+    setting `configDir`) or a path below it, which would hide or go into
+    the chart's mounts; paths below `/tmp`, and parents of the config
+    directory (e.g., `/etc`, which hides the image's `/etc` only, as the
+    config directory is mounted on top), are fine.
     New in 0.6.0; values of older app charts render as before; copy
     `app-values.schema.json` again (see [Values](#values)) to use them.
 - **Rollouts on changes of Secrets:** Pods restart when the config overlay

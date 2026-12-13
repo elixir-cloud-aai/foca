@@ -411,7 +411,7 @@ both see the same files. Fails if they aren't such lists (for app charts
 without the schema), if a volume uses a name that the chart uses (`config`,
 `tmp`) or a name twice, if a mount names no extra volume (also if the worker
 sets only its own mounts: they can't name the app's volumes), or mounts a
-relative path, a path twice, `/tmp` or at or below the config directory
+relative path, a path twice, `/`, `/tmp` or at or below the config directory
 (`configDir`, which must then be absolute and not `/`), which would hide or
 go into the chart's mounts. The reserved names are the chart's own volumes in
 `foca-common.deployment` and `foca-common.workerDeployment`, also rejected by
@@ -466,6 +466,9 @@ tests compare them). Call with the context dict and `component`.
 {{- fail (printf "the setting configDir must be an absolute path other than / for %s.extraVolumeMounts (%s)" $key $configDir) -}}
 {{- end -}}
 {{- $path := clean .mountPath -}}
+{{- if eq $path "/" -}}
+{{- fail (printf "%s.extraVolumeMounts must not mount %s, the root of the container's file system" $key .mountPath) -}}
+{{- end -}}
 {{- if or (eq $path "/tmp") (eq $path $configDir) (hasPrefix (printf "%s/" $configDir) $path) -}}
 {{- fail (printf "%s.extraVolumeMounts must not mount %s, as the chart mounts /tmp and the config directory %s" $key .mountPath $configDir) -}}
 {{- end -}}
