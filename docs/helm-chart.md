@@ -1030,8 +1030,10 @@ broker's NetworkPolicy admits Flower through `<app>-broker-from-flower`.
   patch upgrades). The worker gets the same, so that plugins loaded in both
   see the same files, unless `worker.extraVolumes` or
   `worker.extraVolumeMounts` is set: then it gets only its own (the one not
-  set is empty; `[]` for none), so worker mounts can't name the app's
-  volumes: set `worker.extraVolumes` too. For a file on a PersistentVolumeClaim of
+  set is empty), so worker mounts can't name the app's volumes: set
+  `worker.extraVolumes` too. `[]` opts the worker out of the app's volumes;
+  `null` (e.g., in a values file that undoes another's) or leaving both
+  keys out inherits them again. For a file on a PersistentVolumeClaim of
   your own:
 
     ```yaml

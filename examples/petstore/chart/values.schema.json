@@ -3,7 +3,7 @@
   "$comment": "app-values.schema.json of the library chart foca-common, with the values key of the app (petstore)",
   "$defs": {
     "extraVolumes": {
-      "type": "array",
+      "type": ["array", "null"],
       "items": {
         "type": "object",
         "required": ["name"],
@@ -20,7 +20,7 @@
       "description": "Further volumes of the pods (Volume), e.g., a PersistentVolumeClaim or ConfigMap with read-only data; must not use the names config and tmp, which the chart uses"
     },
     "extraVolumeMounts": {
-      "type": "array",
+      "type": ["array", "null"],
       "items": {
         "type": "object",
         "required": ["name", "mountPath"],

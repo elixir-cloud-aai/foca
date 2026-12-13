@@ -3250,11 +3250,37 @@ def test_worker_extra_volume_mounts_of_app_volumes(
     assert "worker.extraVolumeMounts must name one of the extraVolumes (geoip)" in error
 
 
+@pytest.mark.parametrize("key", ["extraVolumes", "extraVolumeMounts"])
+def test_worker_extra_volumes_null_inherits(
+    chart: Path, tmp_path: Path, key: str
+) -> None:
+    """`null` for the worker's values (e.g., in an overlay) inherits the app's."""
+    overlay = tmp_path / "overlay.yaml"
+    overlay.write_text(yaml.safe_dump({"worker": {key: None}}))
+    docs = index(template(chart, *CELERY, *EXTRA_VOLUME_VALUES, "-f", str(overlay)))
+    assert _pod_spec(docs, WORKER)["volumes"][2:] == EXTRA_VOLUMES
+    assert _container(docs, WORKER)["volumeMounts"][2:] == EXTRA_VOLUME_MOUNTS
+
+
+def test_extra_volumes_null_in_app_chart(chart: Path, tmp_path: Path) -> None:
+    """An app chart's `null` defaults pass the schema and mean none."""
+    chart_copy = tmp_path / "chart"
+    shutil.copytree(chart, chart_copy)
+    values = yaml.safe_load((chart_copy / "values.yaml").read_text())
+    values["petstore"]["extraVolumes"] = None
+    values["petstore"]["extraVolumeMounts"] = None
+    values["worker"]["extraVolumes"] = None
+    (chart_copy / "values.yaml").write_text(yaml.safe_dump(values))
+    docs = index(template(chart_copy, *CELERY))
+    for name in (APP, WORKER):
+        assert _volume_names(docs, name) == CHART_VOLUMES
+
+
 def test_extra_volumes_reserved_names_match_chart(chart: Path, tmp_path: Path) -> None:
     """The reserved names of the schema and the helper are the chart's volumes."""
-    names = _volume_names(index(template(chart, *CELERY)))
-    for name in (APP, WORKER):
-        assert _volume_names(index(template(chart, *CELERY)), name) == names
+    docs = index(template(chart, *CELERY))
+    names = _volume_names(docs, APP)
+    assert _volume_names(docs, WORKER) == names
     schema = json.loads((LIBRARY / "app-values.schema.json").read_text())
     reserved = schema["$defs"]["extraVolumes"]["items"]["properties"]["name"]
     assert sorted(reserved["not"]["enum"]) == sorted(names)
