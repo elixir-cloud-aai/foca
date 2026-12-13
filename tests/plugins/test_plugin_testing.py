@@ -486,14 +486,23 @@ def test_fake_http_ca_bundle(tmp_path: Path) -> None:
 
 def test_fake_http_options() -> None:
     """Clients made by a fake client keep its guard settings."""
-    http = FakeHttp(allow_http=True, max_response_size=8)
+    http = FakeHttp(
+        allow_http=True,
+        max_response_size=8,
+        resolve_threads=12,
+        resolve_failure_ttl=1.5,
+    )
     child = http.client(deadline=time.monotonic() + 5)
     assert child.allow_http
     assert child.max_response_size == 8
+    assert child.resolve_threads == 12
+    assert child.resolve_failure_ttl == 1.5
     assert not http.client(allow_http=False).allow_http
     with PluginHarness(TagPlugin, http=http) as harness:
         assert harness.host.conf.defaults.http.allow_http
         assert harness.host.conf.defaults.http.max_response_size == 8
+        assert harness.host.conf.defaults.http.resolve_threads == 12
+        assert harness.host.conf.defaults.http.resolve_failure_ttl == 1.5
     with PluginHarness(
         TagPlugin, http=http, defaults={"http": {"allow_http": False}}
     ) as harness:

@@ -29,6 +29,8 @@ plugins:
       allow_private_addresses: false
       allow_http: false
       max_response_size: 16777216  # bytes
+      resolve_threads: 64  # concurrent name-resolution threads per process
+      resolve_failure_ttl: 0       # seconds to cache failed lookups (0 disables)
     store:                 # ctx.store of plugins; per plugin: available.<id>.store
       enabled: true        # in the app's database, if any; else memory per process
       max_entry_size: 4096 # bytes per value, as compact JSON

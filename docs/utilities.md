@@ -463,7 +463,12 @@ except RequestMaybeSent as exc:  # may have been received: don't retry
 - Each request ends by the deadline as a whole (resolving, connecting,
   sending and reading, also from servers that send slowly; connections
   within 10 s at most), and bodies are limited to `max_response_size`
-  bytes (16 MiB by default).
+  bytes (16 MiB by default). Concurrent host lookups for the same name share
+  one resolver thread, and active resolver threads per process are bounded
+  by `resolve_threads` (64 by default; requests fail immediately with
+  `DeadlineExceeded` when full); failed lookups can optionally be cached
+  briefly via `resolve_failure_ttl` (`0` by default, disabling caching;
+  successful lookups are never cached).
 - Errors carry a reason code (`reason`, e.g., `dns_error`,
   `connect_error`, `tls_error`, `not_public`, `invalid_request` (a body
   that is no JSON), `invalid_header` (also for names, values and credentials

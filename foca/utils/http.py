@@ -58,6 +58,15 @@ MAX_RESPONSE_SIZE = 16 * 1024 * 1024
 MAX_CONNECT_TIMEOUT = 10.0
 """Maximum seconds to establish a connection."""
 
+DEFAULT_RESOLVE_THREADS = 64
+"""Default maximum number of concurrent name-resolution threads per process."""
+
+DEFAULT_RESOLVE_FAILURE_TTL = 0.0
+"""Default seconds to cache failed name resolutions (`0` disables)."""
+
+_MAX_FAILURE_CACHE = 1024
+"""Maximum entries retained in the process-wide negative resolution cache."""
+
 _CHUNK_SIZE = 65536
 
 # HTTP methods are tokens (RFC 9110, section 9.1)
@@ -244,51 +253,209 @@ def _check_address(address: str, url: str) -> None:
         )
 
 
-def _resolve(host: str, port: int, timeout: float, url: str) -> list[str]:
+def _validate_resolver_options(
+    resolve_threads: int, resolve_failure_ttl: float
+) -> None:
+    """Validate name-resolution pool options.
+
+    Args:
+        resolve_threads: Maximum concurrent resolver threads per process.
+        resolve_failure_ttl: Seconds to cache failed resolutions (`0` disables).
+
+    Raises:
+        ValueError: `resolve_threads` is not positive, or `resolve_failure_ttl`
+            is negative.
+    """
+    if isinstance(resolve_threads, bool) or resolve_threads < 1:
+        raise ValueError("resolve_threads must be a positive integer")
+    if isinstance(resolve_failure_ttl, bool) or not resolve_failure_ttl >= 0:
+        raise ValueError("resolve_failure_ttl must be non-negative")
+
+
+@dataclass
+class _ResolveJob:
+    """In-flight name resolution shared by concurrent callers for one host."""
+
+    done: threading.Event = field(default_factory=threading.Event)
+    addresses: list[str] = field(default_factory=list)
+    failure_detail: str | None = None
+    error: BaseException | None = None
+
+
+class _ResolverPool:
+    """Bounded, coalescing host-resolution pool shared per process."""
+
+    def __init__(self, max_failure_cache: int = _MAX_FAILURE_CACHE) -> None:
+        """Create the resolver pool.
+
+        Args:
+            max_failure_cache: Maximum negative-cache entries retained.
+        """
+        self._lock = threading.Lock()
+        self._jobs: dict[str, _ResolveJob] = {}
+        self._failures: dict[str, tuple[float, str]] = {}
+        self._active = 0
+        self._max_failure_cache = max_failure_cache
+
+    def _finish_locked(self, key: str, job: _ResolveJob) -> None:
+        """Release the slot and detach an in-flight job while holding `_lock`."""
+        self._active -= 1
+        if self._jobs.get(key) is job:
+            del self._jobs[key]
+
+    def _remember_failure_locked(
+        self, key: str, expires_at: float, detail: str
+    ) -> None:
+        """Record a failed resolution in the bounded cache while holding `_lock`."""
+        self._failures.pop(key, None)
+        while len(self._failures) >= self._max_failure_cache:
+            self._failures.pop(next(iter(self._failures)))
+        self._failures[key] = (expires_at, detail)
+
+    def _run(
+        self,
+        key: str,
+        host: str,
+        port: int,
+        ttl: float,
+        job: _ResolveJob,
+    ) -> None:
+        """Run `socket.getaddrinfo` on a worker thread and signal waiters."""
+        try:
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            addresses = list(dict.fromkeys(str(info[4][0]) for info in infos))
+            if not addresses:
+                job.failure_detail = "has no address"
+            else:
+                job.addresses = addresses
+        except (OSError, UnicodeError) as exc:
+            job.failure_detail = f"not resolved: {type(exc).__name__}"
+        finally:
+            with self._lock:
+                self._finish_locked(key, job)
+                if job.failure_detail is not None and ttl > 0:
+                    self._remember_failure_locked(
+                        key, time.monotonic() + ttl, job.failure_detail
+                    )
+            job.done.set()
+
+    def resolve(
+        self,
+        host: str,
+        port: int,
+        timeout: float,
+        url: str,
+        resolve_threads: int,
+        resolve_failure_ttl: float,
+    ) -> list[str]:
+        """Resolve a host name within a deadline using bounded coalesced threads.
+
+        Args:
+            host: Host name (non-IP).
+            port: Port.
+            timeout: Seconds to wait for the resolution.
+            url: URL, for messages.
+            resolve_threads: Maximum active resolver threads per process.
+            resolve_failure_ttl: Seconds to cache failed lookups (`0` disables).
+
+        Returns:
+            Addresses, in the resolver's order, without duplicates.
+
+        Raises:
+            DeadlineExceeded: The deadline passed or all resolver threads are
+                busy without an in-flight lookup for this host.
+            HostNotResolved: The host cannot be resolved, or has no address.
+        """
+        key = host.lower()
+        owner = False
+        with self._lock:
+            if resolve_failure_ttl > 0:
+                cached = self._failures.get(key)
+                if cached is not None:
+                    expires_at, detail = cached
+                    if expires_at > time.monotonic():
+                        raise HostNotResolved(f"Host of {_redact(url)} {detail}")
+                    del self._failures[key]
+            if timeout <= 0:
+                raise DeadlineExceeded(f"Host of {_redact(url)} not resolved in time")
+            job = self._jobs.get(key)
+            if job is None:
+                if self._active >= resolve_threads:
+                    raise DeadlineExceeded(
+                        f"Host of {_redact(url)} not resolved: "
+                        "all resolver threads are busy"
+                    )
+                job = _ResolveJob()
+                self._jobs[key] = job
+                self._active += 1
+                owner = True
+
+        if owner:
+            thread = threading.Thread(
+                target=self._run,
+                args=(key, host, port, resolve_failure_ttl, job),
+                name="foca-http-resolve",
+                daemon=True,
+            )
+            try:
+                thread.start()
+            except BaseException as exc:
+                with self._lock:
+                    self._finish_locked(key, job)
+                job.error = exc
+                job.done.set()
+                raise
+
+        if not job.done.wait(timeout):
+            raise DeadlineExceeded(f"Host of {_redact(url)} not resolved in time")
+        if job.error is not None:
+            raise job.error
+        if job.failure_detail is not None:
+            raise HostNotResolved(f"Host of {_redact(url)} {job.failure_detail}")
+        return list(job.addresses)
+
+
+_RESOLVER = _ResolverPool()
+
+
+def _resolve(
+    host: str,
+    port: int,
+    timeout: float,
+    url: str,
+    resolve_threads: int = DEFAULT_RESOLVE_THREADS,
+    resolve_failure_ttl: float = DEFAULT_RESOLVE_FAILURE_TTL,
+) -> list[str]:
     """Resolve a host within a time limit.
 
-    The system resolver cannot be interrupted, so it runs in a daemon
-    thread that is abandoned when the time is up.
+    The system resolver cannot be interrupted, so lookups run in a bounded
+    process-wide pool of coalesced daemon threads; when the pool is full and
+    no lookup for `host` is in flight, resolution fails immediately instead
+    of spawning unbounded threads.
 
     Args:
         host: Host name or IP address.
         port: Port.
         timeout: Seconds for the resolution.
         url: URL, for messages.
+        resolve_threads: Maximum concurrent resolver threads per process.
+        resolve_failure_ttl: Seconds to cache failed resolutions (`0` disables).
 
     Returns:
         Addresses, in the resolver's order, without duplicates.
 
     Raises:
-        DeadlineExceeded: The time is up before the host is resolved.
+        DeadlineExceeded: The time is up before the host is resolved, or all
+            resolver threads are busy.
         HostNotResolved: The host cannot be resolved, or has no address.
     """
     try:
         return [str(ipaddress.ip_address(host))]
     except ValueError:
         pass
-    outcome: dict[str, Any] = {}
-    done = threading.Event()
-
-    def lookup() -> None:
-        try:
-            outcome["infos"] = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        except (OSError, UnicodeError) as exc:
-            outcome["error"] = exc
-        finally:
-            done.set()
-
-    threading.Thread(target=lookup, name="foca-http-resolve", daemon=True).start()
-    if not done.wait(max(timeout, 0)):
-        raise DeadlineExceeded(f"Host of {_redact(url)} not resolved in time")
-    if "error" in outcome:
-        raise HostNotResolved(
-            f"Host of {_redact(url)} not resolved: {type(outcome['error']).__name__}"
-        )
-    addresses = list(dict.fromkeys(str(info[4][0]) for info in outcome["infos"]))
-    if not addresses:
-        raise HostNotResolved(f"Host of {_redact(url)} has no address")
-    return addresses
+    return _RESOLVER.resolve(
+        host, port, timeout, url, resolve_threads, resolve_failure_ttl
+    )
 
 
 def _split(url: str) -> tuple[str, str, int]:
@@ -320,7 +487,13 @@ def _split(url: str) -> tuple[str, str, int]:
     return scheme, host, port or (80 if scheme == "http" else 443)
 
 
-def check_public_host(url: str, timeout: float = MAX_CONNECT_TIMEOUT) -> None:
+def check_public_host(
+    url: str,
+    timeout: float = MAX_CONNECT_TIMEOUT,
+    *,
+    resolve_threads: int = DEFAULT_RESOLVE_THREADS,
+    resolve_failure_ttl: float = DEFAULT_RESOLVE_FAILURE_TTL,
+) -> None:
     """Check that the host of a URL has public addresses only.
 
     Host names are resolved; all their addresses must be public (cf.
@@ -332,16 +505,24 @@ def check_public_host(url: str, timeout: float = MAX_CONNECT_TIMEOUT) -> None:
     Args:
         url: URL.
         timeout: Seconds for the resolution.
+        resolve_threads: Maximum concurrent resolver threads per process.
+        resolve_failure_ttl: Seconds to cache failed resolutions (`0` disables).
 
     Raises:
+        ValueError: `resolve_threads` is not positive, or `resolve_failure_ttl`
+            is negative.
         InvalidRequestURL: The URL cannot be parsed.
-        DeadlineExceeded: The host was not resolved in time.
+        DeadlineExceeded: The host was not resolved in time, or all resolver
+            threads are busy.
         HostNotResolved: The host cannot be resolved, or has no address.
         AddressNotAllowed: The host has an address that is not public, or a
             zone identifier.
     """
+    _validate_resolver_options(resolve_threads, resolve_failure_ttl)
     _, host, port = _split(url)
-    for address in _resolve(host, port, timeout, url):
+    for address in _resolve(
+        host, port, timeout, url, resolve_threads, resolve_failure_ttl
+    ):
         _check_address(address, url)
 
 
@@ -457,13 +638,22 @@ class _Guards:
             allowed.
     """
 
-    def __init__(self, allow_private_addresses: bool) -> None:
+    def __init__(
+        self,
+        allow_private_addresses: bool,
+        resolve_threads: int = DEFAULT_RESOLVE_THREADS,
+        resolve_failure_ttl: float = DEFAULT_RESOLVE_FAILURE_TTL,
+    ) -> None:
         """Create the registry.
 
         Args:
             allow_private_addresses: Whether private addresses are allowed.
+            resolve_threads: Maximum concurrent resolver threads per process.
+            resolve_failure_ttl: Seconds to cache failed resolutions.
         """
         self.allow_private_addresses = allow_private_addresses
+        self.resolve_threads = resolve_threads
+        self.resolve_failure_ttl = resolve_failure_ttl
         self._local = threading.local()
         self._lock = threading.Lock()
 
@@ -589,7 +779,14 @@ class _GuardedConnectionMixin:
         guard = self.guards.current()
         host = str(conn._dns_host).strip("[]")
         try:
-            addresses = _resolve(host, conn.port, guard.left(), conn.host)
+            addresses = _resolve(
+                host,
+                conn.port,
+                guard.left(),
+                conn.host,
+                self.guards.resolve_threads,
+                self.guards.resolve_failure_ttl,
+            )
         except HostNotResolved as exc:
             error = socket.gaierror(str(exc))
             raise NameResolutionError(conn.host, conn, error) from exc
@@ -901,6 +1098,8 @@ class GuardedClient:
         ca_bundle: Path of the file or directory of the certificate
             authorities that TLS certificates are verified with, instead of
             the public ones, if any (read-only).
+        resolve_threads: Maximum concurrent resolver threads per process.
+        resolve_failure_ttl: Seconds to cache failed resolutions (`0` disables).
 
     Examples:
         >>> client = GuardedClient(timeout=5)
@@ -919,6 +1118,8 @@ class GuardedClient:
         allow_http: bool = False,
         max_response_size: int = MAX_RESPONSE_SIZE,
         ca_bundle: str | os.PathLike[str] | None = None,
+        resolve_threads: int = DEFAULT_RESOLVE_THREADS,
+        resolve_failure_ttl: float = DEFAULT_RESOLVE_FAILURE_TTL,
     ) -> None:
         """Create the client.
 
@@ -935,18 +1136,27 @@ class GuardedClient:
                 (e.g., for backends with certificates of a private
                 certificate authority); `None` for the public ones.
                 Verification can't be turned off.
+            resolve_threads: Maximum concurrent resolver threads per process.
+            resolve_failure_ttl: Seconds to cache failed resolutions
+                (`0` disables).
 
         Raises:
             TypeError: `ca_bundle` is no path or `None` (e.g., `False`).
-            ValueError: `ca_bundle` is empty.
+            ValueError: `ca_bundle` is empty, `resolve_threads` is not
+                positive, or `resolve_failure_ttl` is negative.
         """
+        _validate_resolver_options(resolve_threads, resolve_failure_ttl)
         self.deadline = deadline
         self.timeout = timeout
         self.allow_private_addresses = allow_private_addresses
         self.allow_http = allow_http
         self.max_response_size = max_response_size
+        self.resolve_threads = resolve_threads
+        self.resolve_failure_ttl = resolve_failure_ttl
         self._ca_bundle = _ca_bundle_path(ca_bundle)
-        self._guards = _Guards(allow_private_addresses)
+        self._guards = _Guards(
+            allow_private_addresses, resolve_threads, resolve_failure_ttl
+        )
         self._session: requests.Session | None = None
         self._session_lock = threading.Lock()
 
@@ -1207,6 +1417,8 @@ def fetch_json(
     allow_http: bool = False,
     max_response_size: int = MAX_RESPONSE_SIZE,
     ca_bundle: str | os.PathLike[str] | None = None,
+    resolve_threads: int = DEFAULT_RESOLVE_THREADS,
+    resolve_failure_ttl: float = DEFAULT_RESOLVE_FAILURE_TTL,
 ) -> Any:
     """Fetch a JSON document (e.g., of a service registry), without token.
 
@@ -1221,13 +1433,16 @@ def fetch_json(
             authorities that the TLS certificate is verified with, instead
             of the public ones (cf. :py:class:`GuardedClient`); `None` for
             the public ones. Verification can't be turned off.
+        resolve_threads: Maximum concurrent resolver threads per process.
+        resolve_failure_ttl: Seconds to cache failed resolutions (`0` disables).
 
     Returns:
         The document.
 
     Raises:
         TypeError: `ca_bundle` is no path or `None` (e.g., `False`).
-        ValueError: `ca_bundle` is empty.
+        ValueError: `ca_bundle` is empty, `resolve_threads` is not positive,
+            or `resolve_failure_ttl` is negative.
         HttpError: The request failed, the status is not `200` (also for
             redirects, which are not followed; reason `http_<status>`), or
             the body is not JSON (reason `invalid_json`).
@@ -1238,6 +1453,8 @@ def fetch_json(
         allow_http=allow_http,
         max_response_size=max_response_size,
         ca_bundle=ca_bundle,
+        resolve_threads=resolve_threads,
+        resolve_failure_ttl=resolve_failure_ttl,
     )
     try:
         response = client.get(url, headers={"Accept": "application/json"})
