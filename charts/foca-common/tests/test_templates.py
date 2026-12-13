@@ -3237,6 +3237,61 @@ def test_worker_extra_volume_mounts_own(render: Callable[..., Docs]) -> None:
     assert _container(docs, WORKER)["volumeMounts"] == CHART_MOUNTS
 
 
+def test_worker_extra_volume_mounts_of_app_volumes(
+    render_error: Callable[..., str],
+) -> None:
+    """The worker's own mounts can't name the app's volumes."""
+    error = render_error(
+        *CELERY,
+        *EXTRA_VOLUME_VALUES,
+        "--set-json",
+        f"worker.extraVolumeMounts={json.dumps(EXTRA_VOLUME_MOUNTS[:1])}",
+    )
+    assert "worker.extraVolumeMounts must name one of the extraVolumes (geoip)" in error
+
+
+def test_extra_volumes_reserved_names_match_chart(chart: Path, tmp_path: Path) -> None:
+    """The reserved names of the schema and the helper are the chart's volumes."""
+    names = _volume_names(index(template(chart, *CELERY)))
+    for name in (APP, WORKER):
+        assert _volume_names(index(template(chart, *CELERY)), name) == names
+    schema = json.loads((LIBRARY / "app-values.schema.json").read_text())
+    reserved = schema["$defs"]["extraVolumes"]["items"]["properties"]["name"]
+    assert sorted(reserved["not"]["enum"]) == sorted(names)
+    chart_copy = _chart_without_schema(chart, tmp_path)
+    for name in names:
+        volumes = [{"name": name, "emptyDir": {}}]
+        error = template_error(chart_copy, *_set_volumes("petstore", volumes))
+        assert f"must not use the name {name}, which the chart uses" in error
+
+
+@pytest.mark.parametrize("prefix", ["petstore", "worker"])
+@pytest.mark.parametrize("path", ["tmp", "etc/petstore", "data", "./data"])
+def test_extra_volume_mounts_relative(
+    chart: Path, tmp_path: Path, prefix: str, path: str
+) -> None:
+    """Mount paths must be absolute, also without the schema."""
+    volumes = [{"name": "data", "emptyDir": {}}]
+    mounts = [{"name": "data", "mountPath": path}]
+    args = (*CELERY, *_set_volumes(prefix, volumes, mounts))
+    assert "schema" in template_error(chart, *args)
+    error = template_error(_chart_without_schema(chart, tmp_path), *args)
+    assert f"{prefix}.extraVolumeMounts must mount at absolute paths ({path})" in error
+
+
+@pytest.mark.parametrize("config_dir", ["/", "etc/store", "/etc/../"])
+def test_extra_volumes_config_dir_not_absolute(
+    chart_with_settings: Callable[[str], Path], config_dir: str
+) -> None:
+    """Mounts need a config directory that is absolute and not the root."""
+    chart = chart_with_settings(
+        f"valuesKey: petstore\nconfigDir: {config_dir}\nmongodb: {{databases: [p]}}"
+    )
+    assert _volume_names(index(template(chart))) == CHART_VOLUMES
+    error = template_error(chart, *_set_volumes("petstore", EXTRA_VOLUMES[:1]))
+    assert "configDir must be an absolute path other than /" in error
+
+
 def test_extra_volumes_config_dir(chart_with_settings: Callable[[str], Path]) -> None:
     """Mounts in the default config directory are free with another one."""
     chart = chart_with_settings(FULL_SETTINGS)
@@ -3283,7 +3338,7 @@ def test_extra_volume_mounts_reserved_paths(
 
 @pytest.mark.parametrize(
     "path",
-    ["/tmp/geoip", "/etc/petstore-data", "/etc"],  # noqa: S108
+    ["/tmp/geoip", "/etc/petstore-data", "/etc", "/data"],  # noqa: S108
 )
 def test_extra_volume_mounts_allowed_paths(
     render: Callable[..., Docs], path: str

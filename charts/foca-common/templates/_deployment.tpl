@@ -163,6 +163,8 @@ spec:
       securityContext:
         {{- include "foca-common.securityContext" (dict "root" $root "context" $values.podSecurityContext) | nindent 8 }}
       terminationGracePeriodSeconds: {{ include "foca-common.terminationGracePeriod" . }}
+      {{- /* The names config and tmp are reserved for these volumes in
+      `foca-common.extraVolumes` and app-values.schema.json; keep them in line */}}
       volumes:
       - configMap:
           name: {{ printf "%s-config" (include "foca-common.fullname" $root) | quote }}

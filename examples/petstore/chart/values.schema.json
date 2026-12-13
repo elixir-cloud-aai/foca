@@ -3,7 +3,7 @@
   "$comment": "app-values.schema.json of the library chart foca-common, with the values key of the app (petstore)",
   "$defs": {
     "extraVolumes": {
-      "type": ["array", "null"],
+      "type": "array",
       "items": {
         "type": "object",
         "required": ["name"],
@@ -20,7 +20,7 @@
       "description": "Further volumes of the pods (Volume), e.g., a PersistentVolumeClaim or ConfigMap with read-only data; must not use the names config and tmp, which the chart uses"
     },
     "extraVolumeMounts": {
-      "type": ["array", "null"],
+      "type": "array",
       "items": {
         "type": "object",
         "required": ["name", "mountPath"],
@@ -31,11 +31,11 @@
           },
           "mountPath": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^/"
           }
         }
       },
-      "description": "Mounts of the extraVolumes in the container (VolumeMount); must not mount /tmp or the config directory, which the chart mounts"
+      "description": "Mounts of the extraVolumes in the container (VolumeMount) at absolute paths; must not mount /tmp or the config directory, which the chart mounts"
     },
     "tmpSizeLimit": {
       "type": ["string", "integer", "null"],

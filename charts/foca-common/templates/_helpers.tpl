@@ -409,10 +409,14 @@ and `<valuesKey>.extraVolumeMounts` (a list of VolumeMount); for the worker,
 one not set is then empty), otherwise the app's, so that plugins loaded in
 both see the same files. Fails if they aren't such lists (for app charts
 without the schema), if a volume uses a name that the chart uses (`config`,
-`tmp`) or a name twice, if a mount names no extra volume, or mounts a path
-twice, at `/tmp` or at or below the config directory (`configDir`), which
-would hide or go into the chart's mounts. Call with the context dict and
-`component`.
+`tmp`) or a name twice, if a mount names no extra volume (also if the worker
+sets only its own mounts: they can't name the app's volumes), or mounts a
+relative path, a path twice, `/tmp` or at or below the config directory
+(`configDir`, which must then be absolute and not `/`), which would hide or
+go into the chart's mounts. The reserved names are the chart's own volumes in
+`foca-common.deployment` and `foca-common.workerDeployment`, also rejected by
+`app-values.schema.json` (`$defs/extraVolumes`); keep the three in line (the
+tests compare them). Call with the context dict and `component`.
 */}}
 {{- define "foca-common.extraVolumes" -}}
 {{- $key := .settings.valuesKey -}}
@@ -454,6 +458,12 @@ would hide or go into the chart's mounts. Call with the context dict and
 {{- end -}}
 {{- if not (has .name $names) -}}
 {{- fail (printf "%s.extraVolumeMounts must name one of the extraVolumes (%s)" $key .name) -}}
+{{- end -}}
+{{- if not (hasPrefix "/" .mountPath) -}}
+{{- fail (printf "%s.extraVolumeMounts must mount at absolute paths (%s)" $key .mountPath) -}}
+{{- end -}}
+{{- if or (not (hasPrefix "/" $configDir)) (eq $configDir "/") -}}
+{{- fail (printf "the setting configDir must be an absolute path other than / for %s.extraVolumeMounts (%s)" $key $configDir) -}}
 {{- end -}}
 {{- $path := clean .mountPath -}}
 {{- if or (eq $path "/tmp") (eq $path $configDir) (hasPrefix (printf "%s/" $configDir) $path) -}}
