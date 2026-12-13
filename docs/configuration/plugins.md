@@ -84,6 +84,22 @@ plugins:
   gateway_id: protes.example.org          # default: host[:port] of server.public_url
 ```
 
+## Host resolution
+
+The gateway sets `resolve_threads` (positive integer, default 64) and
+`resolve_failure_ttl` (finite non-negative seconds, default 0) once at
+startup. All guarded HTTP lookups in that process share the same capacity,
+including plugins' `ctx.http`, the backend registry, `fetch_json` and
+`check_public_host`. A single caller can occupy all slots. Until one frees,
+requests needing a new lookup fail immediately with `DeadlineExceeded`.
+Callers for a name already being resolved can still share that lookup.
+
+A request deadline cannot interrupt the system resolver. To free slots
+sooner during DNS outages, consider shorter system resolver timeouts,
+e.g., `options timeout:2 attempts:2` via a Kubernetes pod's `dnsConfig`.
+A positive TTL caches failed lookups briefly (up to 1024 names). Zero
+disables caching. Successful lookups are never cached.
+
 ## Allowlist
 
 FOCA's built-in plugins (e.g., the default route step

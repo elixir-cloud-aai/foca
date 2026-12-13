@@ -44,6 +44,7 @@ from foca.plugins.config import PluginsConfig
 from foca.plugins.engine import PluginHost
 from foca.plugins.loader import find_plugin_classes
 from foca.plugins.model import OutboundRequest
+from foca.utils.http import configure_resolver
 
 # Imported lazily at runtime: the config models import this module
 if TYPE_CHECKING:
@@ -127,6 +128,10 @@ def configure(app: GatewayApp, config: Config, *, serve: bool = False) -> None:
     """
     with _runtime.lock:
         if _runtime.binding is None:
+            http = (config.plugins or PluginsConfig()).defaults.http
+            configure_resolver(
+                threads=http.resolve_threads, failure_ttl=http.resolve_failure_ttl
+            )
             _runtime.binding = (app, config)
         bound_app, bound_config = _runtime.binding
         if app != bound_app:
@@ -144,8 +149,15 @@ def configure(app: GatewayApp, config: Config, *, serve: bool = False) -> None:
 
 
 def reset() -> None:
-    """Close the host of the process and forget the settings, e.g., in tests."""
+    """Close the host of the process and forget the settings, e.g., in tests.
+
+    Raises:
+        RuntimeError: Restoring the default resolver settings would change
+            the policy of an active lookup. Retry once the resolver is idle.
+    """
     with _runtime.lock:
+        if _runtime.binding is not None:
+            configure_resolver()
         if _runtime.host is not None:
             _runtime.host.close()
         _runtime.binding = None

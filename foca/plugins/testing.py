@@ -429,17 +429,14 @@ class FakeHttp(GuardedClient):
         """Get the guard settings of this client.
 
         Returns:
-            `timeout`, `allow_private_addresses`, `allow_http`,
-            `max_response_size`, `resolve_threads` and
-            `resolve_failure_ttl`.
+            `timeout`, `allow_private_addresses`, `allow_http` and
+            `max_response_size`.
         """
         return {
             "timeout": self.timeout,
             "allow_private_addresses": self.allow_private_addresses,
             "allow_http": self.allow_http,
             "max_response_size": self.max_response_size,
-            "resolve_threads": self.resolve_threads,
-            "resolve_failure_ttl": self.resolve_failure_ttl,
         }
 
     def add(

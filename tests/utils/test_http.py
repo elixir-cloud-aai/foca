@@ -20,6 +20,8 @@ import requests.adapters
 import requests.auth
 import urllib3
 
+from foca.plugins.backends import registry
+from foca.plugins.config import HttpConfig
 from foca.utils import http
 from foca.utils.http import (
     AddressNotAllowed,
@@ -597,32 +599,31 @@ def test_deadline_bounds_reads(trickle: str, path: str) -> None:
     assert time.monotonic() - started < 3
 
 
-def slow_resolver(seconds: float) -> Any:
-    """Create a resolver that takes some seconds.
+def test_resolution_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Both callers time out before the shared system lookup finishes."""
+    release = threading.Event()
+    workers = []
 
-    Args:
-        seconds: Seconds per resolution.
-
-    Returns:
-        Replacement of `socket.getaddrinfo`.
-    """
-
-    def resolve(*args: Any, **kwargs: Any) -> list[Any]:
-        time.sleep(seconds)
+    def blocked(*args: Any, **kwargs: Any) -> list[Any]:
+        workers.append(threading.current_thread())
+        release.wait(3)
         return [(None, None, None, "", ("8.8.8.8", 443))]
 
-    return resolve
-
-
-def test_resolution_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Name resolution ends by the deadline."""
-    monkeypatch.setattr(socket, "getaddrinfo", slow_resolver(2))
+    monkeypatch.setattr(socket, "getaddrinfo", blocked)
     started = time.monotonic()
-    with pytest.raises(DeadlineExceeded):
-        check_public_host("https://slow.example.org/", timeout=0.1)
-    with pytest.raises(DeadlineExceeded):
-        GuardedClient(deadline=time.monotonic() + 0.1).get("https://slow.example.org/")
-    assert time.monotonic() - started < 1.5
+    try:
+        with pytest.raises(DeadlineExceeded):
+            check_public_host("https://slow.example.org/", timeout=0.1)
+        with pytest.raises(DeadlineExceeded):
+            GuardedClient(deadline=time.monotonic() + 0.1).get(
+                "https://slow.example.org/"
+            )
+        assert time.monotonic() - started < 1.5
+    finally:
+        release.set()
+        for worker in workers:
+            worker.join(2)
+    assert len(workers) == 1
 
 
 def test_resolution_errors(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1048,10 +1049,17 @@ def test_expired_errors(monkeypatch: pytest.MonkeyPatch) -> None:
             client._read(response, "u", guard)  # type: ignore[arg-type]
 
 
+@pytest.fixture(autouse=True)
+def fresh_resolver(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep jobs and cached failures local to each test."""
+    monkeypatch.setattr(http, "_RESOLVER", http._ResolverPool())
+
+
 def test_resolver_bounds_threads_and_reuses_slots(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Resolver thread count is bounded per process and slots are reused."""
+    http.configure_resolver(threads=2)
     entered = threading.Barrier(3, timeout=2.0)
     release = threading.Event()
     calls: list[str] = []
@@ -1071,7 +1079,7 @@ def test_resolver_bounds_threads_and_reuses_slots(
 
     def resolve_host(host: str) -> None:
         try:
-            check_public_host(f"https://{host}/", timeout=2.0, resolve_threads=2)
+            check_public_host(f"https://{host}/", timeout=2.0)
         except BaseException as exc:  # pragma: no cover - test diagnostic
             errors.append(exc)
 
@@ -1083,13 +1091,11 @@ def test_resolver_bounds_threads_and_reuses_slots(
         entered.wait()
         started = time.monotonic()
         with pytest.raises(DeadlineExceeded, match="busy") as exc_info:
-            GuardedClient(timeout=2.0, resolve_threads=2).get(
-                "https://three.example.org/"
-            )
+            GuardedClient(timeout=2.0).get("https://three.example.org/")
         assert isinstance(exc_info.value, RequestNotSent)
         assert time.monotonic() - started < 0.5
         with pytest.raises(DeadlineExceeded, match="busy"):
-            fetch_json("https://four.example.org/", timeout=2.0, resolve_threads=2)
+            fetch_json("https://four.example.org/", timeout=2.0)
         with calls_lock:
             assert sorted(calls) == ["one.example.org", "two.example.org"]
         active = [t for t in threading.enumerate() if t.name == "foca-http-resolve"]
@@ -1100,7 +1106,7 @@ def test_resolver_bounds_threads_and_reuses_slots(
         t2.join(timeout=2.0)
 
     assert not errors
-    check_public_host("https://three.example.org/", timeout=2.0, resolve_threads=2)
+    check_public_host("https://three.example.org/", timeout=2.0)
     with calls_lock:
         assert "three.example.org" in calls
 
@@ -1143,31 +1149,33 @@ def test_resolver_coalesces_concurrent_lookups(
 
     def check(url: str) -> None:
         try:
-            check_public_host(url, timeout=2.0, resolve_threads=1)
+            check_public_host(url, timeout=2.0)
         except BaseException as exc:  # pragma: no cover - test diagnostic
             errors.append(exc)
 
+    http.configure_resolver(threads=1)
     t1 = threading.Thread(target=check, args=("https://Coalesce.example.org/",))
     t2 = threading.Thread(target=check, args=("https://coalesce.example.org:8443/",))
     t1.start()
-    assert entered.wait(timeout=2.0)
     try:
+        assert entered.wait(timeout=2.0)
         t2.start()
         assert two_waiting.wait(timeout=2.0)
         with pytest.raises(DeadlineExceeded):
-            check_public_host(
-                "https://COALESCE.EXAMPLE.ORG/", timeout=0.05, resolve_threads=1
-            )
+            check_public_host("https://COALESCE.EXAMPLE.ORG/", timeout=0.05)
     finally:
         release.set()
         t1.join(timeout=2.0)
-        t2.join(timeout=2.0)
+        if t2.ident is not None:
+            t2.join(timeout=2.0)
 
     assert not errors
     assert calls == 1
 
 
-def test_resolver_failure_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_resolver_failure_cache(
+    clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Failed lookups can be cached briefly without caching successes."""
     calls = 0
     should_fail = True
@@ -1187,64 +1195,45 @@ def test_resolver_failure_cache(monkeypatch: pytest.MonkeyPatch) -> None:
             check_public_host("https://uncached-fail.example.org/", timeout=1.0)
     assert calls == 2
 
+    http.configure_resolver(failure_ttl=10)
     # Positive TTL caches failure until expiry, never caching successes
     calls = 0
     with pytest.raises(HostNotResolved):
-        check_public_host(
-            "https://cached-fail.example.org/", timeout=1.0, resolve_failure_ttl=10.0
-        )
+        check_public_host("https://cached-fail.example.org/", timeout=1.0)
     with pytest.raises(HostNotResolved):
-        check_public_host(
-            "https://cached-fail.example.org/", timeout=1.0, resolve_failure_ttl=10.0
-        )
+        check_public_host("https://cached-fail.example.org/", timeout=1.0)
     assert calls == 1
 
     calls = 0
     with pytest.raises(HostNotResolved):
-        check_public_host(
-            "https://expiring-fail.example.org/", timeout=1.0, resolve_failure_ttl=0.02
-        )
-    time.sleep(0.05)
+        check_public_host("https://expiring-fail.example.org/", timeout=1.0)
+    clock.advance(11)
     should_fail = False
-    check_public_host(
-        "https://expiring-fail.example.org/", timeout=1.0, resolve_failure_ttl=10.0
-    )
-    check_public_host(
-        "https://expiring-fail.example.org/", timeout=1.0, resolve_failure_ttl=10.0
-    )
+    check_public_host("https://expiring-fail.example.org/", timeout=1.0)
+    check_public_host("https://expiring-fail.example.org/", timeout=1.0)
     assert calls == 3
 
     # Failure cache evicts oldest entries once capped
     should_fail = True
     monkeypatch.setattr(http._RESOLVER, "_failures", {})
-    monkeypatch.setattr(http._RESOLVER, "_max_failure_cache", 2)
+    monkeypatch.setattr(http, "_MAX_FAILURE_CACHE", 2)
     calls = 0
     for suffix in ("a", "b", "c"):
         with pytest.raises(HostNotResolved):
             check_public_host(
                 f"https://evict-{suffix}.example.org/",
                 timeout=1.0,
-                resolve_failure_ttl=10.0,
             )
     with pytest.raises(HostNotResolved):
-        check_public_host(
-            "https://evict-a.example.org/", timeout=1.0, resolve_failure_ttl=10.0
-        )
+        check_public_host("https://evict-a.example.org/", timeout=1.0)
     assert calls == 4
 
 
-def test_resolver_options_validation_and_start_failure(
+def test_resolver_start_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Invalid resolver settings are rejected and start failures free slots."""
-    with pytest.raises(ValueError, match="resolve_threads"):
-        GuardedClient(resolve_threads=0)
-    with pytest.raises(ValueError, match="resolve_failure_ttl"):
-        GuardedClient(resolve_failure_ttl=-0.1)
-    with pytest.raises(ValueError, match="resolve_threads"):
-        check_public_host("https://93.184.216.34/", resolve_threads=0)
-    with pytest.raises(ValueError, match="resolve_failure_ttl"):
-        fetch_json("https://93.184.216.34/", timeout=1.0, resolve_failure_ttl=-1.0)
+    """Start failures free slots and give each caller its own guard error."""
+    http.configure_resolver(threads=1)
     with pytest.raises(DeadlineExceeded, match="not resolved in time"):
         check_public_host("https://expired.example.org/", timeout=0)
 
@@ -1264,9 +1253,7 @@ def test_resolver_options_validation_and_start_failure(
 
     def wait_same_host() -> None:
         try:
-            check_public_host(
-                "https://start-fail.example.org/", timeout=2.0, resolve_threads=1
-            )
+            check_public_host("https://start-fail.example.org/", timeout=2.0)
         except BaseException as exc:
             waiter_errors.append(exc)
 
@@ -1282,15 +1269,14 @@ def test_resolver_options_validation_and_start_failure(
         raise RuntimeError("cannot start thread")
 
     monkeypatch.setattr(threading.Thread, "start", intercepted_start)
-    with pytest.raises(RuntimeError, match="cannot start thread"):
-        check_public_host(
-            "https://start-fail.example.org/", timeout=2.0, resolve_threads=1
-        )
+    with pytest.raises(DeadlineExceeded, match="cannot start resolver") as owner:
+        check_public_host("https://start-fail.example.org/", timeout=2.0)
     waiter.join(timeout=2.0)
     assert len(waiter_errors) == 1
-    assert isinstance(waiter_errors[0], RuntimeError)
+    assert isinstance(waiter_errors[0], DeadlineExceeded)
+    assert waiter_errors[0] is not owner.value
 
-    monkeypatch.undo()
+    monkeypatch.setattr(threading.Thread, "start", real_start)
     monkeypatch.setattr(
         socket,
         "getaddrinfo",
@@ -1298,4 +1284,139 @@ def test_resolver_options_validation_and_start_failure(
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))
         ],
     )
-    check_public_host("https://start-fail.example.org/", timeout=1.0, resolve_threads=1)
+    check_public_host("https://start-fail.example.org/", timeout=1.0)
+
+
+@pytest.mark.parametrize("threads", [0, -1, True, 1.5, 2.0])
+def test_resolver_thread_limit(threads: Any) -> None:
+    """Both configuration paths require a positive integer."""
+    with pytest.raises(ValueError, match="resolve_threads"):
+        http.configure_resolver(threads=threads)
+    with pytest.raises(ValueError, match="resolve_threads"):
+        HttpConfig(resolve_threads=threads)
+
+
+@pytest.mark.parametrize("ttl", [-1, True, float("inf"), float("-inf"), float("nan")])
+def test_resolver_ttl(ttl: Any) -> None:
+    """Failure cache lifetimes must be finite and non-negative."""
+    with pytest.raises(ValueError, match="resolve_failure_ttl"):
+        http.configure_resolver(failure_ttl=ttl)
+    with pytest.raises(ValueError, match="resolve_failure_ttl"):
+        HttpConfig(resolve_failure_ttl=ttl)
+
+
+def test_resolver_unexpected_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An exception or a malformed answer cannot pass address validation."""
+
+    def broken(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(socket, "getaddrinfo", broken)
+    with pytest.raises(HostNotResolved, match="RuntimeError"):
+        check_public_host("https://broken.example.org")
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **kw: [()])
+    with pytest.raises(HostNotResolved, match="IndexError"):
+        check_public_host("https://malformed.example.org")
+
+
+def test_resolver_absolute_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Case folds, but the trailing dot distinguishes absolute DNS names."""
+    calls = []
+
+    def failed(host: str, *args: Any, **kwargs: Any) -> None:
+        calls.append(host)
+        raise socket.gaierror()
+
+    monkeypatch.setattr(socket, "getaddrinfo", failed)
+    http.configure_resolver(failure_ttl=60)
+    for name in ("service", "SERVICE", "service."):
+        with pytest.raises(HostNotResolved):
+            check_public_host(f"https://{name}")
+    assert calls == ["service", "service."]
+    http.configure_resolver()
+    with pytest.raises(HostNotResolved):
+        check_public_host("https://service")
+    assert len(calls) == 3
+
+
+def test_resolver_timeout_waves(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Timed-out callers leave occupied slots across all HTTP entry points."""
+    release = threading.Event()
+    workers = []
+
+    def blocked(*args: Any, **kwargs: Any) -> None:
+        workers.append(threading.current_thread())
+        release.wait(5)
+        raise socket.gaierror()
+
+    monkeypatch.setattr(socket, "getaddrinfo", blocked)
+    http.configure_resolver(threads=2)
+    try:
+        for name in ("one", "two"):
+            with pytest.raises(DeadlineExceeded, match="in time"):
+                check_public_host(f"https://{name}.example.org", timeout=0.05)
+        with pytest.raises(RuntimeError, match="active resolver"):
+            http.configure_resolver(threads=64)
+        for wave in range(5):
+            with pytest.raises(DeadlineExceeded, match="busy"):
+                GuardedClient(timeout=1).get(f"https://client-{wave}.example.org")
+            with pytest.raises(DeadlineExceeded, match="busy"):
+                fetch_json(f"https://json-{wave}.example.org", timeout=1)
+            with pytest.raises(DeadlineExceeded, match="busy"):
+                registry._check_host(
+                    "backend",
+                    f"https://registry-{wave}.example.org",
+                    {},
+                    registry._Selection(),
+                )
+            assert (
+                sum(t.name == "foca-http-resolve" for t in threading.enumerate()) == 2
+            )
+    finally:
+        release.set()
+        for worker in workers:
+            worker.join(2)
+    assert len(workers) == 2
+    assert all(not worker.is_alive() for worker in workers)
+
+
+def test_resolver_after_fork() -> None:
+    """The child keeps the settings but inherits no jobs, cache or held lock."""
+    http.configure_resolver(threads=1, failure_ttl=10)
+    pool = http._RESOLVER
+    pool._jobs["old"] = http._ResolveJob()
+    pool._failures["old"] = (time.monotonic() + 10, "old")
+    with pool._lock:
+        http._after_fork()
+        assert not pool._lock.locked()
+    assert not pool._jobs and not pool._failures
+    assert pool._settings == (1, 10)
+
+
+def test_resolver_finishing_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Count threads even between signaling completion and returning from run."""
+    http.configure_resolver(threads=1)
+    release = threading.Event()
+    workers = []
+    run = http._RESOLVER._run
+
+    def delayed_exit(*args: Any) -> None:
+        workers.append(threading.current_thread())
+        run(*args)
+        release.wait(3)
+
+    monkeypatch.setattr(http._RESOLVER, "_run", delayed_exit)
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *a, **kw: [(None, None, None, "", ("8.8.8.8", 443))],
+    )
+    try:
+        check_public_host("https://first.example.org")
+        with pytest.raises(DeadlineExceeded, match="busy"):
+            check_public_host("https://second.example.org")
+    finally:
+        release.set()
+        for worker in workers:
+            worker.join(2)
+    check_public_host("https://second.example.org")

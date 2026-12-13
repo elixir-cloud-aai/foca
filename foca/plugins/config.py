@@ -8,7 +8,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    NonNegativeFloat,
     PositiveFloat,
     PositiveInt,
     SecretStr,
@@ -424,14 +423,16 @@ class HttpConfig(_Model):
             disables).
     """
 
-    # The field names are those of the arguments of `GuardedClient`, which
-    # the engine passes them to (`**model_dump()`).
+    # Only the client options are forwarded to GuardedClient. The gateway
+    # configures the two resolver settings once for the process.
 
     allow_private_addresses: bool = False
     allow_http: bool = False
     max_response_size: PositiveInt = MAX_RESPONSE_SIZE
-    resolve_threads: PositiveInt = DEFAULT_RESOLVE_THREADS
-    resolve_failure_ttl: NonNegativeFloat = DEFAULT_RESOLVE_FAILURE_TTL
+    resolve_threads: int = Field(default=DEFAULT_RESOLVE_THREADS, gt=0, strict=True)
+    resolve_failure_ttl: float = Field(
+        default=DEFAULT_RESOLVE_FAILURE_TTL, ge=0, allow_inf_nan=False, strict=True
+    )
 
 
 class PluginDefaultsConfig(_Model):

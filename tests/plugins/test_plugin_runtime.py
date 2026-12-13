@@ -20,6 +20,7 @@ from foca.plugins import (
 from foca.plugins.model import OutboundRequest
 from foca.plugins.pytest_plugin import RegisterPlugins
 from foca.plugins.runtime import GatewayApp
+from foca.utils import http
 from tests.plugins.fakes import FAKES, make_host
 from tests.plugins.test_plugin_engine import BACKENDS, PRINCIPAL, inbound
 
@@ -370,3 +371,34 @@ def test_backend_list_needs_public_url(tmp_path: Path, fake_plugins: None) -> No
     with pytest.raises(ValueError, match="public_url"):
         Foca(config_file=config, gateway=gateway).create_app()
     runtime.reset()
+
+
+def test_gateway_resolver(
+    tmp_path: Path, fake_plugins: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first gateway binds one shared resolver policy until reset."""
+    monkeypatch.setattr(http, "_RESOLVER", http._ResolverPool())
+    config = write_config(
+        tmp_path,
+        {
+            "plugins": {
+                "defaults": {"http": {"resolve_threads": 2, "resolve_failure_ttl": 3}}
+            }
+        },
+    )
+    app = GatewayApp(api="tes")
+    Foca(config_file=config, gateway=app).create_app()
+    assert http._RESOLVER._settings == (2, 3)
+    Foca(config_file=write_config(tmp_path, {}), gateway=app)
+    assert http._RESOLVER._settings == (2, 3)
+    host = runtime.get_host()
+    with (
+        mock.patch.object(host, "close") as close,
+        mock.patch.dict(http._RESOLVER._jobs, {"active": http._ResolveJob()}),
+    ):
+        with pytest.raises(RuntimeError, match="active resolver"):
+            runtime.reset()
+        close.assert_not_called()
+        assert runtime.get_host() is host
+    runtime.reset()
+    assert http._RESOLVER._settings == (http.DEFAULT_RESOLVE_THREADS, 0)
