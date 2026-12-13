@@ -392,10 +392,8 @@ def test_gateway_resolver(
     Foca(config_file=write_config(tmp_path, {}), gateway=app)
     assert http._RESOLVER._settings == (2, 3)
     host = runtime.get_host()
-    with (
-        mock.patch.object(host, "close") as close,
-        mock.patch.dict(http._RESOLVER._jobs, {"active": http._ResolveJob()}),
-    ):
+    with mock.patch.object(host, "close") as close, monkeypatch.context() as active:
+        active.setitem(http._RESOLVER._jobs, "active", http._ResolveJob())
         with pytest.raises(RuntimeError, match="active resolver"):
             runtime.reset()
         close.assert_not_called()
