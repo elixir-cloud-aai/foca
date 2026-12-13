@@ -9,7 +9,7 @@ chart: its values, a few settings and one line per resource. It renders:
 - the app's `Deployment` (non-root security contexts, read-only root file
   system with a writable `/tmp`, probes, a `preStop` delay,
   `enableServiceLinks: false`, optional [Gunicorn](https://gunicorn.org/)
-  settings), with one or [several replicas](#several-replicas) and, with
+  settings, optional [volumes of your own](#deployment-notes)), with one or [several replicas](#several-replicas) and, with
   several, a `PodDisruptionBudget`;
 - a `ConfigMap` with the config overlay, rendered from the `config` value and
   mounted via `FOCA_CONFIG_OVERLAY`; the pods are rolled when it changes;
@@ -177,9 +177,9 @@ your app's `valuesKey`:
 | `pluginStore` | Secrets of the plugin store of gateway apps: `existingSecret` (its key secret; none if empty) |
 | `plugins`, `publicUrl` | Only with the settings `plugins` and `backendsKey`; otherwise they stay the app chart's own (see [Gateway apps](#gateway-apps)) |
 | `flower` | [Flower](#flower): `enabled`, `existingSecret`, `image`, `imagePullPolicy`, `networkPolicy`, `podSecurityContext`, `securityContext`, `resources`, `tmpSizeLimit` |
-| `<valuesKey>` | The app's container: `image` and `tag` (by default the chart's `appVersion`), `imagePullPolicy`, `replicas` (1 if not set), `autoscaling`, `topologySpreadConstraints`, `podDisruptionBudget` (`enabled`, true if not set, and `minAvailable` or `maxUnavailable`), `probePath`, `startupProbe`, `readinessProbe`, `livenessProbe`, `ingress`, `httpRoute`, `route`, `networkPolicy`, `podSecurityContext`, `securityContext`, `resources`, `tmpSizeLimit`, `preStopSleepSeconds`, `gunicorn`, `extraEnv`, `extraEnvFrom`, `rolloutOnSecrets` |
+| `<valuesKey>` | The app's container: `image` and `tag` (by default the chart's `appVersion`), `imagePullPolicy`, `replicas` (1 if not set), `autoscaling`, `topologySpreadConstraints`, `podDisruptionBudget` (`enabled`, true if not set, and `minAvailable` or `maxUnavailable`), `probePath`, `startupProbe`, `readinessProbe`, `livenessProbe`, `ingress`, `httpRoute`, `route`, `networkPolicy`, `podSecurityContext`, `securityContext`, `resources`, `tmpSizeLimit`, `preStopSleepSeconds`, `gunicorn`, `extraEnv`, `extraEnvFrom`, `extraVolumes`, `extraVolumeMounts`, `rolloutOnSecrets` |
 | `mongodb` | MongoDB: `enabled`, `image`, `imagePullPolicy`, `auth`, `networkPolicy`, `persistence` (`volumeSize`, its size up to 0.1.0, is a deprecated alias of `persistence.size`), `podSecurityContext`, `securityContext`, `resources`, `tmpSizeLimit` |
-| `worker` | Optional Celery worker: `enabled` (false if not set), `command`, `replicas`, `startupProbe`, `readinessProbe`, `livenessProbe` (none by default; see [Probes](#probes)), `terminationGracePeriodSeconds`, `resources`, `tmpSizeLimit` |
+| `worker` | Optional Celery worker: `enabled` (false if not set), `command`, `replicas`, `startupProbe`, `readinessProbe`, `livenessProbe` (none by default; see [Probes](#probes)), `terminationGracePeriodSeconds`, `resources`, `tmpSizeLimit`, `extraVolumes`, `extraVolumeMounts` (the app's if neither is set) |
 | `broker` | Optional broker: `enabled` (the bundled RabbitMQ; false if not set), `existingSecret`, `image`, `imagePullPolicy`, `networkPolicy`, `podSecurityContext`, `securityContext`, `resources`, `persistence`, `dataSizeLimit`, `tmpSizeLimit` |
 
 The values are described in detail in the example's `values.yaml`.
@@ -194,7 +194,9 @@ config, but to remove an entry that another values file adds, delete it from
 that values file. A `null` for it reaches FOCA, as the chart has no default
 for it, and FOCA refuses to start, as the base config has no such entry.
 
-The chart mounts only the config overlay, not other files, so give [spec
+The chart mounts the config overlay, but no other files of the config
+(other files can be mounted as [volumes of your
+own](#deployment-notes)), so give [spec
 patches](configuration/api.md#patching-specifications) inline, as mappings
 in `patches`:
 
@@ -1017,6 +1019,42 @@ broker's NetworkPolicy admits Flower through `<app>-broker-from-flower`.
     (except `CELERY_RESULT_BACKEND` if the broker's Secret lacks that optional
     key). New in 0.5.0; values of older app charts render as before;
     copy `app-values.schema.json` again (see [Values](#values)) to use them.
+- **Volumes of your own:** `<valuesKey>.extraVolumes` (a list of
+  [Volume](https://kubernetes.io/docs/concepts/storage/volumes/)) and
+  `<valuesKey>.extraVolumeMounts` (a list of VolumeMount) add volumes to
+  the app's pods and mount them in its container, e.g., read-only data
+  that doesn't fit a ConfigMap (1 MiB), such as a database file that a
+  plugin reads, or a CA bundle, without building an image of your own (so
+  that the deployment keeps the signed release images and their automatic
+  patch upgrades). The worker gets the same, so that plugins loaded in both
+  see the same files, unless `worker.extraVolumes` or
+  `worker.extraVolumeMounts` is set: then it gets only its own (the one not
+  set is empty; `[]` for none). For a file on a PersistentVolumeClaim of
+  your own:
+
+    ```yaml
+    myApp:
+      extraVolumes:
+        - name: geoip
+          persistentVolumeClaim:
+            claimName: geoip
+            readOnly: true
+      extraVolumeMounts:
+        - name: geoip
+          mountPath: /data/geoip
+          readOnly: true
+    ```
+
+    Mount data read-only (`readOnly: true`) unless the app writes to it; a
+    claim that several pods mount (the app's replicas and the worker) needs
+    an access mode that allows it (`ReadOnlyMany` or `ReadWriteMany`) or
+    nodes that share it. Rendering fails if a volume uses the name `config`
+    or `tmp`, which the chart uses, or a name twice, if a mount names no
+    volume of `extraVolumes`, and if one mounts a path twice, `/tmp`, or the
+    config directory (the setting `configDir`) or a path below it, which
+    would hide or go into the chart's mounts; paths below `/tmp` are fine.
+    New in 0.6.0; values of older app charts render as before; copy
+    `app-values.schema.json` again (see [Values](#values)) to use them.
 - **Rollouts on changes of Secrets:** Pods restart when the config overlay
   changes, but not when a Secret that they read changes. With the names of
   Secrets in `<valuesKey>.rolloutOnSecrets`, a checksum of their data becomes
