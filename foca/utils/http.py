@@ -310,6 +310,11 @@ class _ResolverPool:
         job: _ResolveJob,
     ) -> None:
         """Run `socket.getaddrinfo` on a worker thread and signal waiters."""
+        # An interrupted start can return control before the OS thread
+        # enters this target. A cancelled job must never run or remove a retry.
+        with self._lock:
+            if job.start_failed:
+                return
         try:
             infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
             addresses = list(dict.fromkeys(str(info[4][0]) for info in infos))
@@ -381,18 +386,29 @@ class _ResolverPool:
                 owner = True
 
         if owner:
+            worker = None
             try:
-                threading.Thread(
+                worker = threading.Thread(
                     target=self._run,
                     args=(key, host, port, job),
                     name="foca-http-resolve",
                     daemon=True,
-                ).start()
-            except Exception:
+                )
+                worker.start()
+            except BaseException as exc:
+                # CPython registers a starting thread before assigning its
+                # ident. During that window the worker still owns the slot.
+                # A finished worker may already have removed its own job.
                 with self._lock:
-                    del self._jobs[key]
-                job.start_failed = True
-                job.done.set()
+                    if (
+                        self._jobs.get(key) is job
+                        and worker not in threading.enumerate()
+                    ):
+                        job.start_failed = True
+                        del self._jobs[key]
+                        job.done.set()
+                if not isinstance(exc, Exception):
+                    raise
 
         if not job.done.wait(max(0.0, end - time.monotonic())):
             raise DeadlineExceeded(f"Host of {_redact(url)} not resolved in time")

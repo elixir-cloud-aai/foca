@@ -1420,3 +1420,98 @@ def test_resolver_finishing_worker(monkeypatch: pytest.MonkeyPatch) -> None:
         for worker in workers:
             worker.join(2)
     check_public_host("https://second.example.org")
+
+
+def test_resolver_start_interrupted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An interrupt while starting the thread must not leak the reserved slot."""
+    http.configure_resolver(threads=1)
+    real_start = threading.Thread.start
+
+    def interrupted(self: threading.Thread) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(threading.Thread, "start", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        check_public_host("https://interrupted.example.org")
+    monkeypatch.setattr(threading.Thread, "start", real_start)
+    assert not http._RESOLVER._jobs
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *a, **kw: [(None, None, None, "", ("8.8.8.8", 443))],
+    )
+    check_public_host("https://interrupted.example.org")
+    http.configure_resolver(threads=2)  # nothing is active, so this is allowed
+
+
+def test_resolver_interrupt_after_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An already running worker retains its slot even if its owner is interrupted."""
+    http.configure_resolver(threads=1)
+    release = threading.Event()
+    workers = []
+    start = threading.Thread.start
+
+    def blocked(*args: Any, **kwargs: Any) -> list[Any]:
+        release.wait(3)
+        return [(None, None, None, "", ("8.8.8.8", 443))]
+
+    def interrupted(worker: threading.Thread) -> None:
+        workers.append(worker)
+        start(worker)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(socket, "getaddrinfo", blocked)
+    try:
+        with monkeypatch.context() as launch:
+            launch.setattr(threading.Thread, "start", interrupted)
+            with pytest.raises(KeyboardInterrupt):
+                check_public_host("https://first.example.org")
+        with pytest.raises(DeadlineExceeded, match="busy"):
+            check_public_host("https://second.example.org", timeout=1)
+    finally:
+        release.set()
+        for worker in workers:
+            worker.join(2)
+    check_public_host("https://second.example.org")
+
+
+def test_resolver_cancelled_target(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A delayed target cannot consume a new reservation for the same key."""
+    pool = http._RESOLVER
+    cancelled = http._ResolveJob(start_failed=True)
+    retry = http._ResolveJob()
+    pool._jobs["service"] = retry
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda *a, **kw: pytest.fail("cancelled lookup ran")
+    )
+    pool._run("service", "service", 443, cancelled)
+    assert pool._jobs["service"] is retry
+
+
+def test_resolver_interrupt_during_bootstrap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A registered thread can still be waiting for its ident at interruption."""
+    http.configure_resolver(threads=1)
+    launching: list[threading.Thread] = []
+
+    def interrupted(worker: threading.Thread) -> None:
+        launching.append(worker)
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as launch:
+        launch.setattr(threading.Thread, "start", interrupted)
+        launch.setattr(threading, "enumerate", lambda: launching)
+        with pytest.raises(KeyboardInterrupt):
+            check_public_host("https://one.example.org")
+        assert launching[0].ident is None
+        with pytest.raises(DeadlineExceeded, match="busy"):
+            check_public_host("https://two.example.org")
+
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *a, **kw: [(None, None, None, "", ("8.8.8.8", 443))],
+    )
+    launching[0].start()
+    launching[0].join(2)
+    assert not launching[0].is_alive()
+    check_public_host("https://two.example.org")
