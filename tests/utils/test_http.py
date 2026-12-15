@@ -1422,18 +1422,23 @@ def test_resolver_finishing_worker(monkeypatch: pytest.MonkeyPatch) -> None:
     check_public_host("https://second.example.org")
 
 
-def test_resolver_start_interrupted(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An interrupt while starting the thread must not leak the reserved slot."""
+@pytest.mark.parametrize("stage", ["construct", "start"])
+def test_resolver_start_interrupted(
+    monkeypatch: pytest.MonkeyPatch, stage: str
+) -> None:
+    """Interrupting thread construction or launch must leave the slot reusable."""
     http.configure_resolver(threads=1)
-    real_start = threading.Thread.start
 
-    def interrupted(self: threading.Thread) -> None:
+    def interrupted(*args: Any, **kwargs: Any) -> None:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(threading.Thread, "start", interrupted)
-    with pytest.raises(KeyboardInterrupt):
-        check_public_host("https://interrupted.example.org")
-    monkeypatch.setattr(threading.Thread, "start", real_start)
+    with monkeypatch.context() as launch:
+        if stage == "construct":
+            launch.setattr(threading, "Thread", interrupted)
+        else:
+            launch.setattr(threading.Thread, "start", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            check_public_host("https://interrupted.example.org")
     assert not http._RESOLVER._jobs
     monkeypatch.setattr(
         socket,
@@ -1441,7 +1446,6 @@ def test_resolver_start_interrupted(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda *a, **kw: [(None, None, None, "", ("8.8.8.8", 443))],
     )
     check_public_host("https://interrupted.example.org")
-    http.configure_resolver(threads=2)  # nothing is active, so this is allowed
 
 
 def test_resolver_interrupt_after_start(monkeypatch: pytest.MonkeyPatch) -> None:
