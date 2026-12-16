@@ -9,7 +9,7 @@ import socket
 import ssl
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 from typing import Any
@@ -45,6 +45,25 @@ REDIRECTS = {
     "/redirect-endless": "http://127.0.0.1:1/",
     "/redirect-invalid": "http://[invalid/",
 }
+
+
+def fake_lookup(monkeypatch: pytest.MonkeyPatch, lookup: Callable[..., Any]) -> None:
+    """Replace the system lookup for FOCA's resolver threads only.
+
+    Other threads, e.g. monitors of MongoDB clients of earlier tests, look up
+    hosts at any time. They keep the real lookup, so tests can count calls.
+
+    Args:
+        monkeypatch: Fixture of the calling test.
+        lookup: Replacement of `socket.getaddrinfo`.
+    """
+    real = socket.getaddrinfo
+
+    def route(*args: Any, **kwargs: Any) -> Any:
+        own = threading.current_thread().name == "foca-http-resolve"
+        return (lookup if own else real)(*args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", route)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -242,7 +261,7 @@ def test_check_public_host(monkeypatch: pytest.MonkeyPatch) -> None:
             (None, None, None, "", ("10.0.0.1", 443)),
         ]
 
-    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    fake_lookup(monkeypatch, resolve)
     with pytest.raises(HostNotResolved, match="gaierror"):
         check_public_host("https://unknown.example.org/")
     with pytest.raises(HostNotResolved, match="no address"):
@@ -609,7 +628,7 @@ def test_resolution_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
         release.wait(3)
         return [(None, None, None, "", ("8.8.8.8", 443))]
 
-    monkeypatch.setattr(socket, "getaddrinfo", blocked)
+    fake_lookup(monkeypatch, blocked)
     started = time.monotonic()
     try:
         with pytest.raises(DeadlineExceeded):
@@ -626,13 +645,27 @@ def test_resolution_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(workers) == 1
 
 
+def test_fake_lookup_other_threads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lookups of other threads neither reach nor disturb a replaced lookup."""
+    hosts = []
+
+    def lookup(host: str, *args: Any, **kwargs: Any) -> list[Any]:
+        hosts.append(host)
+        return [(None, None, None, "", ("8.8.8.8", 443))]
+
+    fake_lookup(monkeypatch, lookup)
+    assert socket.getaddrinfo("127.0.0.1", 80)[0][4][0] == "127.0.0.1"
+    check_public_host("https://own.example.org/")
+    assert hosts == ["own.example.org"]
+
+
 def test_resolution_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     """Hosts that cannot be resolved are reported as such."""
 
     def resolve(*args: Any, **kwargs: Any) -> list[Any]:
         raise socket.gaierror("unknown")
 
-    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    fake_lookup(monkeypatch, resolve)
     with pytest.raises(HostNotResolved) as info:
         GuardedClient(timeout=2).get("https://unknown.example.org/")
     assert info.value.reason == "dns_error"
@@ -1073,7 +1106,7 @@ def test_resolver_bounds_threads_and_reuses_slots(
             release.wait(timeout=2.0)
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
 
-    monkeypatch.setattr(socket, "getaddrinfo", slow_lookup)
+    fake_lookup(monkeypatch, slow_lookup)
 
     errors: list[BaseException] = []
 
@@ -1143,7 +1176,7 @@ def test_resolver_coalesces_concurrent_lookups(
         release.wait(timeout=2.0)
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
 
-    monkeypatch.setattr(socket, "getaddrinfo", single_lookup)
+    fake_lookup(monkeypatch, single_lookup)
 
     errors: list[BaseException] = []
 
@@ -1187,7 +1220,7 @@ def test_resolver_failure_cache(
             raise socket.gaierror("unknown")
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
 
-    monkeypatch.setattr(socket, "getaddrinfo", flaky_lookup)
+    fake_lookup(monkeypatch, flaky_lookup)
 
     # Default TTL (0) does not cache failures
     for _ in range(2):
@@ -1277,9 +1310,8 @@ def test_resolver_start_failure(
     assert waiter_errors[0] is not owner.value
 
     monkeypatch.setattr(threading.Thread, "start", real_start)
-    monkeypatch.setattr(
-        socket,
-        "getaddrinfo",
+    fake_lookup(
+        monkeypatch,
         lambda host, port, **kw: [
             (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))
         ],
@@ -1311,10 +1343,10 @@ def test_resolver_unexpected_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     def broken(*args: Any, **kwargs: Any) -> None:
         raise RuntimeError("unexpected")
 
-    monkeypatch.setattr(socket, "getaddrinfo", broken)
+    fake_lookup(monkeypatch, broken)
     with pytest.raises(HostNotResolved, match="RuntimeError"):
         check_public_host("https://broken.example.org")
-    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **kw: [()])
+    fake_lookup(monkeypatch, lambda *a, **kw: [()])
     with pytest.raises(HostNotResolved, match="IndexError"):
         check_public_host("https://malformed.example.org")
 
@@ -1327,7 +1359,7 @@ def test_resolver_absolute_name(monkeypatch: pytest.MonkeyPatch) -> None:
         calls.append(host)
         raise socket.gaierror()
 
-    monkeypatch.setattr(socket, "getaddrinfo", failed)
+    fake_lookup(monkeypatch, failed)
     http.configure_resolver(failure_ttl=60)
     for name in ("service", "SERVICE", "service."):
         with pytest.raises(HostNotResolved):
@@ -1349,7 +1381,7 @@ def test_resolver_timeout_waves(monkeypatch: pytest.MonkeyPatch) -> None:
         release.wait(5)
         raise socket.gaierror()
 
-    monkeypatch.setattr(socket, "getaddrinfo", blocked)
+    fake_lookup(monkeypatch, blocked)
     http.configure_resolver(threads=2)
     try:
         for name in ("one", "two"):
@@ -1406,9 +1438,8 @@ def test_resolver_finishing_worker(monkeypatch: pytest.MonkeyPatch) -> None:
         release.wait(3)
 
     monkeypatch.setattr(http._RESOLVER, "_run", delayed_exit)
-    monkeypatch.setattr(
-        socket,
-        "getaddrinfo",
+    fake_lookup(
+        monkeypatch,
         lambda *a, **kw: [(None, None, None, "", ("8.8.8.8", 443))],
     )
     try:
@@ -1440,9 +1471,8 @@ def test_resolver_start_interrupted(
         with pytest.raises(KeyboardInterrupt):
             check_public_host("https://interrupted.example.org")
     assert not http._RESOLVER._jobs
-    monkeypatch.setattr(
-        socket,
-        "getaddrinfo",
+    fake_lookup(
+        monkeypatch,
         lambda *a, **kw: [(None, None, None, "", ("8.8.8.8", 443))],
     )
     check_public_host("https://interrupted.example.org")
@@ -1464,7 +1494,7 @@ def test_resolver_interrupt_after_start(monkeypatch: pytest.MonkeyPatch) -> None
         start(worker)
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(socket, "getaddrinfo", blocked)
+    fake_lookup(monkeypatch, blocked)
     try:
         with monkeypatch.context() as launch:
             launch.setattr(threading.Thread, "start", interrupted)
@@ -1510,9 +1540,8 @@ def test_resolver_interrupt_during_bootstrap(monkeypatch: pytest.MonkeyPatch) ->
         with pytest.raises(DeadlineExceeded, match="busy"):
             check_public_host("https://two.example.org")
 
-    monkeypatch.setattr(
-        socket,
-        "getaddrinfo",
+    fake_lookup(
+        monkeypatch,
         lambda *a, **kw: [(None, None, None, "", ("8.8.8.8", 443))],
     )
     launching[0].start()
