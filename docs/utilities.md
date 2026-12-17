@@ -464,6 +464,18 @@ except RequestMaybeSent as exc:  # may have been received: don't retry
   sending and reading, also from servers that send slowly; connections
   within 10 s at most), and bodies are limited to `max_response_size`
   bytes (16 MiB by default).
+- All guarded lookups in a process share one resolver, including plugins'
+  `ctx.http`, the backend registry, `check_public_host` and `fetch_json`.
+  Gateways set [resolver limits](configuration/plugins.md#host-resolution)
+  at startup. Standalone applications can call
+  `foca.utils.http.configure_resolver(threads=64, failure_ttl=0)` before
+  making requests. Changing limits while lookups are running raises
+  `RuntimeError`.
+- When all slots are busy, any caller needing a new lookup gets
+  `DeadlineExceeded` immediately. Concurrent requests for the same name
+  share one lookup with independent deadlines. A timed-out request leaves
+  its slot occupied until the system lookup finishes. Only failed lookups
+  can be cached, for the configured number of seconds (zero disables it).
 - Errors carry a reason code (`reason`, e.g., `dns_error`,
   `connect_error`, `tls_error`, `not_public`, `invalid_request` (a body
   that is no JSON), `invalid_header` (also for names, values and credentials

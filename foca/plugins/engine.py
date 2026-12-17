@@ -1944,7 +1944,9 @@ class PipelineRun:
                 http=self.host._http_client(
                     deadline=call_deadline,
                     timeout=step.timeout,
-                    **self.host.conf.defaults.http.model_dump(),
+                    **self.host.conf.defaults.http.model_dump(
+                        exclude={"resolve_threads", "resolve_failure_ttl"}
+                    ),
                 ),
                 store=self.host.store(alternative.plugin, deadline=call_deadline),
             )

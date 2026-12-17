@@ -29,6 +29,7 @@ Built on requests and urllib3; independent of the web framework.
 import contextlib
 import ipaddress
 import json
+import math
 import os
 import re
 import socket
@@ -57,6 +58,15 @@ MAX_RESPONSE_SIZE = 16 * 1024 * 1024
 
 MAX_CONNECT_TIMEOUT = 10.0
 """Maximum seconds to establish a connection."""
+
+DEFAULT_RESOLVE_THREADS = 64
+"""Default maximum number of concurrent name-resolution threads per process."""
+
+DEFAULT_RESOLVE_FAILURE_TTL = 0.0
+"""Default seconds to cache failed name resolutions (`0` disables)."""
+
+_MAX_FAILURE_CACHE = 1024
+"""Maximum entries retained in the process-wide negative resolution cache."""
 
 _CHUNK_SIZE = 65536
 
@@ -244,11 +254,219 @@ def _check_address(address: str, url: str) -> None:
         )
 
 
+@dataclass
+class _ResolveJob:
+    """In-flight name resolution shared by concurrent callers for one host."""
+
+    done: threading.Event = field(default_factory=threading.Event)
+    addresses: list[str] = field(default_factory=list)
+    failure_detail: str | None = None
+    start_failed: bool = False
+
+
+class _ResolverPool:
+    """Bounded, coalescing host-resolution pool shared per process."""
+
+    def __init__(self) -> None:
+        """Create a pool with no live or cached lookups."""
+        self._settings = (DEFAULT_RESOLVE_THREADS, DEFAULT_RESOLVE_FAILURE_TTL)
+        self._lock = threading.Lock()
+        self._jobs: dict[str, _ResolveJob] = {}
+        self._failures: dict[str, tuple[float, str]] = {}
+        # A worker can signal its waiters before its thread has exited.
+        self._finishing: set[threading.Thread] = set()
+
+    def configure(self, threads: int, failure_ttl: float) -> None:
+        """Apply startup settings without abandoning any running lookups."""
+        with self._lock:
+            if self._settings == (threads, failure_ttl):
+                return
+            if self._jobs:
+                raise RuntimeError("Cannot reconfigure an active resolver")
+            self._settings = (threads, failure_ttl)
+            self._failures.clear()
+
+    def after_fork(self) -> None:
+        """Discard inherited synchronization state without taking the old lock."""
+        self._lock = threading.Lock()
+        self._jobs = {}
+        self._failures = {}
+        self._finishing = set()
+
+    def _remember_failure_locked(
+        self, key: str, expires_at: float, detail: str
+    ) -> None:
+        """Record a failed resolution in the bounded cache while holding `_lock`."""
+        self._failures.pop(key, None)
+        while len(self._failures) >= _MAX_FAILURE_CACHE:
+            self._failures.pop(next(iter(self._failures)))
+        self._failures[key] = (expires_at, detail)
+
+    def _run(
+        self,
+        key: str,
+        host: str,
+        port: int,
+        job: _ResolveJob,
+    ) -> None:
+        """Run `socket.getaddrinfo` on a worker thread and signal waiters."""
+        # An interrupted start can return control before the OS thread
+        # enters this target. A cancelled job must never run or remove a retry.
+        with self._lock:
+            if job.start_failed:
+                return
+        try:
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            addresses = list(dict.fromkeys(str(info[4][0]) for info in infos))
+            if not addresses:
+                job.failure_detail = "has no address"
+            else:
+                job.addresses = addresses
+        except Exception as exc:
+            job.failure_detail = f"not resolved: {type(exc).__name__}"
+        finally:
+            with self._lock:
+                del self._jobs[key]
+                self._finishing.add(threading.current_thread())
+                _, ttl = self._settings
+                if job.failure_detail is not None and ttl > 0:
+                    self._remember_failure_locked(
+                        key, time.monotonic() + ttl, job.failure_detail
+                    )
+            job.done.set()
+
+    def resolve(
+        self,
+        host: str,
+        port: int,
+        timeout: float,
+        url: str,
+    ) -> list[str]:
+        """Resolve a host name within a deadline using bounded coalesced threads.
+
+        Args:
+            host: Host name (non-IP).
+            port: Port.
+            timeout: Seconds to wait for the resolution.
+            url: URL, for messages.
+
+        Returns:
+            Addresses, in the resolver's order, without duplicates.
+
+        Raises:
+            DeadlineExceeded: The deadline passed or all resolver threads are
+                busy without an in-flight lookup for this host.
+            HostNotResolved: The host cannot be resolved, or has no address.
+        """
+        # Search domains can make "service" and "service." different names.
+        key = host.lower()
+        end = time.monotonic() + timeout
+        owner = False
+        with self._lock:
+            threads, ttl = self._settings
+            if ttl > 0:
+                cached = self._failures.get(key)
+                if cached is not None:
+                    expires_at, detail = cached
+                    if expires_at > time.monotonic():
+                        raise HostNotResolved(f"Host of {_redact(url)} {detail}")
+                    del self._failures[key]
+            if timeout <= 0:
+                raise DeadlineExceeded(f"Host of {_redact(url)} not resolved in time")
+            job = self._jobs.get(key)
+            if job is None:
+                self._finishing = {t for t in self._finishing if t.is_alive()}
+                if len(self._jobs) + len(self._finishing) >= threads:
+                    raise DeadlineExceeded(
+                        f"Host of {_redact(url)} not resolved: "
+                        "all resolver threads are busy"
+                    )
+                job = _ResolveJob()
+                self._jobs[key] = job
+                owner = True
+
+        if owner:
+            worker = None
+            try:
+                worker = threading.Thread(
+                    target=self._run,
+                    args=(key, host, port, job),
+                    name="foca-http-resolve",
+                    daemon=True,
+                )
+                worker.start()
+            except BaseException as exc:
+                # CPython registers a starting thread before assigning its
+                # ident. During that window the worker still owns the slot.
+                # A finished worker may already have removed its own job.
+                with self._lock:
+                    if (
+                        self._jobs.get(key) is job
+                        and worker not in threading.enumerate()
+                    ):
+                        job.start_failed = True
+                        del self._jobs[key]
+                        job.done.set()
+                if not isinstance(exc, Exception):
+                    raise
+
+        if not job.done.wait(max(0.0, end - time.monotonic())):
+            raise DeadlineExceeded(f"Host of {_redact(url)} not resolved in time")
+        if job.start_failed:
+            raise DeadlineExceeded(
+                f"Host of {_redact(url)}: cannot start resolver thread"
+            )
+        if job.failure_detail is not None or not job.addresses:
+            detail = job.failure_detail or "has no address"
+            raise HostNotResolved(f"Host of {_redact(url)} {detail}")
+        return list(job.addresses)
+
+
+_RESOLVER = _ResolverPool()
+
+
+def _after_fork() -> None:
+    """Reset the current resolver in the child process."""
+    _RESOLVER.after_fork()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_after_fork)
+
+
+def configure_resolver(
+    *,
+    threads: int = DEFAULT_RESOLVE_THREADS,
+    failure_ttl: float = DEFAULT_RESOLVE_FAILURE_TTL,
+) -> None:
+    """Configure all guarded HTTP lookups at process startup.
+
+    Args:
+        threads: Maximum number of simultaneous resolver threads.
+        failure_ttl: Seconds to retain failures, or zero to disable caching.
+
+    Raises:
+        ValueError: Invalid thread count or failure lifetime.
+        RuntimeError: Settings would change during an active lookup.
+    """
+    if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
+        raise ValueError("resolve_threads must be a positive integer")
+    if (
+        isinstance(failure_ttl, bool)
+        or not math.isfinite(failure_ttl)
+        or failure_ttl < 0
+    ):
+        raise ValueError("resolve_failure_ttl must be finite and non-negative")
+    _RESOLVER.configure(threads, failure_ttl)
+
+
 def _resolve(host: str, port: int, timeout: float, url: str) -> list[str]:
     """Resolve a host within a time limit.
 
-    The system resolver cannot be interrupted, so it runs in a daemon
-    thread that is abandoned when the time is up.
+    The system resolver cannot be interrupted, so lookups run in a bounded
+    process-wide pool of coalesced daemon threads; when the pool is full and
+    no lookup for `host` is in flight, resolution fails immediately instead
+    of spawning unbounded threads.
 
     Args:
         host: Host name or IP address.
@@ -260,35 +478,15 @@ def _resolve(host: str, port: int, timeout: float, url: str) -> list[str]:
         Addresses, in the resolver's order, without duplicates.
 
     Raises:
-        DeadlineExceeded: The time is up before the host is resolved.
+        DeadlineExceeded: The time is up before the host is resolved, or all
+            resolver threads are busy.
         HostNotResolved: The host cannot be resolved, or has no address.
     """
     try:
         return [str(ipaddress.ip_address(host))]
     except ValueError:
         pass
-    outcome: dict[str, Any] = {}
-    done = threading.Event()
-
-    def lookup() -> None:
-        try:
-            outcome["infos"] = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        except (OSError, UnicodeError) as exc:
-            outcome["error"] = exc
-        finally:
-            done.set()
-
-    threading.Thread(target=lookup, name="foca-http-resolve", daemon=True).start()
-    if not done.wait(max(timeout, 0)):
-        raise DeadlineExceeded(f"Host of {_redact(url)} not resolved in time")
-    if "error" in outcome:
-        raise HostNotResolved(
-            f"Host of {_redact(url)} not resolved: {type(outcome['error']).__name__}"
-        )
-    addresses = list(dict.fromkeys(str(info[4][0]) for info in outcome["infos"]))
-    if not addresses:
-        raise HostNotResolved(f"Host of {_redact(url)} has no address")
-    return addresses
+    return _RESOLVER.resolve(host, port, timeout, url)
 
 
 def _split(url: str) -> tuple[str, str, int]:
