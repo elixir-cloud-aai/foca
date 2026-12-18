@@ -221,6 +221,20 @@ class TestStore:
         store.set("short", 5, ttl=10)
         assert store.get("short") == 5
 
+    def test_max_ttl(self, backend: StoreBackend) -> None:
+        """Plugins read the cap of their entries' TTL, but can't change it."""
+        clock = Clock()
+        store = make_store(backend, clock, max_ttl=100)
+        assert store.max_ttl == 100
+        with pytest.raises(AttributeError):
+            store.max_ttl = 1000  # type: ignore[misc]
+        # the cap that `set()` applies
+        store.set("capped", 1, ttl=store.max_ttl * 2)
+        clock.advance(store.max_ttl - 1)
+        assert store.get("capped") == 1
+        clock.advance(1)
+        assert store.get("capped") is None
+
     def test_cap_expiry(self, backend: StoreBackend) -> None:
         """Capping cuts the expiry of a namespace's longer-lived entries."""
         clock = Clock()
@@ -1336,6 +1350,8 @@ class TestEngine:
                 caplog.text
             )
             store = host.store("test.off")
+            # effective caps, per plugin and in every mode
+            assert (store.max_ttl, host.store("test.on").max_ttl) == (5, 2592000)
             store.set("k", 1)
             assert store.get("k") == 1
             with pytest.raises(KeyError):
