@@ -230,7 +230,9 @@ class TestStore:
             store.max_ttl = 1000  # type: ignore[misc]
         # the cap that `set()` applies
         store.set("capped", 1, ttl=store.max_ttl * 2)
-        clock.advance(store.max_ttl)
+        clock.advance(store.max_ttl - 1)
+        assert store.get("capped") == 1
+        clock.advance(1)
         assert store.get("capped") is None
 
     def test_cap_expiry(self, backend: StoreBackend) -> None:
