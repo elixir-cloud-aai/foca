@@ -259,7 +259,11 @@ plugins that declare stored data (`data_stored`) keep it in memory.
   after the last start with the new setting, provided the cut succeeded
   (the app logs it otherwise): during a rolling update, processes with the
   old setting still write entries with the old `max_ttl`, so restart the
-  app once more after all processes have the new one.
+  app once more after all processes have the new one. Plugins read the
+  `max_ttl` that applies to them (`ctx.store.max_ttl`, see [Plugin
+  store](../plugins.md#plugin-store)) and may refuse windows of their own
+  that are longer (for example, of a budget), so lowering it can make
+  such a plugin refuse its configuration or calls.
 - Turning the store off for plugins keeps their entries in the database
   until they expire (they are no longer read). To remove them earlier,
   delete the namespace's entries, e.g., in `mongosh`:

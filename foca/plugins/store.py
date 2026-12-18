@@ -1284,8 +1284,10 @@ class Store:
         (`plugins.available.<id>.store.max_ttl`, else
         `plugins.defaults.store.max_ttl`), in every mode: the cap of the
         `ttl` of :py:meth:`set` and :py:meth:`increment`, and the time to
-        live of entries without one. Read-only; e.g., for plugins that
-        count over a window of their own, which must not be longer.
+        live of entries without one, for the entries this plugin writes
+        (other plugins of the distribution may have another). Read-only;
+        e.g., for plugins that count over a window of their own, which
+        must not be longer.
 
         Returns:
             Seconds.
