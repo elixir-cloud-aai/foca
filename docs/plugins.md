@@ -754,7 +754,12 @@ def locate(self, host: str, ctx: Context) -> dict[str, float]:
 - Every entry expires: after its `ttl` (seconds, at least 0.001), at most
   after the operator's `max_ttl` (default: 30 days), which is also the
   default. If the operator lowers `max_ttl`, existing entries expire at
-  most `max_ttl` after the next start.
+  most `max_ttl` after the next start. FOCA caps a longer `ttl` without
+  an error. From FOCA 0.24.0 on, plugins read the cap that applies to
+  them as `ctx.store.max_ttl` (seconds, in every mode; plugins that use
+  it require `foca>=0.24`), e.g., to refuse a budget window of their own
+  that is longer, as its counter would expire early and the budget
+  would reset.
 - The entries of a namespace take at most the operator's
   `max_namespace_size` (default: 16 MiB; each entry counts its key and
   value in UTF-8, counters 8 bytes, plus 64 bytes). `set()`, and

@@ -1276,6 +1276,22 @@ class Store:
         self.namespace = settings.namespace
         self.mode: StoreMode = settings.mode
 
+    @property
+    def max_ttl(self) -> float:
+        """Maximum time to live of the plugin's entries, in seconds.
+
+        The operator's `max_ttl` for the plugin
+        (`plugins.available.<id>.store.max_ttl`, else
+        `plugins.defaults.store.max_ttl`), in every mode: the cap of the
+        `ttl` of :py:meth:`set` and :py:meth:`increment`, and the time to
+        live of entries without one. Read-only; e.g., for plugins that
+        count over a window of their own, which must not be longer.
+
+        Returns:
+            Seconds.
+        """
+        return self._settings.max_ttl
+
     def _timeout(self) -> float:
         """Get the seconds left for a call.
 
