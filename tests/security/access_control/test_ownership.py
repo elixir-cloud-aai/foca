@@ -1072,6 +1072,9 @@ class TestNamespacedBySingleIssuer:
                     add_owner("/tasks/2", subject=user)
             assert grant_role(TASK, bob, "maintainer") == []
             assert list_roles("/tasks/2") == []
+            # only users are checked; groups and clients don't have issuers
+            ownership._check_known_user("bob", "group")
+            ownership._check_known_user("bob", "client")
 
     def test_stored_users_without_namespace(self, app: Flask) -> None:
         """Stored owners without namespace count as owners, as before.

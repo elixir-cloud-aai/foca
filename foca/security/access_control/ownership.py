@@ -707,8 +707,7 @@ def grant_role(
             the subject (a group while group claim values are not used as
             subjects, a client that is not a service client, or a user that
             no trusted issuer has, cf. :py:func:`_check_known_user`), or the
-            role cannot be
-            granted (cf.
+            role cannot be granted (cf.
             :py:func:`foca.security.access_control.add_resource_role`).
     """
     roles = _get_resource_roles()

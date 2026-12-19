@@ -1521,7 +1521,8 @@ role to a user called `groups`.
     ```
 
 * Roles not in `resource_roles`, and roles that cannot be granted to the
-  subject (cf. `grant_role()`), are rejected with `400`; downgrading or
+  subject (cf. `grant_role()`, e.g., to users without the namespace of an
+  issuer that namespaces its subjects), are rejected with `400`; downgrading or
   removing the last owner with `409`; revoking the roles of a subject
   without any with `404`.
 * Callers may only grant roles to groups they are members of (`403`
