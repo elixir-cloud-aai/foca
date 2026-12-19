@@ -1097,6 +1097,42 @@ class TestNamespacedBySingleIssuer:
             with pytest.raises(LastOwner):
                 revoke_roles(TASK, alice)
 
+    def test_last_owner_whose_role_applies(self, app: Flask) -> None:
+        """Owners whose role applies don't leave only owners without namespace.
+
+        Nobody can act as those, so the resource would have no owner left in
+        effect.
+        """
+        alice = f"{ISSUER}|alice"
+        bob = f"{ISSUER}|bob"
+        with as_caller(app, ALICE):
+            add_resource_role("carol", "owner", TASK)
+            add_resource_role(alice, "owner", TASK)
+            with pytest.raises(LastOwner):
+                revoke_roles(TASK, alice)
+            with pytest.raises(LastOwner):
+                grant_role(TASK, alice, "maintainer")
+            assert grant_role(TASK, bob, "owner") == []
+            assert revoke_roles(TASK, alice)
+            assert revoke_roles(TASK, "carol")
+            assert list_roles(TASK) == [ResourceRole("user", bob, "owner")]
+
+    def test_restore_last_owner_whose_role_applies(self, app: Flask) -> None:
+        """An owner removed concurrently is restored if only others are left."""
+        alice = f"{ISSUER}|alice"
+        with as_caller(app, ALICE):
+            add_resource_role("carol", "owner", TASK)
+            add_resource_role(alice, "owner", TASK)
+            remove_resource_role(alice, "owner", TASK)
+            with pytest.raises(LastOwner):
+                ownership._restore_owner_if_none(TASK, alice, "user", "g2", None)
+            assert ResourceRole("user", alice, "owner") in list_roles(TASK)
+            # removing an owner without namespace needs no restore while
+            # others are left
+            remove_resource_role("carol", "owner", TASK)
+            ownership._restore_owner_if_none(TASK, "carol", "user", "g2", None)
+            assert list_roles(TASK) == [ResourceRole("user", alice, "owner")]
+
     def test_users_without_namespace_custom_model(
         self, app: Flask, tmp_path: Path
     ) -> None:

@@ -1186,7 +1186,8 @@ service registry:
   those of such users still do (e.g., granted before the issuer namespaced
   its subjects), so that a resource that only they own keeps an owner, and
   owners whose role applies can be added to it. All of them can be revoked,
-  except the last owner.
+  except the last owner; nor are other owners revoked or downgraded while
+  only such users would be left as owners.
 * `list_roles(resource)` lists the roles granted on a resource: users first,
   then groups and service clients, as `ResourceRole(subject_type, subject,
   role)`.

@@ -522,6 +522,53 @@ def _check_known_user(subject: str, subject_type: SubjectType) -> None:
         )
 
 
+def _is_known_user(subject: str, subject_type: SubjectType) -> bool:
+    """Check whether a subject is not a user of no trusted issuer.
+
+    Cf. :py:func:`_check_known_user`.
+    """
+    try:
+        _check_known_user(subject, subject_type)
+    except ValueError:
+        return False
+    return True
+
+
+def _would_leave_no_owner(
+    owners: set[tuple[SubjectType, str]],
+    subject: str,
+    subject_type: SubjectType,
+    removed: bool,
+) -> bool:
+    """Check whether removing a subject's owner role leaves no owner in effect.
+
+    Owners that are users of no trusted issuer (cf.
+    :py:func:`_check_known_user`, e.g., stored before the issuer namespaced
+    its subjects) count as owners, but nobody can act as them: the last
+    other owner is kept, too.
+
+    Args:
+        owners: Owners of the resource whose role applies (cf.
+            :py:func:`_get_owners`).
+        subject: Subject without prefix whose owner role is or was removed.
+        subject_type: Type of the subject.
+        removed: Whether the role was removed already; otherwise, the
+            subject is no owner unless in `owners`.
+
+    Returns:
+        Whether no owner is left besides the subject or, if the subject is
+        an owner that is not such a user, no owner that is not such a user.
+    """
+    if not removed and (subject_type, subject) not in owners:
+        return False
+    others = owners - {(subject_type, subject)}
+    if not others:
+        return True
+    return _is_known_user(subject, subject_type) and not any(
+        _is_known_user(owner, owner_type) for owner_type, owner in others
+    )
+
+
 def _check_other_owners(
     resource: str, subject: str, subject_type: SubjectType, ptype: str
 ) -> None:
@@ -534,9 +581,13 @@ def _check_other_owners(
         ptype: Policy type of resource-scoped role rules.
 
     Raises:
-        LastOwner: The subject is the only owner of the resource.
+        LastOwner: The subject is the only owner of the resource, or the
+            only one that is not a user of no trusted issuer (cf.
+            :py:func:`_would_leave_no_owner`).
     """
-    if _get_owners(resource, ptype) == {(subject_type, subject)}:
+    if _would_leave_no_owner(
+        _get_owners(resource, ptype), subject, subject_type, removed=False
+    ):
         logger.info(
             "Last owner of '%s': %s",
             escape_log_value(resource),
@@ -622,6 +673,9 @@ def _restore_owner_if_none(
 ) -> None:
     """Make a former owner owner again if a resource has no owners left.
 
+    Owners that are users of no trusted issuer don't count if the former
+    owner is not one (cf. :py:func:`_would_leave_no_owner`).
+
     Checking for other owners before changing roles is not atomic:
     concurrent requests of owners removing each other could leave a
     resource without owners. Each request therefore checks again afterwards
@@ -639,7 +693,9 @@ def _restore_owner_if_none(
         LastOwner: The resource had no owners left.
         foca.errors.NotFound: The resource was deleted meanwhile.
     """
-    if _get_owners(resource, ptype):
+    if not _would_leave_no_owner(
+        _get_owners(resource, ptype), subject, subject_type, removed=True
+    ):
         return
     _grant(
         resource,
