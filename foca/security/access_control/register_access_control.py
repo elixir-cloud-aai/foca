@@ -59,7 +59,6 @@ from foca.security.access_control.constants import (
 from foca.security.access_control.enforcement import AccessControlResolver
 from foca.security.access_control.foca_casbin_adapter.adapter import (
     Adapter,
-    unknown_user_pattern,
 )
 from foca.security.access_control.foca_casbin_adapter.casbin_rule import (
     validate_rule,
@@ -67,7 +66,10 @@ from foca.security.access_control.foca_casbin_adapter.casbin_rule import (
 from foca.security.access_control.me import import_me_hook
 from foca.security.access_control.ownership_server import _check_routes_enforced
 from foca.security.access_control.refused_rules import path_fields
-from foca.security.access_control.users import _is_packaged_model
+from foca.security.access_control.users import (
+    _is_packaged_model,
+    _unknown_user_regex,
+)
 from foca.security.auth import InvalidTokenResolver
 from foca.utils.logging import escape_log_value
 from foca.utils.urls import _get_api_base_paths, _get_apis, _register_api
@@ -231,13 +233,10 @@ def _check_policy_users(
             with `subject_prefix`) that no trusted issuer has, and the model
             is one that FOCA ships, or a copy of one.
     """
-    namespaces = list(auth_config.get_namespaces().values())
+    pattern = _unknown_user_regex(access_control_config, auth_config)
     # Without namespaces (e.g., no trusted issuers), any subject is bare
-    if not any(namespaces):
+    if pattern is None:
         return
-    pattern = re.compile(
-        unknown_user_pattern(access_control_config.subject_prefix, namespaces)
-    )
     positions = [
         index
         for index, rule in enumerate(access_control_config.policies or [])

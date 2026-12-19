@@ -36,7 +36,7 @@ def _model_tokens(text: str) -> list[str]:
 
 
 @lru_cache(maxsize=1)
-def _packaged_model_tokens() -> tuple[list[str], ...]:
+def _packaged_model_tokens() -> tuple[tuple[str, ...], ...]:
     """Get the tokens of the models that FOCA ships (cf. :py:func:`_model_tokens`).
 
     Returns:
@@ -44,7 +44,7 @@ def _packaged_model_tokens() -> tuple[list[str], ...]:
     """
     packaged = files(ACCESS_CONTROL_BASE_PATH)
     return tuple(
-        _model_tokens(packaged.joinpath(name).read_text(encoding="utf-8"))
+        tuple(_model_tokens(packaged.joinpath(name).read_text(encoding="utf-8")))
         for name in (
             DEFAULT_MODEL_FILE,
             RESOURCE_ROLE_MODEL_FILE,
@@ -74,7 +74,8 @@ def _is_packaged_model(model: str | None) -> bool:
     path = Path(model)
     if not path.is_file():
         return False
-    return _model_tokens(path.read_text(encoding="utf-8")) in _packaged_model_tokens()
+    tokens = tuple(_model_tokens(path.read_text(encoding="utf-8")))
+    return tokens in _packaged_model_tokens()
 
 
 def unknown_user_matcher(
@@ -101,8 +102,30 @@ def unknown_user_matcher(
         no issuer namespaces its subjects (e.g., none is trusted), or the
         model is not one that FOCA ships.
     """
+    if not _is_packaged_model(access_control_config.model):
+        return None
+    return _unknown_user_regex(access_control_config, auth_config)
+
+
+def _unknown_user_regex(
+    access_control_config: "AccessControlConfig", auth_config: "AuthConfig"
+) -> re.Pattern[str] | None:
+    """Get a pattern of rule values naming users of no trusted issuer.
+
+    Unlike :py:func:`unknown_user_matcher`, whatever the model.
+
+    Args:
+        access_control_config: Access control configuration.
+        auth_config: Authentication configuration, for the namespaces of the
+            trusted issuers.
+
+    Returns:
+        Pattern matching rule values that name users of no trusted issuer,
+        or `None` if no issuer namespaces its subjects (e.g., none is
+        trusted), so that any user may apply.
+    """
     namespaces = list(auth_config.get_namespaces().values())
-    if not any(namespaces) or not _is_packaged_model(access_control_config.model):
+    if not any(namespaces):
         return None
     return re.compile(
         unknown_user_pattern(access_control_config.subject_prefix, namespaces)
