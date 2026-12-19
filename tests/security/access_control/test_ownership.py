@@ -1058,9 +1058,7 @@ class TestNamespacedBySingleIssuer:
     def test_users_without_namespace(self, app: Flask) -> None:
         """Roles are not granted to users without the issuer's namespace.
 
-        They would apply to nobody, as the issuer namespaces its subjects;
-        stored roles of such users (e.g., from before the issuer namespaced
-        its subjects) don't count as owners, and may be revoked.
+        They would apply to nobody, as the issuer namespaces its subjects.
         """
         bob = f"{ISSUER}|bob"
         with as_caller(app, ALICE):
@@ -1069,14 +1067,32 @@ class TestNamespacedBySingleIssuer:
                 with pytest.raises(ValueError, match="no trusted issuer"):
                     grant_role(TASK, user, "maintainer")
                 with pytest.raises(ValueError, match="no trusted issuer"):
+                    grant_role(TASK, user, "owner")
+                with pytest.raises(ValueError, match="no trusted issuer"):
                     add_owner("/tasks/2", subject=user)
             assert grant_role(TASK, bob, "maintainer") == []
-            add_resource_role("carol", "owner", "/tasks/3")
-            add_resource_role(f"{ISSUER}|alice", "owner", "/tasks/3")
-            # the stale owner does not count, but may be removed
+            assert list_roles("/tasks/2") == []
+
+    def test_stored_users_without_namespace(self, app: Flask) -> None:
+        """Stored owners without namespace count as owners, as before.
+
+        E.g., from before the issuer namespaced its subjects: a resource
+        that only they own still has an owner, to which owners whose role
+        applies can be added, and they may be revoked unless they are the
+        last owner.
+        """
+        alice = f"{ISSUER}|alice"
+        with as_caller(app, ALICE):
+            add_resource_role("carol", "owner", TASK)
+            assert ownership._get_owners(TASK, "g2") == {("user", "carol")}
             with pytest.raises(LastOwner):
-                revoke_roles("/tasks/3", f"{ISSUER}|alice")
-            assert revoke_roles("/tasks/3", "carol")
+                revoke_roles(TASK, "carol")
+            assert list_roles(TASK) == [ResourceRole("user", "carol", "owner")]
+            assert grant_role(TASK, f"{ISSUER}|bob", "maintainer") == []
+            assert grant_role(TASK, alice, "owner") == []
+            assert revoke_roles(TASK, "carol")
+            with pytest.raises(LastOwner):
+                revoke_roles(TASK, alice)
 
     def test_users_without_namespace_custom_model(
         self, app: Flask, tmp_path: Path

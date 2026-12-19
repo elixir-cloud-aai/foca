@@ -1181,8 +1181,12 @@ service registry:
   used as subjects, clients that aren't service clients, and, with the
   models that FOCA ships, users that no trusted issuer has (e.g., `alice`
   without the namespace of an issuer that namespaces its subjects; see
-  [several trusted issuers](authentication.md#several-trusted-issuers));
-  stored roles of such subjects don't count as owners, and can be revoked.
+  [several trusted issuers](authentication.md#several-trusted-issuers)).
+  Stored owner roles of such groups and clients don't count as owners;
+  those of such users still do (e.g., granted before the issuer namespaced
+  its subjects), so that a resource that only they own keeps an owner, and
+  owners whose role applies can be added to it. All of them can be revoked,
+  except the last owner.
 * `list_roles(resource)` lists the roles granted on a resource: users first,
   then groups and service clients, as `ResourceRole(subject_type, subject,
   role)`.

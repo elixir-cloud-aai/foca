@@ -61,11 +61,13 @@ and store for users:
 
 Stored bare users then no longer apply, e.g., owners and admins granted via
 the permissions API lose their roles, and the app refuses to start while
-configured rules (`security.access_control.policies`) name bare users. The
-permissions API (`unknown-user`) and the endpoints for managing roles
-(`400`, as `grant_role()` raises `ValueError`) refuse new rules and roles of
-such users, so that clients written for earlier versions don't grant roles
-that apply to nobody; stored ones can still be deleted or revoked.
+configured rules (`security.access_control.policies`) name bare users. From
+FOCA 0.24.0, the permissions API (`unknown-user`) and the endpoints for
+managing roles (`400`, as `grant_role()` and `add_owner()` raise
+`ValueError`) refuse new rules and roles of such users, so that clients
+written for earlier versions don't grant roles that apply to nobody. Stored
+ones can still be deleted or revoked, and stored owners still count as
+owners (e.g., the last one can't be revoked).
 Choose one of these before you upgrade:
 
 1. **Keep the subjects bare:** set `namespace: ""` for the trusted issuer, so

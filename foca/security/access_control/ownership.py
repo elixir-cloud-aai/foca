@@ -363,6 +363,7 @@ def add_owner(
     if subject is None:
         subject_type, subject = _get_creator(on_behalf_of)
     _check_applicable(subject, subject_type)
+    _check_known_user(subject, subject_type)
     add_resource_role(
         subject=subject,
         role=OWNER_ROLE,
@@ -461,26 +462,12 @@ def _check_applicable(subject: str, subject_type: SubjectType) -> None:
     Raises:
         ValueError: The subject is a group, but group claim values are not
             used as subjects (`access_control.group_mapping` is set, and
-            `access_control.keep_group_subjects` is not), a client that is
-            not a service client (`auth.service_clients`), or a user that no
-            trusted issuer has (e.g., without the namespace of an issuer
-            that namespaces its subjects, cf.
-            :py:func:`foca.security.access_control.users.unknown_user_matcher`),
-            so that the role would not apply, and the resource could be left
-            without an owner that applies.
+            `access_control.keep_group_subjects` is not), or a client that
+            is not a service client (`auth.service_clients`), so that the
+            role would not apply, and the resource could be left without an
+            owner that applies.
     """
     conf = get_config().security
-    if subject_type == "user":
-        unknown = unknown_user_matcher(conf.access_control, conf.auth)
-        if unknown is not None and unknown.match(
-            f"{conf.access_control.subject_prefix}{subject}"
-        ):
-            raise ValueError(
-                f"Roles granted to user '{subject}' do not apply: no trusted "
-                "issuer has the user; name users as '<namespace>|<subject>', "
-                "where the namespace is the issuer unless set in "
-                "'security.auth.issuers[].namespace'"
-            )
     if (
         subject_type == "group"
         and conf.access_control.group_mapping is not None
@@ -497,6 +484,41 @@ def _check_applicable(subject: str, subject_type: SubjectType) -> None:
         raise ValueError(
             f"Roles granted to client '{subject}' do not apply: not a service "
             "client ('auth.service_clients')"
+        )
+
+
+def _check_known_user(subject: str, subject_type: SubjectType) -> None:
+    """Check that roles may be granted to a subject that is a user.
+
+    Unlike :py:func:`_check_applicable`, this is checked only when roles are
+    granted, not for stored roles: owners stored before the issuer
+    namespaced its subjects (e.g., up to FOCA 0.22) still count as owners,
+    so that a resource that only they own keeps them, and owners whose role
+    applies can be added to it.
+
+    Args:
+        subject: Subject without prefix.
+        subject_type: Type of the subject.
+
+    Raises:
+        ValueError: The subject is a user that no trusted issuer has (e.g.,
+            without the namespace of an issuer that namespaces its subjects,
+            cf.
+            :py:func:`foca.security.access_control.users.unknown_user_matcher`),
+            so that the role would apply to nobody.
+    """
+    if subject_type != "user":
+        return
+    conf = get_config().security
+    unknown = unknown_user_matcher(conf.access_control, conf.auth)
+    if unknown is not None and unknown.match(
+        f"{conf.access_control.subject_prefix}{subject}"
+    ):
+        raise ValueError(
+            f"Roles granted to user '{subject}' do not apply: no trusted "
+            "issuer has the user; name users as '<namespace>|<subject>', "
+            "where the namespace is the issuer unless set in "
+            "'security.auth.issuers[].namespace'"
         )
 
 
@@ -681,9 +703,11 @@ def grant_role(
             role was granted; the role was revoked again.
         ValueError: The role is not one of `access_control.resource_roles`,
             the role is not `owner` and the resource has no owner (whose
-            role applies), the subject is empty, the role would not apply to the subject
-            (a group while group claim values are not used as subjects, or a
-            client that is not a service client), or the role cannot be
+            role applies), the subject is empty, the role would not apply to
+            the subject (a group while group claim values are not used as
+            subjects, a client that is not a service client, or a user that
+            no trusted issuer has, cf. :py:func:`_check_known_user`), or the
+            role cannot be
             granted (cf.
             :py:func:`foca.security.access_control.add_resource_role`).
     """
@@ -696,6 +720,7 @@ def grant_role(
     if not subject:
         raise ValueError("Subjects must not be empty")
     _check_applicable(subject, subject_type)
+    _check_known_user(subject, subject_type)
     previous = _get_roles_of(resource, subject, subject_type, ptype)
     if role != OWNER_ROLE:
         if not _get_owners(resource, ptype):
