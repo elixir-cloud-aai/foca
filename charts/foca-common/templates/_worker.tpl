@@ -3,9 +3,11 @@ Deployment of the Celery worker, if `worker.enabled`: `worker.replicas` pods
 with the app's image, run with `worker.command`, and the app's config
 overlay, MongoDB credentials, security contexts and `/tmp`, and the broker
 settings and the key secret of the plugin store of the app (see
-`foca-common.celeryEnv` and `foca-common.pluginsEnv`). Keep the pod's config,
-MongoDB credentials and volumes in line with the app's Deployment (the tests
-compare them). Call with the context dict.
+`foca-common.celeryEnv` and `foca-common.pluginsEnv`), and the extra volumes
+with their mounts of `worker.extraVolumes` and `worker.extraVolumeMounts`, or
+the app's if neither is set (see `foca-common.extraVolumes`). Keep the pod's
+config, MongoDB credentials and volumes in line with the app's Deployment (the
+tests compare them). Call with the context dict.
 */}}
 {{- define "foca-common.workerDeployment" -}}
 {{- include "foca-common.checkSettings" . -}}
@@ -14,6 +16,7 @@ compare them). Call with the context dict.
 {{- $values := index $root.Values .settings.valuesKey -}}
 {{- $worker := $root.Values.worker -}}
 {{- $configDir := .settings.configDir | default (printf "/etc/%s" $root.Chart.Name) -}}
+{{- $extra := include "foca-common.extraVolumes" (dict "root" $root "settings" .settings "component" "worker") | fromYaml -}}
 {{- $command := $worker.command -}}
 {{- if not (and (kindIs "slice" $command) $command) -}}
 {{- fail "worker.command must list the command of the Celery worker (e.g., [celery, --app, my_app.worker:celery_app, worker]) if worker.enabled" -}}
@@ -106,6 +109,9 @@ spec:
         # `worker.tmpSizeLimit`
         - mountPath: /tmp
           name: tmp
+        {{- with $extra.volumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       dnsPolicy: ClusterFirst
       restartPolicy: Always
       schedulerName: default-scheduler
@@ -113,11 +119,16 @@ spec:
         {{- include "foca-common.securityContext" (dict "root" $root "context" $values.podSecurityContext) | nindent 8 }}
       # Celery finishes running tasks on SIGTERM (warm shutdown) until killed
       terminationGracePeriodSeconds: {{ int (dig "terminationGracePeriodSeconds" 30 $worker) }}
+      {{- /* The names config and tmp are reserved for these volumes in
+      `foca-common.extraVolumes` and app-values.schema.json; keep them in line */}}
       volumes:
       - configMap:
           name: {{ printf "%s-config" (include "foca-common.fullname" $root) | quote }}
         name: config
       - name: tmp
         {{- include "foca-common.emptyDir" $worker.tmpSizeLimit | nindent 8 }}
+      {{- with $extra.volumes }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
 {{ end -}}
 {{- end -}}

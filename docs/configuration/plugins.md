@@ -29,6 +29,8 @@ plugins:
       allow_private_addresses: false
       allow_http: false
       max_response_size: 16777216  # bytes
+      resolve_threads: 64  # concurrent name-resolution threads per process
+      resolve_failure_ttl: 0       # seconds to cache failed lookups (0 disables)
     store:                 # ctx.store of plugins; per plugin: available.<id>.store
       enabled: true        # in the app's database, if any; else memory per process
       max_entry_size: 4096 # bytes per value, as compact JSON
@@ -81,6 +83,22 @@ plugins:
     max_size: 33554432       # bytes per run, all files together (32 MiB)
   gateway_id: protes.example.org          # default: host[:port] of server.public_url
 ```
+
+## Host resolution
+
+The gateway sets `resolve_threads` (positive integer, default 64) and
+`resolve_failure_ttl` (finite non-negative seconds, default 0) once at
+startup. All guarded HTTP lookups in that process share the same capacity,
+including plugins' `ctx.http`, the backend registry, `fetch_json` and
+`check_public_host`. A single caller can occupy all slots. Until one frees,
+requests needing a new lookup fail immediately with `DeadlineExceeded`.
+Callers for a name already being resolved can still share that lookup.
+
+A request deadline cannot interrupt the system resolver. To free slots
+sooner during DNS outages, consider shorter system resolver timeouts,
+e.g., `options timeout:2 attempts:2` via a Kubernetes pod's `dnsConfig`.
+A positive TTL caches failed lookups briefly (up to 1024 names). Zero
+disables caching. Successful lookups are never cached.
 
 ## Allowlist
 
@@ -241,7 +259,11 @@ plugins that declare stored data (`data_stored`) keep it in memory.
   after the last start with the new setting, provided the cut succeeded
   (the app logs it otherwise): during a rolling update, processes with the
   old setting still write entries with the old `max_ttl`, so restart the
-  app once more after all processes have the new one.
+  app once more after all processes have the new one. Plugins read the
+  `max_ttl` that applies to them (`ctx.store.max_ttl`, see [Plugin
+  store](../plugins.md#plugin-store)) and may refuse windows of their own
+  that are longer (for example, of a budget), so lowering it can make
+  such a plugin refuse its configuration or calls.
 - Turning the store off for plugins keeps their entries in the database
   until they expire (they are no longer read). To remove them earlier,
   delete the namespace's entries, e.g., in `mongosh`:

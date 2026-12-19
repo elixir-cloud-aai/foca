@@ -15,7 +15,11 @@ from pydantic import (
     model_validator,
 )
 
-from foca.utils.http import MAX_RESPONSE_SIZE
+from foca.utils.http import (
+    DEFAULT_RESOLVE_FAILURE_TTL,
+    DEFAULT_RESOLVE_THREADS,
+    MAX_RESPONSE_SIZE,
+)
 
 PLUGIN_ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)*")
 """Pattern of plugin identifiers (entry point names), e.g., `tes.data.crypt4gh`."""
@@ -404,19 +408,31 @@ class HttpConfig(_Model):
             deployment); off by default against SSRF.
         allow_http: Whether plugins may use `http` URLs.
         max_response_size: Maximum size of response bodies, in bytes.
+        resolve_threads: Maximum concurrent host-resolution threads per
+            process.
+        resolve_failure_ttl: Seconds to cache failed host resolutions (`0`
+            disables).
 
     Attributes:
         allow_private_addresses: Whether private addresses are allowed.
         allow_http: Whether `http` URLs are allowed.
         max_response_size: Maximum size of response bodies, in bytes.
+        resolve_threads: Maximum concurrent host-resolution threads per
+            process.
+        resolve_failure_ttl: Seconds to cache failed host resolutions (`0`
+            disables).
     """
 
-    # The field names are those of the arguments of `GuardedClient`, which
-    # the engine passes them to (`**model_dump()`).
+    # Only the client options are forwarded to GuardedClient. The gateway
+    # configures the two resolver settings once for the process.
 
     allow_private_addresses: bool = False
     allow_http: bool = False
     max_response_size: PositiveInt = MAX_RESPONSE_SIZE
+    resolve_threads: int = Field(default=DEFAULT_RESOLVE_THREADS, gt=0, strict=True)
+    resolve_failure_ttl: float = Field(
+        default=DEFAULT_RESOLVE_FAILURE_TTL, ge=0, allow_inf_nan=False, strict=True
+    )
 
 
 class PluginDefaultsConfig(_Model):

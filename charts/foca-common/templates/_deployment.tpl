@@ -3,14 +3,16 @@ Deployment of the app: `<valuesKey>.replicas` pods (1 if not set, and not
 rendered with autoscaling, cf. `foca-common.hpa`) with the app's container
 (port 8080, `http`), the config overlay mounted at `configDir` (see
 `foca-common.checkSettings`), MongoDB credentials from the existing Secret if
-authentication is enabled, and a writable `emptyDir` at `/tmp`. Call with the
-context dict.
+authentication is enabled, a writable `emptyDir` at `/tmp`, and the volumes
+of `<valuesKey>.extraVolumes` with their mounts (see
+`foca-common.extraVolumes`). Call with the context dict.
 */}}
 {{- define "foca-common.deployment" -}}
 {{- include "foca-common.checkSettings" . -}}
 {{- $root := .root -}}
 {{- $values := index $root.Values .settings.valuesKey -}}
 {{- $configDir := .settings.configDir | default (printf "/etc/%s" $root.Chart.Name) -}}
+{{- $extra := include "foca-common.extraVolumes" (dict "root" $root "settings" .settings "component" "app") | fromYaml -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -152,16 +154,24 @@ spec:
         # temporary files of uploads), up to `{{ .settings.valuesKey }}.tmpSizeLimit`
         - mountPath: /tmp
           name: tmp
+        {{- with $extra.volumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       dnsPolicy: ClusterFirst
       restartPolicy: Always
       schedulerName: default-scheduler
       securityContext:
         {{- include "foca-common.securityContext" (dict "root" $root "context" $values.podSecurityContext) | nindent 8 }}
       terminationGracePeriodSeconds: {{ include "foca-common.terminationGracePeriod" . }}
+      {{- /* The names config and tmp are reserved for these volumes in
+      `foca-common.extraVolumes` and app-values.schema.json; keep them in line */}}
       volumes:
       - configMap:
           name: {{ printf "%s-config" (include "foca-common.fullname" $root) | quote }}
         name: config
       - name: tmp
         {{- include "foca-common.emptyDir" $values.tmpSizeLimit | nindent 8 }}
+      {{- with $extra.volumes }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
 {{ end -}}

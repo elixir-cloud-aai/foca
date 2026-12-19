@@ -8,6 +8,7 @@ from typing import Any
 
 import pymongo
 import yaml
+from casbin.model import Model
 from casbin.util import key_match2
 from connexion import App
 from connexion.resolver import Resolver
@@ -65,6 +66,7 @@ from foca.security.access_control.foca_casbin_adapter.casbin_rule import (
 )
 from foca.security.access_control.me import import_me_hook
 from foca.security.access_control.ownership_server import _check_routes_enforced
+from foca.security.access_control.refused_rules import path_fields
 from foca.security.access_control.users import _is_packaged_model
 from foca.security.auth import InvalidTokenResolver
 from foca.utils.logging import escape_log_value
@@ -211,7 +213,7 @@ def _check_policy_users(
     by default with the issuer as namespace, or without namespace for an
     issuer that keeps its subjects bare (cf.
     :py:func:`foca.security.auth.namespace_subject`). Rules naming other
-    users (e.g., bare users of an app that stored them before FOCA 0.23.0)
+    users (e.g., bare users of an app that stored them up to FOCA 0.22)
     apply to nobody under the models that FOCA ships, so a missed migration
     of, e.g., admin rules would go unnoticed. Custom models may match users
     in other ways (e.g., `user:*` with `keyMatch`), so only a warning is
@@ -408,7 +410,7 @@ def _check_stored_users(
     """Warn of stored rules naming users that no trusted issuer has.
 
     Covers rules that are not configured, e.g., written via the permissions
-    API, or stored with bare users before FOCA 0.23.0; configured ones are
+    API, or stored with bare users up to FOCA 0.22; configured ones are
     checked by :py:func:`_check_policy_users`. Only gives a hint, so startup
     continues if the check fails.
 
@@ -434,7 +436,7 @@ def _check_stored_users(
         logger.warning(
             "Stored policy rules name users without the namespace of a "
             "trusted issuer ('%s<namespace>|<subject>'), so they apply to "
-            "nobody, e.g., bare users stored before FOCA 0.23.0: namespace "
+            "nobody, e.g., bare users stored up to FOCA 0.22: namespace "
             "them with 'foca namespace-subjects', or set "
             "'security.auth.issuers[].namespace: \"\"' for the issuer whose "
             "subjects they are.",
@@ -794,6 +796,10 @@ def register_permission_specs(
 
     Returns:
         Connexion app with updated permission specifications.
+
+    Raises:
+        ValueError: A path of `access_control.api_refused_rules` has the
+            placeholder `{base_path}`, but the app has no API.
     """
     if not access_control_config.api_enabled:
         if access_control_config.api_specs is not None:
@@ -806,8 +812,14 @@ def register_permission_specs(
                 "'security.access_control.self_service' has no effect, as "
                 "'security.access_control.api_enabled' is false."
             )
+        if access_control_config.api_refused_rules.has_rules:
+            logger.warning(
+                "'security.access_control.api_refused_rules' has no effect, as "
+                "'security.access_control.api_enabled' is false."
+            )
         logger.info("Permission management API not registered.")
         return app
+    _check_refused_paths(app.app, access_control_config)
     specification: Path | dict[str, Any]
     base_path: dict[str, str] = {}
     if access_control_config.api_specs is None:
@@ -867,6 +879,30 @@ def register_permission_specs(
     )
     logger.info("Permission management API registered from '%s'.", spec_path)
     return app
+
+
+def _check_refused_paths(
+    app: Flask, access_control_config: AccessControlConfig
+) -> None:
+    """Ensure that the refused paths of the permissions API apply.
+
+    Args:
+        app: Flask app, with the app's APIs registered.
+        access_control_config: Access control configuration.
+
+    Raises:
+        ValueError: A refused path has the placeholder `{base_path}`, but the
+            app has no API, so that it would refuse nothing.
+    """
+    if _get_api_base_paths(app):
+        return
+    for path in access_control_config.api_refused_rules.paths:
+        if path.startswith(BASE_PATH_PLACEHOLDER):
+            raise ValueError(
+                f"Path {path!r} of 'security.access_control.api_refused_rules' "
+                f"has the placeholder '{BASE_PATH_PLACEHOLDER}', but the app has "
+                "no API ('api.specs')"
+            )
 
 
 def register_me_endpoint(app: App, access_control_config: AccessControlConfig) -> App:
@@ -1030,6 +1066,7 @@ def register_casbin_enforcer(
 
     logger.info("Setting casbin model.")
     app.app.config["CASBIN_MODEL"] = casbin_model
+    _check_refused_rules_model(access_control_config)
 
     logger.info("Setting up casbin enforcer.")
     # Same client and collection as registered for the app's databases
@@ -1050,6 +1087,35 @@ def register_casbin_enforcer(
     logger.info("Casbin enforcer registered.")
 
     return app
+
+
+def _check_refused_rules_model(access_control_config: AccessControlConfig) -> None:
+    """Warn about refused rules that the access control model makes moot.
+
+    Args:
+        access_control_config: Access control configuration, with the path of
+            the model.
+    """
+    refused = access_control_config.api_refused_rules
+    if not access_control_config.api_enabled or not refused.has_rules:
+        return
+    model = Model()
+    model.load_model(access_control_config.model)
+    defined = [ptype for section in "pg" for ptype in model.model.get(section, {})]
+    for ptype in refused.policy_types:
+        if ptype not in defined:
+            logger.warning(
+                "Policy type '%s' of 'security.access_control.api_refused_rules' "
+                "isn't defined in the access control model, so it refuses nothing.",
+                ptype,
+            )
+    if refused.paths and not any(path_fields(ptype, model) for ptype in defined):
+        logger.warning(
+            "The access control model has no fields that are paths ('obj' fields "
+            "of policy definitions, resources of role definitions with three "
+            "fields), so the paths of 'security.access_control.api_refused_rules' "
+            "refuse nothing: refuse policy types or roles instead."
+        )
 
 
 def _get_policy_options(

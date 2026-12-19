@@ -401,6 +401,86 @@ list (for app charts without the schema). Call with the context dict.
 {{- end -}}
 
 {{/*
+Further volumes and their mounts of the app (`component` "app") or the worker
+(`component` "worker"), as YAML of a map with the lists `volumes` and
+`volumeMounts` (empty if none): `<valuesKey>.extraVolumes` (a list of Volume)
+and `<valuesKey>.extraVolumeMounts` (a list of VolumeMount); for the worker,
+`worker.extraVolumes` and `worker.extraVolumeMounts` if either is set (the
+one not set is then empty), otherwise the app's, so that plugins loaded in
+both see the same files. Fails if they aren't such lists (for app charts
+without the schema), if a volume uses a name that the chart uses (`config`,
+`tmp`) or a name twice, if a mount names no extra volume (also if the worker
+sets only its own mounts: they can't name the app's volumes), or mounts a
+relative path, a path twice, `/`, `/tmp` or at or below the config directory
+(`configDir`, which must then be absolute and not `/`), which would hide or
+go into the chart's mounts. The reserved names are the chart's own volumes in
+`foca-common.deployment` and `foca-common.workerDeployment`, also rejected by
+`app-values.schema.json` (`$defs/extraVolumes`); keep the three in line (the
+tests compare them). Call with the context dict and `component`.
+*/}}
+{{- define "foca-common.extraVolumes" -}}
+{{- $key := .settings.valuesKey -}}
+{{- $values := index .root.Values $key -}}
+{{- $volumes := $values.extraVolumes -}}
+{{- $mounts := $values.extraVolumeMounts -}}
+{{- if eq .component "worker" -}}
+{{- $worker := .root.Values.worker | default dict -}}
+{{- if not (and (kindIs "invalid" $worker.extraVolumes) (kindIs "invalid" $worker.extraVolumeMounts)) -}}
+{{- $key = "worker" -}}
+{{- $volumes = $worker.extraVolumes -}}
+{{- $mounts = $worker.extraVolumeMounts -}}
+{{- end -}}
+{{- end -}}
+{{- $configDir := clean (.settings.configDir | default (printf "/etc/%s" .root.Chart.Name)) -}}
+{{- if not (or (kindIs "invalid" $volumes) (kindIs "slice" $volumes)) -}}
+{{- fail (printf "%s.extraVolumes must be a list of Volume" $key) -}}
+{{- end -}}
+{{- if not (or (kindIs "invalid" $mounts) (kindIs "slice" $mounts)) -}}
+{{- fail (printf "%s.extraVolumeMounts must be a list of VolumeMount" $key) -}}
+{{- end -}}
+{{- $names := list -}}
+{{- range $volumes -}}
+{{- if not (and (kindIs "map" .) (kindIs "string" .name) .name) -}}
+{{- fail (printf "%s.extraVolumes must be a list of Volume, each with a name" $key) -}}
+{{- end -}}
+{{- if has .name (list "config" "tmp") -}}
+{{- fail (printf "%s.extraVolumes must not use the name %s, which the chart uses" $key .name) -}}
+{{- end -}}
+{{- if has .name $names -}}
+{{- fail (printf "%s.extraVolumes must not use the name %s twice" $key .name) -}}
+{{- end -}}
+{{- $names = append $names .name -}}
+{{- end -}}
+{{- $paths := list -}}
+{{- range $mounts -}}
+{{- if not (and (kindIs "map" .) (kindIs "string" .name) .name (kindIs "string" .mountPath) .mountPath) -}}
+{{- fail (printf "%s.extraVolumeMounts must be a list of VolumeMount, each with a name and a mountPath" $key) -}}
+{{- end -}}
+{{- if not (has .name $names) -}}
+{{- fail (printf "%s.extraVolumeMounts must name one of the extraVolumes (%s)" $key .name) -}}
+{{- end -}}
+{{- if not (hasPrefix "/" .mountPath) -}}
+{{- fail (printf "%s.extraVolumeMounts must mount at absolute paths (%s)" $key .mountPath) -}}
+{{- end -}}
+{{- if or (not (hasPrefix "/" $configDir)) (eq $configDir "/") -}}
+{{- fail (printf "the setting configDir must be an absolute path other than / for %s.extraVolumeMounts (%s)" $key $configDir) -}}
+{{- end -}}
+{{- $path := clean .mountPath -}}
+{{- if eq $path "/" -}}
+{{- fail (printf "%s.extraVolumeMounts must not mount %s, the root of the container's file system" $key .mountPath) -}}
+{{- end -}}
+{{- if or (eq $path "/tmp") (eq $path $configDir) (hasPrefix (printf "%s/" $configDir) $path) -}}
+{{- fail (printf "%s.extraVolumeMounts must not mount %s, as the chart mounts /tmp and the config directory %s" $key .mountPath $configDir) -}}
+{{- end -}}
+{{- if has $path $paths -}}
+{{- fail (printf "%s.extraVolumeMounts must not mount %s twice" $key $path) -}}
+{{- end -}}
+{{- $paths = append $paths $path -}}
+{{- end -}}
+{{- toYaml (dict "volumes" ($volumes | default list) "volumeMounts" ($mounts | default list)) -}}
+{{- end -}}
+
+{{/*
 Names of the environment variables that the chart sets for the app or the
 worker, separated by spaces. Call with the context dict.
 */}}
@@ -709,7 +789,7 @@ App image: `<valuesKey>.image` with `<valuesKey>.tag`, by default the chart's
 Size limit of request bodies of the app, in bytes: `server.max_content_length`
 of the overlay (see `foca-common.configOverlay`), by default that of the
 app's settings (`maxContentLength`); empty if neither sets one or the
-overlay sets `null`. FOCA 0.23.0 and later limit bodies to 10 MiB if the
+overlay sets `null`. From FOCA 0.23.0 on, apps limit bodies to 10 MiB if the
 app's config sets no limit, which the library doesn't assume, as it doesn't
 know the app's FOCA version: app charts set `maxContentLength` for it. The
 library uses it only to check ingress-nginx's size limit of the Ingress (see

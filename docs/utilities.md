@@ -81,8 +81,110 @@ parameters and the response in your API specification. The app needs
 Offsets have the usual limits of such pagination: items may be skipped or returned
 twice if the list changes between requests, and MongoDB reads all items it skips,
 so that large offsets on large collections are slow. If that matters for an API,
-use a sorted range query (`find({"id": {"$gt": last_id}})`) instead, or reject
-large offsets in the controller.
+use [page tokens](#page-tokens) instead, or reject large offsets in the
+controller.
+
+### Page tokens
+
+Many GA4GH APIs page lists with opaque page tokens instead (e.g., `pageSize`
+and `pageToken`, or `page_size` and `page_token`, and `next_page_token` in the
+response). Such pages continue after the last item of the previous page
+(keyset pagination), so no item is skipped or repeated when other items are
+added or deleted between requests, and MongoDB reads no skipped items. Items
+added before that last item, in the sort order, belong to pages already read,
+so they don't come; items whose sort values change between requests may be
+missed or come twice, so sort by values that don't change, e.g., the time of
+creation.
+`foca.utils.pagination` has helpers for them:
+
+- `get_page_size()` checks the page size of a request against a default and
+  a maximum (by default 100 and 1000). Unlike `get_page()`, it refuses sizes
+  above the maximum, as there are no links that would tell clients the
+  actual size.
+- `PageKey` names the fields to sort by, and whether all of them are sorted
+  in descending order, e.g., newest first. It issues the token of the page
+  after an item (`token()`) and gets the MongoDB filter for the items after
+  a token (`after()`); `sort` is the sort specification for `pymongo`.
+- `find_page()` gets a page of a collection, filtered by your query: a
+  `TokenPage` with the `items` and the token of the next page (`next_token`),
+  which is `None` on the last page.
+
+Parameter names stay with your API: you pass them, so that errors name them.
+Pass `None` as the token for the first page; an empty token is invalid, as
+no page has one. Some clients send an empty token for the first page (e.g.,
+generated clients with a default of `""`): if your API accepts that, pass
+`None if pageToken == "" else pageToken`. Tokens that aren't strings (e.g.,
+from JSON bodies) are invalid too.
+
+```python
+from foca import get_collection
+from foca.utils.pagination import PageKey, find_page, get_page_size
+
+# Newest first; `_id` decides between pets created at the same time
+PETS = PageKey(("created", "_id"), descending=True)
+
+
+def listPets(user, pageSize=None, pageToken=None):
+    size = get_page_size(pageSize, parameter="pageSize", default=50, maximum=500)
+    page = find_page(
+        get_collection(db="myDb", collection="pets"),
+        {"owner": user},
+        key=PETS,
+        size=size,
+        token=pageToken,
+        parameter="pageToken",
+    )
+    response = {"pets": [{"name": pet["name"]} for pet in page.items]}
+    if page.next_token is not None:
+        response["nextPageToken"] = page.next_token
+    return response
+```
+
+Choose the sort fields so that their values together are unique, ending with
+a unique field such as `_id`, and give every item a value for each of them
+that is an `ObjectId`, a `datetime`, an integer of 8 bytes or a string (not
+`None`); otherwise, `token()` raises a `ValueError`. Each field must have
+values of the same type in all items: MongoDB compares values of one type
+only, so pages would skip items of other types. Paths through arrays are
+refused, and the values of the last item of a page must fit into a token of
+4096 characters (about 3000 bytes of JSON), so don't sort by long strings.
+`find_page()` raises a `ValueError` (so the app answers `500`) for a page
+that has a next page and whose last item has no valid token. Items without
+a sort field sort as `null`, which no comparison of that field in the
+filter of a next page matches: in ascending order, they come first among
+the items with the same values of the earlier fields (a `500` once one ends
+a page with a next page); in descending order, they come last among them
+and may be skipped. So sort by values that the app sets itself (e.g., times
+of creation and identifiers), not by values that users write (e.g., names),
+unless the app checks their type and length when they are written. If you
+pass a `projection` to `find_page()`, include the sort fields. An index on
+the sort fields, in the same order, helps MongoDB to find the items after a
+token.
+
+Errors of the app's own calls raise `ValueError` (see the [API
+reference](reference.md) for each): e.g., page keys without fields, with a
+string or list instead of a tuple of fields, with fields named twice, or
+with names that have empty parts or parts starting with `$`; a `default` of
+`get_page_size()` larger than its `maximum` (with a `maximum` below 100,
+pass a `default` too).
+
+Invalid requests get `400 Bad Request` with the invalid field in the member
+`errors` of the [problem details](problems/invalid-request.md), naming the
+parameter but not quoting its value:
+
+| Code | Parameter | Meaning |
+| --- | --- | --- |
+| `invalid-type` | page size | The size is not an integer. |
+| `too-small`, `too-large` | page size | The size is less than 1, or more than the maximum. |
+| `invalid-format` | page token | The token is not one that the key issued, e.g., truncated, changed, or from a key with another number of sort fields. |
+
+Tokens are encoded (URL-safe base64 of JSON), not encrypted or signed:
+clients can read the sort values of the last item of a page from its token,
+and fabricate tokens with other values, which only start the same list
+elsewhere; a token of another key with as many sort fields isn't refused
+either. So keep access control in the query, and sort by fields that the
+items' readers may see. Tokens don't expire; a token of an item that was
+deleted still continues after it.
 
 ## Checking and normalizing URLs
 
@@ -362,6 +464,18 @@ except RequestMaybeSent as exc:  # may have been received: don't retry
   sending and reading, also from servers that send slowly; connections
   within 10 s at most), and bodies are limited to `max_response_size`
   bytes (16 MiB by default).
+- All guarded lookups in a process share one resolver, including plugins'
+  `ctx.http`, the backend registry, `check_public_host` and `fetch_json`.
+  Gateways set [resolver limits](configuration/plugins.md#host-resolution)
+  at startup. Standalone applications can call
+  `foca.utils.http.configure_resolver(threads=64, failure_ttl=0)` before
+  making requests. Changing limits while lookups are running raises
+  `RuntimeError`.
+- When all slots are busy, any caller needing a new lookup gets
+  `DeadlineExceeded` immediately. Concurrent requests for the same name
+  share one lookup with independent deadlines. A timed-out request leaves
+  its slot occupied until the system lookup finishes. Only failed lookups
+  can be cached, for the configured number of seconds (zero disables it).
 - Errors carry a reason code (`reason`, e.g., `dns_error`,
   `connect_error`, `tls_error`, `not_public`, `invalid_request` (a body
   that is no JSON), `invalid_header` (also for names, values and credentials
