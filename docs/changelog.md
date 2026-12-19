@@ -6,6 +6,7 @@ which are published from the notes in `docs/releases/` where these exist,
 followed by GitHub's generated list of changes (see
 [Release notes](contributing/index.md#release-notes)):
 
+- [0.24.0](releases/0.24.0.md)
 - [0.23.0](releases/0.23.0.md)
 - [0.22.0](releases/0.22.0.md)
 - [0.21.0](releases/0.21.0.md)
@@ -14,6 +15,7 @@ followed by GitHub's generated list of changes (see
 - [0.18.0](releases/0.18.0.md)
 
 Breaking changes and how to adapt apps to them are described in
+[Migrating to 0.24.0](migration-0.24.md),
 [Migrating to 0.23.0](migration-0.23.md),
 [Migrating to 0.22.0](migration-0.22.md),
 [Migrating to 0.21.0](migration-0.21.md),

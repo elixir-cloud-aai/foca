@@ -126,7 +126,7 @@ response names one, with these codes:
 | `invalid-character` | `#/rule/vN`, parameter `id` | A value has a comma or line break, or starts with `#`; or `id` has characters other than those of `access_control.id_charset`. |
 | `invalid-pattern` | `#/rule/vN` | The action of a policy rule is not a valid regular expression. |
 | `opt-in-role` | `#/rule/v1` | A role rule grants an opt-in role. |
-| `unknown-user` | `#/rule/vN` | A value names a user that no trusted issuer has, e.g., `user:alice` without the namespace of an issuer that namespaces its subjects (with the models that FOCA ships; see [Subjects are always namespaced by issuer](../migration-0.23.md#subjects-are-always-namespaced-by-issuer)). |
+| `unknown-user` | `#/rule/vN` | A value names a user that no trusted issuer has, e.g., `user:alice` without the namespace of an issuer that namespaces its subjects (with the models that FOCA ships; see [Users of no trusted issuer are refused](../migration-0.24.md#users-of-no-trusted-issuer-are-refused)). |
 | `refused-policy-type` | `#/policy_type` | The app refuses rules of the policy type in the API (`access_control.api_refused_rules.policy_types`). |
 | `refused-role` | `#/rule/v1` | A role rule grants a role that the app refuses in the API (`access_control.api_refused_rules.roles`). |
 | `refused-path` | `#/rule/vN` | A path of the rule may apply to a path that the app refuses in the API (`access_control.api_refused_rules.paths`). |
