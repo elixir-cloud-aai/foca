@@ -67,6 +67,7 @@ from foca.security.access_control.enforcement import (
 from foca.security.access_control.foca_casbin_adapter.casbin_rule import (
     validate_rule_value,
 )
+from foca.security.access_control.users import unknown_user_matcher
 from foca.utils.logging import escape_log_value
 
 logger = logging.getLogger(__name__)
@@ -362,6 +363,7 @@ def add_owner(
     if subject is None:
         subject_type, subject = _get_creator(on_behalf_of)
     _check_applicable(subject, subject_type)
+    _check_known_user(subject, subject_type)
     add_resource_role(
         subject=subject,
         role=OWNER_ROLE,
@@ -485,6 +487,99 @@ def _check_applicable(subject: str, subject_type: SubjectType) -> None:
         )
 
 
+def _check_known_user(subject: str, subject_type: SubjectType) -> None:
+    """Check that roles may be granted to a subject that is a user.
+
+    Unlike :py:func:`_check_applicable`, this is checked only when roles are
+    granted, not for stored roles: owners stored before the issuer
+    namespaced its subjects (e.g., up to FOCA 0.22) still count as owners,
+    so that a resource that only they own keeps them, and owners whose role
+    applies can be added to it.
+
+    Args:
+        subject: Subject without prefix.
+        subject_type: Type of the subject.
+
+    Raises:
+        ValueError: The subject is a user that no trusted issuer has (e.g.,
+            without the namespace of an issuer that namespaces its subjects,
+            cf.
+            :py:func:`foca.security.access_control.users.unknown_user_matcher`),
+            so that the role would apply to nobody.
+    """
+    if _is_unknown_user(subject, subject_type, _get_unknown_user_matcher()):
+        raise ValueError(
+            f"Roles granted to user '{subject}' do not apply: no trusted "
+            "issuer has the user; name users as '<namespace>|<subject>', "
+            "where the namespace is the issuer unless set in "
+            "'security.auth.issuers[].namespace'"
+        )
+
+
+def _get_unknown_user_matcher() -> re.Pattern[str] | None:
+    """Get the pattern of users of no trusted issuer, for the app's config.
+
+    Cf. :py:func:`foca.security.access_control.users.unknown_user_matcher`.
+    """
+    conf = get_config().security
+    return unknown_user_matcher(conf.access_control, conf.auth)
+
+
+def _is_unknown_user(
+    subject: str, subject_type: SubjectType, unknown: re.Pattern[str] | None
+) -> bool:
+    """Check whether a subject is a user of no trusted issuer.
+
+    Args:
+        subject: Subject without prefix.
+        subject_type: Type of the subject.
+        unknown: Pattern of such users (cf.
+            :py:func:`_get_unknown_user_matcher`); `None` if there are none.
+    """
+    if subject_type != "user" or unknown is None:
+        return False
+    prefix = get_config().security.access_control.subject_prefix
+    return unknown.match(f"{prefix}{subject}") is not None
+
+
+def _would_leave_no_owner(
+    owners: set[tuple[SubjectType, str]],
+    subject: str,
+    subject_type: SubjectType,
+    removed: bool,
+) -> bool:
+    """Check whether removing a subject's owner role leaves no owner in effect.
+
+    Owners that are users of no trusted issuer (cf.
+    :py:func:`_check_known_user`, e.g., stored before the issuer namespaced
+    its subjects) count as owners, but nobody can act as them: the last
+    other owner is kept, too.
+
+    Args:
+        owners: Owners of the resource whose role applies (cf.
+            :py:func:`_get_owners`).
+        subject: Subject without prefix whose owner role is or was removed.
+        subject_type: Type of the subject.
+        removed: Whether the role was removed already (then, if the
+            subject is in `owners`, it is an owner again, e.g., granted
+            concurrently); otherwise, the subject is no owner unless in
+            `owners`.
+
+    Returns:
+        Whether no owner is left besides the subject or, if the subject is
+        an owner that is not such a user, no owner that is not such a user.
+    """
+    if ((subject_type, subject) in owners) is removed:
+        return False
+    others = owners - {(subject_type, subject)}
+    if not others:
+        return True
+    unknown = _get_unknown_user_matcher()
+    return not _is_unknown_user(subject, subject_type, unknown) and all(
+        _is_unknown_user(owner, owner_type, unknown) for owner_type, owner in others
+    )
+
+
 def _check_other_owners(
     resource: str, subject: str, subject_type: SubjectType, ptype: str
 ) -> None:
@@ -497,9 +592,13 @@ def _check_other_owners(
         ptype: Policy type of resource-scoped role rules.
 
     Raises:
-        LastOwner: The subject is the only owner of the resource.
+        LastOwner: The subject is the only owner of the resource, or the
+            only one that is not a user of no trusted issuer (cf.
+            :py:func:`_would_leave_no_owner`).
     """
-    if _get_owners(resource, ptype) == {(subject_type, subject)}:
+    if _would_leave_no_owner(
+        _get_owners(resource, ptype), subject, subject_type, removed=False
+    ):
         logger.info(
             "Last owner of '%s': %s",
             escape_log_value(resource),
@@ -585,6 +684,9 @@ def _restore_owner_if_none(
 ) -> None:
     """Make a former owner owner again if a resource has no owners left.
 
+    Owners that are users of no trusted issuer don't count if the former
+    owner is not one (cf. :py:func:`_would_leave_no_owner`).
+
     Checking for other owners before changing roles is not atomic:
     concurrent requests of owners removing each other could leave a
     resource without owners. Each request therefore checks again afterwards
@@ -602,7 +704,9 @@ def _restore_owner_if_none(
         LastOwner: The resource had no owners left.
         foca.errors.NotFound: The resource was deleted meanwhile.
     """
-    if _get_owners(resource, ptype):
+    if not _would_leave_no_owner(
+        _get_owners(resource, ptype), subject, subject_type, removed=True
+    ):
         return
     _grant(
         resource,
@@ -666,10 +770,11 @@ def grant_role(
             role was granted; the role was revoked again.
         ValueError: The role is not one of `access_control.resource_roles`,
             the role is not `owner` and the resource has no owner (whose
-            role applies), the subject is empty, the role would not apply to the subject
-            (a group while group claim values are not used as subjects, or a
-            client that is not a service client), or the role cannot be
-            granted (cf.
+            role applies), the subject is empty, the role would not apply to
+            the subject (a group while group claim values are not used as
+            subjects, a client that is not a service client, or a user that
+            no trusted issuer has, cf. :py:func:`_check_known_user`), or the
+            role cannot be granted (cf.
             :py:func:`foca.security.access_control.add_resource_role`).
     """
     roles = _get_resource_roles()
@@ -681,6 +786,7 @@ def grant_role(
     if not subject:
         raise ValueError("Subjects must not be empty")
     _check_applicable(subject, subject_type)
+    _check_known_user(subject, subject_type)
     previous = _get_roles_of(resource, subject, subject_type, ptype)
     if role != OWNER_ROLE:
         if not _get_owners(resource, ptype):

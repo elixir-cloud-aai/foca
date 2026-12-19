@@ -682,6 +682,16 @@ class TestNamespacedUsers:
         response = _call(app, "get", f"{TASK}/permissions", "pipe")
         assert response.status_code == 401
 
+    def test_unknown_user(self, tmp_path: Path) -> None:
+        """Roles are not granted to users of no trusted issuer (400)."""
+        app = _create_app(
+            tmp_path, issuers=[{"issuer": ISSUER, "namespace": ""}, OTHER_ISSUER]
+        )
+        path = f"{TASK}/permissions/users/other|bob"
+        response = _call(app, "put", path, "alice", "maintainer")
+        assert response.status_code == 400
+        assert _roles(app) == [ResourceRole("user", "alice", "owner")]
+
 
 class TestRoutes:
     """Tests for taking resources from routes."""
