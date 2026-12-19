@@ -32,6 +32,7 @@ from foca.models.config import (
 from foca.security.access_control import (
     register_access_control as register_access_control_module,
 )
+from foca.security.access_control import users
 from foca.security.access_control.constants import (
     ACCESS_CONTROL_BASE_PATH,
     DEFAULT_API_SPEC_PATH,
@@ -1098,9 +1099,9 @@ class TestPolicyUsers:
 
     def test_is_packaged_model(self, tmp_path: Path) -> None:
         """No model is the default model; missing files are custom models."""
-        assert register_access_control_module._is_packaged_model(None)
+        assert users._is_packaged_model(None)
         missing = str(tmp_path / "missing.conf")
-        assert not register_access_control_module._is_packaged_model(missing)
+        assert not users._is_packaged_model(missing)
 
     def test_configured_on_registration(self) -> None:
         """Configured rules are checked when access control is registered."""

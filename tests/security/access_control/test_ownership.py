@@ -53,6 +53,7 @@ from tests.security.access_control.callers import (
     TASK,
     as_caller,
     create_app,
+    model_path,
 )
 
 # Model with resource-scoped roles only
@@ -1053,3 +1054,102 @@ class TestNamespacedBySingleIssuer:
         with as_caller(app, ALICE):
             owner = set_owner_field({})
         assert owner == {"iss": ISSUER, "type": "user", "sub": f"{ISSUER}|alice"}
+
+    def test_users_without_namespace(self, app: Flask) -> None:
+        """Roles are not granted to users without the issuer's namespace.
+
+        They would apply to nobody, as the issuer namespaces its subjects.
+        """
+        bob = f"{ISSUER}|bob"
+        with as_caller(app, ALICE):
+            add_owner(TASK)
+            for user in ("bob", f"https://login.example.com/oidc/|{bob}"):
+                with pytest.raises(ValueError, match="no trusted issuer"):
+                    grant_role(TASK, user, "maintainer")
+                with pytest.raises(ValueError, match="no trusted issuer"):
+                    grant_role(TASK, user, "owner")
+                with pytest.raises(ValueError, match="no trusted issuer"):
+                    add_owner("/tasks/2", subject=user)
+            assert grant_role(TASK, bob, "maintainer") == []
+            assert list_roles(TASK) == [
+                ResourceRole("user", f"{ISSUER}|alice", "owner"),
+                ResourceRole("user", bob, "maintainer"),
+            ]
+            assert list_roles("/tasks/2") == []
+            # only users are checked; groups and clients don't have issuers
+            ownership._check_known_user("bob", "group")
+            ownership._check_known_user("bob", "client")
+
+    def test_stored_users_without_namespace(self, app: Flask) -> None:
+        """Stored owners without namespace count as owners, as before.
+
+        E.g., from before the issuer namespaced its subjects: a resource
+        that only they own still has an owner, to which owners whose role
+        applies can be added, and they may be revoked unless they are the
+        last owner.
+        """
+        alice = f"{ISSUER}|alice"
+        with as_caller(app, ALICE):
+            add_resource_role("carol", "owner", TASK)
+            assert ownership._get_owners(TASK, "g2") == {("user", "carol")}
+            with pytest.raises(LastOwner):
+                revoke_roles(TASK, "carol")
+            assert list_roles(TASK) == [ResourceRole("user", "carol", "owner")]
+            assert grant_role(TASK, f"{ISSUER}|bob", "maintainer") == []
+            assert grant_role(TASK, alice, "owner") == []
+            assert revoke_roles(TASK, "carol")
+            with pytest.raises(LastOwner):
+                revoke_roles(TASK, alice)
+
+    def test_last_owner_whose_role_applies(self, app: Flask) -> None:
+        """Owners whose role applies don't leave only owners without namespace.
+
+        Nobody can act as those, so the resource would have no owner left in
+        effect.
+        """
+        alice = f"{ISSUER}|alice"
+        bob = f"{ISSUER}|bob"
+        with as_caller(app, ALICE):
+            add_resource_role("carol", "owner", TASK)
+            add_resource_role(alice, "owner", TASK)
+            with pytest.raises(LastOwner):
+                revoke_roles(TASK, alice)
+            with pytest.raises(LastOwner):
+                grant_role(TASK, alice, "maintainer")
+            assert grant_role(TASK, bob, "owner") == []
+            assert revoke_roles(TASK, alice)
+            assert revoke_roles(TASK, "carol")
+            assert list_roles(TASK) == [ResourceRole("user", bob, "owner")]
+
+    def test_restore_last_owner_whose_role_applies(self, app: Flask) -> None:
+        """An owner removed concurrently is restored if only others are left."""
+        alice = f"{ISSUER}|alice"
+        with as_caller(app, ALICE):
+            add_resource_role("carol", "owner", TASK)
+            add_resource_role(alice, "owner", TASK)
+            remove_resource_role(alice, "owner", TASK)
+            with pytest.raises(LastOwner):
+                ownership._restore_owner_if_none(TASK, alice, "user", "g2", None)
+            assert ResourceRole("user", alice, "owner") in list_roles(TASK)
+            # removing an owner without namespace needs no restore while
+            # others are left
+            remove_resource_role("carol", "owner", TASK)
+            ownership._restore_owner_if_none(TASK, "carol", "user", "g2", None)
+            assert list_roles(TASK) == [ResourceRole("user", alice, "owner")]
+            # an owner granted again concurrently needs no restore either
+            ownership._restore_owner_if_none(TASK, alice, "user", "g2", None)
+            add_resource_role("carol", "owner", TASK)
+            ownership._restore_owner_if_none(TASK, alice, "user", "g2", None)
+
+    def test_users_without_namespace_custom_model(
+        self, app: Flask, tmp_path: Path
+    ) -> None:
+        """With custom models, which may match users in other ways, they are."""
+        packaged = Path(model_path()).read_text(encoding="utf-8")
+        model = tmp_path / "model.conf"
+        model.write_text(packaged.replace('"admin"', '"root"'), encoding="utf-8")
+        custom = create_app(model_file=str(model))
+        _get_app_config(custom).security.auth.issuers = [ISSUER]
+        with as_caller(custom, ALICE):
+            add_owner(TASK)
+            assert grant_role(TASK, "bob", "maintainer") == []

@@ -1176,6 +1176,18 @@ service registry:
   `revoke_roles(resource, subject)` revokes them. Both raise `LastOwner`
   (`409 Conflict`) instead of removing or downgrading the last owner of a
   resource, so that every resource keeps an owner, which may be a group.
+  `grant_role()` (and `add_owner()`) raise `ValueError` for subjects to
+  which the role wouldn't apply: groups while group claim values aren't
+  used as subjects, clients that aren't service clients, and, with the
+  models that FOCA ships, users that no trusted issuer has (e.g., `alice`
+  without the namespace of an issuer that namespaces its subjects; see
+  [several trusted issuers](authentication.md#several-trusted-issuers)).
+  Stored owner roles of such groups and clients don't count as owners;
+  those of such users still do (e.g., granted before the issuer namespaced
+  its subjects), so that a resource that only they own keeps an owner, and
+  owners whose role applies can be added to it. All of them can be revoked,
+  except the last owner; nor are other owners revoked or downgraded while
+  only such users would be left as owners.
 * `list_roles(resource)` lists the roles granted on a resource: users first,
   then groups and service clients, as `ResourceRole(subject_type, subject,
   role)`.
@@ -1510,7 +1522,8 @@ role to a user called `groups`.
     ```
 
 * Roles not in `resource_roles`, and roles that cannot be granted to the
-  subject (cf. `grant_role()`), are rejected with `400`; downgrading or
+  subject (cf. `grant_role()`, e.g., to users without the namespace of an
+  issuer that namespaces its subjects), are rejected with `400`; downgrading or
   removing the last owner with `409`; revoking the roles of a subject
   without any with `404`.
 * Callers may only grant roles to groups they are members of (`403`
@@ -1853,6 +1866,12 @@ model):
   contain commas or line breaks, and must not start with `#`.
 * Values of `act` fields of policy definitions (e.g., `p = sub, obj, act`)
   must be valid regular expressions.
+* With the models that FOCA ships, values must not name users that no
+  trusted issuer has (`unknown-user`, e.g., `user:alice` without the
+  namespace of an issuer that namespaces its subjects), which would apply to
+  nobody, as FOCA checks for configured rules on startup. Stored rules
+  naming such users (e.g., from before FOCA namespaced subjects) can still
+  be deleted.
 
 The permissions API responds with `400` to invalid rules and identifiers,
 naming the invalid field in `errors` (see [invalid
