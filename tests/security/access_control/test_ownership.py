@@ -1071,6 +1071,10 @@ class TestNamespacedBySingleIssuer:
                 with pytest.raises(ValueError, match="no trusted issuer"):
                     add_owner("/tasks/2", subject=user)
             assert grant_role(TASK, bob, "maintainer") == []
+            assert list_roles(TASK) == [
+                ResourceRole("user", f"{ISSUER}|alice", "owner"),
+                ResourceRole("user", bob, "maintainer"),
+            ]
             assert list_roles("/tasks/2") == []
             # only users are checked; groups and clients don't have issuers
             ownership._check_known_user("bob", "group")
