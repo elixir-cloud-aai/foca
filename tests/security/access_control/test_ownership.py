@@ -1132,6 +1132,10 @@ class TestNamespacedBySingleIssuer:
             remove_resource_role("carol", "owner", TASK)
             ownership._restore_owner_if_none(TASK, "carol", "user", "g2", None)
             assert list_roles(TASK) == [ResourceRole("user", alice, "owner")]
+            # an owner granted again concurrently needs no restore either
+            ownership._restore_owner_if_none(TASK, alice, "user", "g2", None)
+            add_resource_role("carol", "owner", TASK)
+            ownership._restore_owner_if_none(TASK, alice, "user", "g2", None)
 
     def test_users_without_namespace_custom_model(
         self, app: Flask, tmp_path: Path

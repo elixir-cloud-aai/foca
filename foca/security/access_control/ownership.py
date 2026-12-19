@@ -507,13 +507,7 @@ def _check_known_user(subject: str, subject_type: SubjectType) -> None:
             :py:func:`foca.security.access_control.users.unknown_user_matcher`),
             so that the role would apply to nobody.
     """
-    if subject_type != "user":
-        return
-    conf = get_config().security
-    unknown = unknown_user_matcher(conf.access_control, conf.auth)
-    if unknown is not None and unknown.match(
-        f"{conf.access_control.subject_prefix}{subject}"
-    ):
+    if _is_unknown_user(subject, subject_type, _get_unknown_user_matcher()):
         raise ValueError(
             f"Roles granted to user '{subject}' do not apply: no trusted "
             "issuer has the user; name users as '<namespace>|<subject>', "
@@ -522,16 +516,30 @@ def _check_known_user(subject: str, subject_type: SubjectType) -> None:
         )
 
 
-def _is_known_user(subject: str, subject_type: SubjectType) -> bool:
-    """Check whether a subject is not a user of no trusted issuer.
+def _get_unknown_user_matcher() -> re.Pattern[str] | None:
+    """Get the pattern of users of no trusted issuer, for the app's config.
 
-    Cf. :py:func:`_check_known_user`.
+    Cf. :py:func:`foca.security.access_control.users.unknown_user_matcher`.
     """
-    try:
-        _check_known_user(subject, subject_type)
-    except ValueError:
+    conf = get_config().security
+    return unknown_user_matcher(conf.access_control, conf.auth)
+
+
+def _is_unknown_user(
+    subject: str, subject_type: SubjectType, unknown: re.Pattern[str] | None
+) -> bool:
+    """Check whether a subject is a user of no trusted issuer.
+
+    Args:
+        subject: Subject without prefix.
+        subject_type: Type of the subject.
+        unknown: Pattern of such users (cf.
+            :py:func:`_get_unknown_user_matcher`); `None` if there are none.
+    """
+    if subject_type != "user" or unknown is None:
         return False
-    return True
+    prefix = get_config().security.access_control.subject_prefix
+    return unknown.match(f"{prefix}{subject}") is not None
 
 
 def _would_leave_no_owner(
@@ -552,20 +560,23 @@ def _would_leave_no_owner(
             :py:func:`_get_owners`).
         subject: Subject without prefix whose owner role is or was removed.
         subject_type: Type of the subject.
-        removed: Whether the role was removed already; otherwise, the
-            subject is no owner unless in `owners`.
+        removed: Whether the role was removed already (then, if the
+            subject is in `owners`, it is an owner again, e.g., granted
+            concurrently); otherwise, the subject is no owner unless in
+            `owners`.
 
     Returns:
         Whether no owner is left besides the subject or, if the subject is
         an owner that is not such a user, no owner that is not such a user.
     """
-    if not removed and (subject_type, subject) not in owners:
+    if ((subject_type, subject) in owners) is removed:
         return False
     others = owners - {(subject_type, subject)}
     if not others:
         return True
-    return _is_known_user(subject, subject_type) and not any(
-        _is_known_user(owner, owner_type) for owner_type, owner in others
+    unknown = _get_unknown_user_matcher()
+    return not _is_unknown_user(subject, subject_type, unknown) and all(
+        _is_unknown_user(owner, owner_type, unknown) for owner_type, owner in others
     )
 
 
