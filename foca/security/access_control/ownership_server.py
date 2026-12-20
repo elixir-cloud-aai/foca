@@ -317,6 +317,8 @@ def _put_role(
                             "'security.auth.issuers[].namespace'."
                         ),
                         code="unknown-user",
+                        # the subject is the last path parameter (cf.
+                        # `_get_subject()`)
                         parameter=_get_route().variables[-1][0],
                     )
                 ]

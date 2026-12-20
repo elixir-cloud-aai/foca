@@ -1338,14 +1338,20 @@ def test_resolver_start_failure(
     check_public_host("https://start-fail.example.org/", timeout=1.0)
 
 
-@pytest.mark.parametrize("threads", [0, -1, True, 1.5, 2.0])
+@pytest.mark.parametrize("threads", [0, -1, True, 1.5])
 def test_resolver_thread_limit(threads: Any) -> None:
     """Both configuration paths require a positive integer."""
     with pytest.raises(ValueError, match="resolve_threads"):
         http.configure_resolver(threads=threads)
-    if threads != 2.0:  # integral, as other numeric settings
-        with pytest.raises(ValueError, match="resolve_threads"):
-            HttpConfig(resolve_threads=threads)
+    with pytest.raises(ValueError, match="resolve_threads"):
+        HttpConfig(resolve_threads=threads)
+
+
+def test_resolver_thread_limit_strict_in_python() -> None:
+    """The Python API takes integers only; the setting, integral numbers."""
+    with pytest.raises(ValueError, match="resolve_threads"):
+        http.configure_resolver(threads=2.0)  # type: ignore[arg-type]
+    assert HttpConfig(resolve_threads=2.0).resolve_threads == 2  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("ttl", [-1, True, float("inf"), float("-inf"), float("nan")])

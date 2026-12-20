@@ -698,6 +698,11 @@ class TestNamespacedUsers:
         assert "namespace" in error["detail"]
         assert "bob" not in error["detail"]
         assert _roles(app) == [ResourceRole("user", "alice", "owner")]
+        # whatever the name of the subject's path parameter
+        path = f"{FILE}/permissions/users/other|bob"
+        response = _call(app, "put", path, "alice", "maintainer")
+        assert response.status_code == 400
+        assert response.json()["errors"][0]["parameter"] == "u"
 
 
 class TestRoutes:
