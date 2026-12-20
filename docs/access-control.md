@@ -1767,20 +1767,19 @@ definitions (e.g., `v1` of `p = sub, obj, act`), and the resources of role
 definitions with three fields (e.g., `v2` of `g2 = _, _, _`), as in the models
 that FOCA ships. A rule is refused if one of its paths may apply to a request
 path that a refused path matches. Values of rules are patterns of the model's
-matchers, so they are read generously, as any of `keyMatch`, `keyMatch2`,
-`keyMatch3` and regular expressions would read them: `*`, `?` and `+` match any
-characters, `{` (a placeholder, which may span later `}`) any characters up to
-the end, `.` any character, and values with groups, character classes,
-alternatives, escapes or anchors any path. As `keyMatch` ignores everything
-after the first `*`, a value's first `*` matches any characters up to its end
-(e.g., `/admin/*x` may match `/admin/keys`). Resources of roles also cover their
-sub-paths and custom methods. So with the paths above, rules for
-`{base_path}/tasks/:id`, `{base_path}/*`, `*` or `.*`, and roles on
-`{base_path}/tasks/1` or `{base_path}` are refused, but rules for
-`{base_path}/tasks` (the list) or `{base_path}/service-info` are not. Some rules
-that don't apply to a refused path may be refused, too (e.g.,
-`{base_path}/task*`, which may match `{base_path}/tasks/1` with `keyMatch`), but
-none that do.
+matchers, so they are read generously, as any of `keyMatch` to `keyMatch5` and
+regular expressions would read them: `*`, `?` and `+` match any characters, `{`
+(a placeholder, which may span later `}`) any characters up to the end, `.` any
+character, and values with groups, character classes, alternatives, escapes or
+anchors any path. As `keyMatch` ignores everything after the first `*`, a
+value's first `*` matches any characters up to its end (e.g., `/admin/*x` may
+match `/admin/keys`). Resources of roles also cover their sub-paths and custom
+methods. So with the paths above, rules for `{base_path}/tasks/:id`,
+`{base_path}/*`, `*` or `.*`, and roles on `{base_path}/tasks/1` or
+`{base_path}` are refused, but rules for `{base_path}/tasks` (the list) or
+`{base_path}/service-info` are not. Some rules that don't apply to a refused
+path may be refused, too (e.g., `{base_path}/task*`, which may match
+`{base_path}/tasks/1` with `keyMatch`), but none that do.
 
 Models that keep paths in other fields (e.g., object groupings such as `g2 = _, _`
 of `default_model.conf`, which map paths to groups that `p` rules then name) or
