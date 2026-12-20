@@ -62,9 +62,11 @@ and store for users:
 Stored bare users then no longer apply, e.g., owners and admins granted via
 the permissions API lose their roles, and the app refuses to start while
 configured rules (`security.access_control.policies`) name bare users. From
-FOCA 0.24.0, the permissions API (`unknown-user`) and the endpoints for
-managing roles (`400`, as `grant_role()` and `add_owner()` raise
-`ValueError`) refuse new rules and roles of such users, so that clients
+FOCA 0.24.0, the permissions API and the endpoints for managing roles
+(`400` with the code `unknown-user`; see [invalid
+requests](problems/invalid-request.md#codes-of-the-permissions-api)), and
+`grant_role()` and `add_owner()` (`UnknownUser`, a `ValueError`), refuse new
+rules and roles of such users, so that clients
 written for earlier versions don't grant roles that apply to nobody, also
 when such a user has the role already. Stored ones can still be deleted or
 revoked, and stored owners still count as owners (e.g., the last one can't

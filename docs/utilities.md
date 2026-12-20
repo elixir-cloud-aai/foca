@@ -471,18 +471,18 @@ except RequestMaybeSent as exc:  # may have been received: don't retry
   `foca.utils.http.configure_resolver(threads=64, failure_ttl=0)` before
   making requests. Changing limits while lookups are running raises
   `RuntimeError`.
-- When all slots are busy, any caller needing a new lookup gets
-  `ResolverBusy` immediately (a `DeadlineExceeded`, reason `resolver_busy`),
-  and a warning naming `resolve_threads` is logged, at most once a minute;
-  see [host resolution](configuration/plugins.md#host-resolution) for
-  plugins that resolve hosts that clients choose. Concurrent requests for the same name
-  share one lookup with independent deadlines. A timed-out request leaves
-  its slot occupied until the system lookup finishes. Only failed lookups
-  can be cached, for the configured number of seconds (zero disables it).
-- Errors carry a reason code (`reason`, e.g., `dns_error`,
-  `resolver_busy`, `deadline_exceeded`, `connect_error`, `tls_error`, `not_public`, `invalid_request` (a body
-  that is no JSON), `invalid_header` (also for names, values and credentials
-  that can't be encoded), `read_timeout`,
+- When all slots are busy, any caller needing a new lookup gets `ResolverBusy`
+  immediately (a `DeadlineExceeded`, reason `resolver_busy`), and a warning
+  naming `resolve_threads` is logged, at most once a minute; see [host
+  resolution](configuration/plugins.md#host-resolution) for plugins that resolve
+  hosts that clients choose. Concurrent requests for the same name share one
+  lookup with independent deadlines. A timed-out request leaves its slot
+  occupied until the system lookup finishes. Only failed lookups can be cached,
+  for the configured number of seconds (zero disables it).
+- Errors carry a reason code (`reason`, e.g., `dns_error`, `resolver_busy`,
+  `deadline_exceeded`, `connect_error`, `tls_error`, `not_public`,
+  `invalid_request` (a body that is no JSON), `invalid_header` (also for names,
+  values and credentials that can't be encoded), `read_timeout`,
   `connection_lost`), and tell requests that certainly did not reach the
   server, as no byte of them was sent (`RequestNotSent`), from those that
   may have, as sending started (`RequestMaybeSent`). What counts is the

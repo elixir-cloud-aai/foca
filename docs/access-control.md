@@ -1526,11 +1526,11 @@ role to a user called `groups`.
 * Roles not in `resource_roles`, and roles that cannot be granted to the
   subject (cf. `grant_role()`), are rejected with `400`. Users that no trusted
   issuer has (e.g., without the namespace of an issuer that namespaces its
-  subjects; `UnknownUser` of `grant_role()`) get the code `unknown-user` at
-  the subject's path parameter, as rules naming them in `POST /permissions`
-  (cf. [invalid requests](problems/invalid-request.md#codes-of-the-permissions-api)); downgrading or
-  removing the last owner with `409`; revoking the roles of a subject
-  without any with `404`.
+  subjects; `UnknownUser` of `grant_role()`) get the code `unknown-user` at the
+  subject's path parameter, as rules naming them in `POST /permissions` (cf.
+  [invalid requests](problems/invalid-request.md#codes-of-the-permissions-api));
+  downgrading or removing the last owner with `409`; revoking the roles of a
+  subject without any with `404`.
 * Callers may only grant roles to groups they are members of (`403`
   otherwise), as they could otherwise hand resources to any group; admins
   may grant roles to any group. Any caller allowed by the policies may revoke
@@ -1708,9 +1708,9 @@ access control database.
 ### Refusing rules in the API
 
 Whoever may write rules via the permissions API can grant themselves any role on
-any resource. From FOCA 0.24.0 on, if nobody should be able to, e.g., because resources hold
-personal data that only their owners may see, admins included, refuse such rules
-in the API with `api_refused_rules`:
+any resource. From FOCA 0.24.0 on, if nobody should be able to, e.g., because
+resources hold personal data that only their owners may see, admins included,
+refuse such rules in the API with `api_refused_rules`:
 
 ```yaml
 security:
@@ -1768,12 +1768,13 @@ definitions with three fields (e.g., `v2` of `g2 = _, _, _`), as in the models
 that FOCA ships. A rule is refused if one of its paths may apply to a request
 path that a refused path matches. Values of rules are patterns of the model's
 matchers, so they are read generously, as any of `keyMatch`, `keyMatch2`,
-`keyMatch3` and regular expressions would read them: `*`, `?`, `+` and `{...}`
-match any characters, `.` any character, and values with groups, character
-classes, alternatives, escapes or anchors any path. As `keyMatch` ignores
-everything after the first `*`, a value's first `*` matches any characters up
-to its end (e.g., `/admin/*x` may match `/admin/keys`). Resources of roles also cover
-their sub-paths and custom methods. So with the paths above, rules for
+`keyMatch3` and regular expressions would read them: `*`, `?` and `+` match any
+characters, `{` (a placeholder, which may span later `}`) any characters up to
+the end, `.` any character, and values with groups, character classes,
+alternatives, escapes or anchors any path. As `keyMatch` ignores everything
+after the first `*`, a value's first `*` matches any characters up to its end
+(e.g., `/admin/*x` may match `/admin/keys`). Resources of roles also cover their
+sub-paths and custom methods. So with the paths above, rules for
 `{base_path}/tasks/:id`, `{base_path}/*`, `*` or `.*`, and roles on
 `{base_path}/tasks/1` or `{base_path}` are refused, but rules for
 `{base_path}/tasks` (the list) or `{base_path}/service-info` are not. Some rules
@@ -1783,21 +1784,20 @@ none that do.
 
 Models that keep paths in other fields (e.g., object groupings such as `g2 = _, _`
 of `default_model.conf`, which map paths to groups that `p` rules then name) or
-grant rights in other ways aren't covered by `paths`: refuse their policy types or
-roles instead. With `default_model.conf`, for example, a rule `[g2,
-/tasks/1, my-group]` and a rule `[p, user:me, my-group, GET]` would grant access
-to a refused `/tasks/1`, unless `g2` is in `policy_types`. So are models that
-match paths with `regexMatch`, which
-matches values as prefixes of request paths unless they end in `$`. The app
-warns on startup if `paths` is set but the model has no fields that are paths,
-or groups paths via a role definition whose policy type isn't refused (a role
-function that its matchers call with the request's `obj`, e.g.,
-`g2(r.obj, p.obj)`, other than as the resource of a role definition with three
-fields), and of refused policy types that the model doesn't define. It still
-starts, as the check reads the matchers' text and the model may be meant to
-work that way. Roles that have rights on refused paths via `policies` (e.g., `owner`
-above) belong in `roles`, as a `g` rule granting them would grant those rights on
-all resources.
+grant rights in other ways aren't covered by `paths`: refuse their policy types
+or roles instead. So are models that match paths with `regexMatch`, which
+matches values as prefixes of request paths unless they end in `$`. With
+`default_model.conf`, for example, a rule `[g2, /tasks/1, my-group]` and a rule
+`[p, user:me, my-group, GET]` would grant access to a refused `/tasks/1`, unless
+`g2` is in `policy_types`. The app warns on startup if `paths` is set but the
+model has no fields that are paths, or groups paths via a role definition whose
+policy type isn't refused (a role function that its matchers call with the
+request's `obj`, e.g., `g2(r.obj, p.obj)`, other than as the resource of a role
+definition with three fields), and of refused policy types that the model
+doesn't define. It still starts, as the check reads the matchers' text and the
+model may be meant to work that way. Roles that have rights on refused paths via
+`policies` (e.g., `owner` above) belong in `roles`, as a `g` rule granting them
+would grant those rights on all resources.
 
 Inherited roles are checked against the rules in effect when a rule is written.
 Links added later (e.g., a new configured rule `[g, team-lead, owner]`) aren't

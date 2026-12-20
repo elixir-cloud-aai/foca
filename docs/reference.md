@@ -67,6 +67,7 @@ configuration models, see [Configuration](configuration/index.md).
         - set_owner_field
         - owner_filter
         - LastOwner
+        - UnknownUser
         - ResourceRole
         - SubjectResourceRole
 
