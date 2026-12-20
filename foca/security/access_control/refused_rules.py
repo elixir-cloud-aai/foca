@@ -8,9 +8,11 @@ Paths are compared as sets of request paths: a rule is refused if one of its
 paths may apply to a request path that a refused path matches. Values of rules
 are patterns of the model's matching functions, so they are read generously:
 as `keyMatch2` patterns (`:name` matches a segment), with `*` matching any
-characters (also as in `keyMatch`), `.` any character, other quantifiers and
-`{...}` any characters, and values with groups, character classes, alternations,
-escapes or anchors any path at all. Values that are resources of
+characters (also as in `keyMatch`, which ignores everything after the first
+`*`, so that the first `*` matches any characters up to the end), `.` any
+character, other quantifiers and `{...}` any characters, and values with
+groups, character classes, alternations, escapes or anchors any path at all.
+Values that are resources of
 resource-scoped roles also cover their sub-paths and custom methods. Reading
 them generously refuses some rules that apply to no refused path, but no rule
 that does.
@@ -154,6 +156,12 @@ def _parse_value(value: str) -> list[_Item]:
     """
     if _ANY_PATH_CHARS & set(value):
         return [_ANY_CHARS_ITEM]
+    # `keyMatch` ignores everything after the first `*` (e.g., `/admin/*x`
+    # matches `/admin/keys`), so that `*` stands for any characters up to the
+    # end; this only widens the other readings
+    star = value.find("*")
+    if star >= 0:
+        value = value[: star + 1]
     return _parse(value.replace("/*", "/.*"), generous=True)
 
 
