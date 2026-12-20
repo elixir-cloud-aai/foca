@@ -5,7 +5,9 @@ helpers and endpoints refuse users that no trusted issuer has (see [Users of
 no trusted issuer are refused](#users-of-no-trusted-issuer-are-refused)).
 Apps and deployments need no action, unless an app grants roles to such
 users itself; clients that still name users without the namespace of their
-issuer need to name them as `<namespace>|<subject>`.
+issuer need to name them as `<namespace>|<subject>`. Apps with plugins of
+foca-plugins need a release of foca-plugins that allows FOCA 0.24 (see
+[Plugins of foca-plugins](#plugins-of-foca-plugins)).
 
 ## Users of no trusted issuer are refused
 
@@ -38,3 +40,13 @@ To adapt clients, name users as `<namespace>|<subject>`, where the
 namespace is the issuer unless set in `security.auth.issuers[].namespace`
 (e.g., `https://login.example.org/oidc/|bob`). To keep subjects bare, set
 `namespace: ""` for the trusted issuer.
+
+## Plugins of foca-plugins
+
+The packages of foca-plugins cap the version of FOCA, and at the time of
+this release none allows 0.24: foca-plugins 0.4.0 requires `foca<0.24`.
+Apps with these plugins (e.g., proTES) can't install FOCA 0.24 until
+foca-plugins 0.5.0, which is to raise the cap to `foca<0.25`
+([foca-plugins#137](https://github.com/elixir-cloud-aai/foca-plugins/pull/137)),
+as dependency resolution or `uv pip check` fails. So the order is the FOCA
+tag, then foca-plugins 0.5.0, tested against 0.24, then the apps.
