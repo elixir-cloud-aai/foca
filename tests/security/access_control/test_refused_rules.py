@@ -218,6 +218,21 @@ class TestMayApplyTo:
         """Text after the first `*` of a value matches anything (`keyMatch`)."""
         assert may_apply_to(value, refused) is True
 
+    @pytest.mark.parametrize(
+        "value,refused",
+        [
+            # `keyMatch3` to `keyMatch5` placeholders may span later `}`
+            ("/admin/{}}", "/admin/keys"),
+            ("/admin/{a}b}", "/admin/keys"),
+            # as a regular expression, `/*` is any number of slashes
+            ("/a/*b", "/ab"),
+            ("//*a.ax", "/a/*"),
+        ],
+    )
+    def test_other_matchers(self, value: str, refused: str) -> None:
+        """Values apply as `keyMatch3` to `keyMatch5` and regexes read them."""
+        assert may_apply_to(value, refused) is True
+
     def test_dot(self) -> None:
         """Dots of refused paths match any character, as in `keyMatch2`."""
         assert may_apply_to("/v1x0/tasks/1", "/v1.0/tasks/*") is True

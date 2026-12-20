@@ -6,16 +6,16 @@ manage rules can't grant themselves access to the resources of others.
 
 Paths are compared as sets of request paths: a rule is refused if one of its
 paths may apply to a request path that a refused path matches. Values of rules
-are patterns of the model's matching functions, so they are read generously:
-as `keyMatch2` patterns (`:name` matches a segment), with `*` matching any
+are patterns of the model's matching functions, so they are read generously: as
+`keyMatch2` patterns (`:name` matches a segment), with `*` matching any
 characters (also as in `keyMatch`, which ignores everything after the first
 `*`, so that the first `*` matches any characters up to the end), `.` any
-character, other quantifiers and `{...}` any characters, and values with
-groups, character classes, alternations, escapes or anchors any path at all.
-Values that are resources of
-resource-scoped roles also cover their sub-paths and custom methods. Reading
-them generously refuses some rules that apply to no refused path, but no rule
-that does.
+character, other quantifiers any characters, `{` (placeholders of `keyMatch3`
+to `keyMatch5`, which may span later `}`) any characters up to the end, and
+values with groups, character classes, alternations, escapes or anchors any
+path at all. Values that are resources of resource-scoped roles also cover
+their sub-paths and custom methods. Reading them generously refuses some rules
+that apply to no refused path, but no rule that does.
 """
 
 import re
@@ -162,7 +162,10 @@ def _parse_value(value: str) -> list[_Item]:
     star = value.find("*")
     if star >= 0:
         value = value[: star + 1]
-    return _parse(value.replace("/*", "/.*"), generous=True)
+    # Read as `*` (any characters in place of the item before), not as `/.*`
+    # (`keyMatch2`), as a regular expression reads `/*` as any number of
+    # slashes; the former covers both
+    return _parse(value, generous=True)
 
 
 def _parse(pattern: str, generous: bool) -> list[_Item]:
@@ -171,8 +174,9 @@ def _parse(pattern: str, generous: bool) -> list[_Item]:
     Args:
         pattern: Pattern, as `keyMatch2` reads it (`:name` matches a segment).
         generous: Read it generously (cf. :py:func:`_parse_value`): `.` is any
-            character; `*`, `?` and `{...}` are any characters, in place of
-            the item before them, and `+` is any characters after it; `:name`
+            character; `*` and `?` are any characters, in place of the item
+            before them, `{` any characters up to the end, also in place of
+            the item before it, and `+` is any characters after it; `:name`
             with any of these is any characters (as other matchers read it).
             Otherwise, `*` is any characters, `.` any character, and other
             characters are literal.
@@ -202,10 +206,11 @@ def _parse(pattern: str, generous: bool) -> list[_Item]:
         if char == "*" or (generous and char in "?{"):
             if generous and items:
                 items.pop()
-            if char == "{":
-                end = pattern.find("}", index)
-                index = len(pattern) if end < 0 else end
             add_any_chars()
+            if char == "{":
+                # Placeholders of `keyMatch4` and `keyMatch5` may run to a
+                # later `}`, so they match any characters up to the end
+                break
         elif generous and char == "+":
             add_any_chars()
         elif char == ".":
