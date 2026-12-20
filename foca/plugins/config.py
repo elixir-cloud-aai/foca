@@ -429,10 +429,31 @@ class HttpConfig(_Model):
     allow_private_addresses: bool = False
     allow_http: bool = False
     max_response_size: PositiveInt = MAX_RESPONSE_SIZE
-    resolve_threads: int = Field(default=DEFAULT_RESOLVE_THREADS, gt=0, strict=True)
+    resolve_threads: int = Field(default=DEFAULT_RESOLVE_THREADS, gt=0)
     resolve_failure_ttl: float = Field(
-        default=DEFAULT_RESOLVE_FAILURE_TTL, ge=0, allow_inf_nan=False, strict=True
+        default=DEFAULT_RESOLVE_FAILURE_TTL, ge=0, allow_inf_nan=False
     )
+
+    @field_validator("resolve_threads", "resolve_failure_ttl", mode="before")
+    @classmethod
+    def _no_bool(cls, value: Any) -> Any:
+        """Refuse booleans, which would otherwise count as `1` and `0`.
+
+        Numbers in text (e.g., rendered from `${VAR}` placeholders) are
+        taken, as for other numeric settings.
+
+        Args:
+            value: Value of the setting.
+
+        Returns:
+            The value, unchanged.
+
+        Raises:
+            ValueError: The value is a boolean.
+        """
+        if isinstance(value, bool):
+            raise ValueError("must be a number, not a boolean")
+        return value
 
 
 class PluginDefaultsConfig(_Model):
