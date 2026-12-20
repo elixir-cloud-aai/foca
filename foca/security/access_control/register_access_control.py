@@ -1115,6 +1115,54 @@ def _check_refused_rules_model(access_control_config: AccessControlConfig) -> No
             "fields), so the paths of 'security.access_control.api_refused_rules' "
             "refuse nothing: refuse policy types or roles instead."
         )
+    if refused.paths:
+        for ptype in _path_grouping_ptypes(model):
+            if ptype not in refused.policy_types:
+                logger.warning(
+                    "The access control model groups paths via policy type '%s' "
+                    "(e.g., 'g2 = _, _' with 'g2(r.obj, p.obj)'), so rules of that "
+                    "type can map refused paths to groups that other rules grant "
+                    "rights on: add it to the 'policy_types' of "
+                    "'security.access_control.api_refused_rules'.",
+                    ptype,
+                )
+
+
+# Calls of role functions in matchers (e.g., `g2(r.obj, p.obj)`); Casbin may
+# have replaced the dots of the arguments with underscores
+_ROLE_CALL = re.compile(r"\b(g\d*)\s*\(([^()]*)\)")
+_REQUEST_OBJECT = re.compile(r"r[._]obj")
+
+
+def _path_grouping_ptypes(model: Model) -> list[str]:
+    """Get the role definitions with which a model groups request paths.
+
+    Args:
+        model: Casbin model.
+
+    Returns:
+        Policy types of role definitions that the matchers call with the
+        request's `obj` as an argument whose values are not paths (cf.
+        :py:func:`foca.security.access_control.refused_rules.path_fields`),
+        e.g., `g2` of `default_model.conf` (`g2 = _, _` and
+        `g2(r.obj, p.obj)`), whose rules map paths to groups; in order of
+        their first call.
+    """
+    roles = model.model.get("g", {})
+    found: list[str] = []
+    for assertion in model.model.get("m", {}).values():
+        for call in _ROLE_CALL.finditer(assertion.value):
+            ptype = call.group(1)
+            if ptype not in roles or ptype in found:
+                continue
+            paths = {index for index, _ in path_fields(ptype, model)}
+            arguments = [argument.strip() for argument in call.group(2).split(",")]
+            if any(
+                _REQUEST_OBJECT.fullmatch(argument) and index not in paths
+                for index, argument in enumerate(arguments)
+            ):
+                found.append(ptype)
+    return found
 
 
 def _get_policy_options(
