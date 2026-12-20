@@ -119,6 +119,15 @@ class LastOwner(Conflict):
     description = "The last owner of a resource cannot be removed"
 
 
+class UnknownUser(ValueError):
+    """Roles can't be granted to a user that no trusted issuer has.
+
+    E.g., to a user without the namespace of an issuer that namespaces its
+    subjects: the role would apply to nobody. A `ValueError`, as raised for
+    such users before it had a class of its own.
+    """
+
+
 def _get_resource_roles() -> list[str]:
     """Get the roles managed by the helpers (`access_control.resource_roles`)."""
     return get_config().security.access_control.resource_roles
@@ -501,14 +510,14 @@ def _check_known_user(subject: str, subject_type: SubjectType) -> None:
         subject_type: Type of the subject.
 
     Raises:
-        ValueError: The subject is a user that no trusted issuer has (e.g.,
+        UnknownUser: The subject is a user that no trusted issuer has (e.g.,
             without the namespace of an issuer that namespaces its subjects,
             cf.
             :py:func:`foca.security.access_control.users.unknown_user_matcher`),
             so that the role would apply to nobody.
     """
     if _is_unknown_user(subject, subject_type, _get_unknown_user_matcher()):
-        raise ValueError(
+        raise UnknownUser(
             f"Roles granted to user '{subject}' do not apply: no trusted "
             "issuer has the user; name users as '<namespace>|<subject>', "
             "where the namespace is the issuer unless set in "

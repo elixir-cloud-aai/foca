@@ -690,6 +690,13 @@ class TestNamespacedUsers:
         path = f"{TASK}/permissions/users/other|bob"
         response = _call(app, "put", path, "alice", "maintainer")
         assert response.status_code == 400
+        # coded as by `POST /permissions`, at the subject's path parameter
+        assert response.json()["code"] == "invalid-request"
+        [error] = response.json()["errors"]
+        assert error["code"] == "unknown-user"
+        assert error["parameter"] == "userId"
+        assert "namespace" in error["detail"]
+        assert "bob" not in error["detail"]
         assert _roles(app) == [ResourceRole("user", "alice", "owner")]
 
 

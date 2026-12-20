@@ -42,7 +42,8 @@ from flask import Flask, g
 from foca.api.routes import get_routes, match
 from foca.config.access import get_config
 from foca.context import _get_request_key, current_request
-from foca.errors import BadRequest, Forbidden, NotFound
+from foca.errors import BadRequest, Forbidden, InvalidFieldsProblem, NotFound
+from foca.errors.fields import FieldError
 
 # Internal helpers of the same package: whether traffic is logged (as for
 # the permissions API), subject descriptions for logs and owners whose role
@@ -58,6 +59,7 @@ from foca.security.access_control.enforcement import (
     get_current_group_values,
 )
 from foca.security.access_control.ownership import (
+    UnknownUser,
     _describe,
     _describe_caller,
     _get_owners,
@@ -273,6 +275,9 @@ def _put_role(
             `access_control.resource_roles`, or the role cannot be granted to
             the subject (cf.
             :py:func:`foca.security.access_control.grant_role`).
+        foca.errors.InvalidFieldsProblem: The subject is a user that no
+            trusted issuer has (code `unknown-user`, at the subject's path
+            parameter, as for rules of the permissions API).
         foca.errors.NotFound: The resource has no owners (unless the
             caller is an admin and `exists` returned `True`), or `exists`
             returned `False` after the role was granted.
@@ -301,6 +306,21 @@ def _put_role(
             _describe(subject_type, subject),
             escape_log_value(exc),
         )
+        if isinstance(exc, UnknownUser):
+            raise InvalidFieldsProblem(
+                [
+                    FieldError(
+                        detail=(
+                            "Names a user that no trusted issuer has: name "
+                            "users as '<namespace>|<subject>', where the "
+                            "namespace is the issuer unless set in "
+                            "'security.auth.issuers[].namespace'."
+                        ),
+                        code="unknown-user",
+                        parameter=_get_route().variables[-1][0],
+                    )
+                ]
+            ) from None
         # Without the cause, which quotes the client's values, in the
         # traceback that the exception handler may log (cf. DEBUG above)
         raise BadRequest("The role cannot be granted to the subject") from None
