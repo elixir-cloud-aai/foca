@@ -198,6 +198,41 @@ class TestMayApplyTo:
         """Refused paths are `keyMatch2` patterns, `.` matching itself."""
         assert may_apply_to("/tasks/1:cancel", refused) is expected
 
+    @pytest.mark.parametrize(
+        "value,refused",
+        [
+            # `keyMatch` ignores everything after the first `*`
+            ("/admin/*x", "/admin/keys"),
+            ("/*pets", "/pets/1"),
+            ("/*pets", "/a/:x/b"),
+            ("*pets", "/pets/1"),
+            ("*pets:xx", "/a/:x/b"),
+            ("/*sa/*", "/pets/:id"),
+            ("*s{1}s", "/pets/1"),
+            ("*pets**t.", "/a/:x/b"),
+            ("/*?ast+", "/pets/1"),
+            ("/ga4gh/tes/v1/:a*/other", TASKS),
+        ],
+    )
+    def test_key_match_after_star(self, value: str, refused: str) -> None:
+        """Text after the first `*` of a value matches anything (`keyMatch`)."""
+        assert may_apply_to(value, refused) is True
+
+    @pytest.mark.parametrize(
+        "value,refused",
+        [
+            # `keyMatch3` to `keyMatch5` placeholders may span later `}`
+            ("/admin/{}}", "/admin/keys"),
+            ("/admin/{a}b}", "/admin/keys"),
+            # as a regular expression, `/*` is any number of slashes
+            ("/a/*b", "/ab"),
+            ("//*a.ax", "/a/*"),
+        ],
+    )
+    def test_other_matchers(self, value: str, refused: str) -> None:
+        """Values apply as `keyMatch3` to `keyMatch5` and regexes read them."""
+        assert may_apply_to(value, refused) is True
+
     def test_dot(self) -> None:
         """Dots of refused paths match any character, as in `keyMatch2`."""
         assert may_apply_to("/v1x0/tasks/1", "/v1.0/tasks/*") is True
@@ -220,7 +255,8 @@ class TestRunsOfAnyCharacters:
         Guards against the overlap check taking seconds for such values, as it
         did before runs of any characters were merged.
         """
-        value = "/" + ".*" * 511 + "/"
+        # without `*`, after which `keyMatch` ignores the rest of the value
+        value = "/" + ".?" * 511 + "/"
         assert may_apply_to(value, "/ga4gh/tes/v1/tasks/:id") is False
 
 

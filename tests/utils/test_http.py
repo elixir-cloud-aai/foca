@@ -33,6 +33,7 @@ from foca.utils.http import (
     InvalidRequestURL,
     RequestMaybeSent,
     RequestNotSent,
+    ResolverBusy,
     ResponseTooLarge,
     check_public_host,
     fetch_json,
@@ -1089,7 +1090,7 @@ def fresh_resolver(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_resolver_bounds_threads_and_reuses_slots(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Resolver thread count is bounded per process and slots are reused."""
     http.configure_resolver(threads=2)
@@ -1126,9 +1127,27 @@ def test_resolver_bounds_threads_and_reuses_slots(
         with pytest.raises(DeadlineExceeded, match="busy") as exc_info:
             GuardedClient(timeout=2.0).get("https://three.example.org/")
         assert isinstance(exc_info.value, RequestNotSent)
+        # A reason of its own, apart from deadlines that passed
+        assert isinstance(exc_info.value, ResolverBusy)
+        assert exc_info.value.reason == "resolver_busy"
         assert time.monotonic() - started < 0.5
-        with pytest.raises(DeadlineExceeded, match="busy"):
+        with pytest.raises(ResolverBusy, match="busy"):
             fetch_json("https://four.example.org/", timeout=2.0)
+        # One warning naming the setting, however many requests fail at once
+        warnings = [
+            record
+            for record in caplog.records
+            if record.levelname == "WARNING" and "resolve_threads" in record.message
+        ]
+        assert len(warnings) == 1
+        assert "2" in warnings[0].message
+        # Another one once the interval has passed
+        http._RESOLVER._busy_warned_at -= http._BUSY_WARNING_INTERVAL
+        with pytest.raises(ResolverBusy):
+            fetch_json("https://five.example.org/", timeout=2.0)
+        assert (
+            sum("resolve_threads" in record.message for record in caplog.records) == 2
+        )
         with calls_lock:
             assert sorted(calls) == ["one.example.org", "two.example.org"]
         active = [t for t in threading.enumerate() if t.name == "foca-http-resolve"]
@@ -1319,13 +1338,20 @@ def test_resolver_start_failure(
     check_public_host("https://start-fail.example.org/", timeout=1.0)
 
 
-@pytest.mark.parametrize("threads", [0, -1, True, 1.5, 2.0])
+@pytest.mark.parametrize("threads", [0, -1, True, 1.5])
 def test_resolver_thread_limit(threads: Any) -> None:
     """Both configuration paths require a positive integer."""
     with pytest.raises(ValueError, match="resolve_threads"):
         http.configure_resolver(threads=threads)
     with pytest.raises(ValueError, match="resolve_threads"):
         HttpConfig(resolve_threads=threads)
+
+
+def test_resolver_thread_limit_strict_in_python() -> None:
+    """The Python API takes integers only; the setting, integral numbers."""
+    with pytest.raises(ValueError, match="resolve_threads"):
+        http.configure_resolver(threads=2.0)  # type: ignore[arg-type]
+    assert HttpConfig(resolve_threads=2.0).resolve_threads == 2  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("ttl", [-1, True, float("inf"), float("-inf"), float("nan")])
@@ -1335,6 +1361,43 @@ def test_resolver_ttl(ttl: Any) -> None:
         http.configure_resolver(failure_ttl=ttl)
     with pytest.raises(ValueError, match="resolve_failure_ttl"):
         HttpConfig(resolve_failure_ttl=ttl)
+
+
+@pytest.mark.parametrize(
+    "settings,expected",
+    [
+        # as rendered from `${VAR}` placeholders, like other numeric settings
+        ({"resolve_threads": "8", "resolve_failure_ttl": "2.5"}, (8, 2.5)),
+        ({"resolve_threads": 8.0, "resolve_failure_ttl": "0"}, (8, 0.0)),
+        ({"resolve_threads": 8, "resolve_failure_ttl": 3}, (8, 3.0)),
+    ],
+)
+def test_resolver_settings_from_text(
+    settings: dict[str, Any], expected: tuple[int, float]
+) -> None:
+    """Resolver settings take numbers in text, as other numeric settings."""
+    config = HttpConfig(**settings)
+    assert (config.resolve_threads, config.resolve_failure_ttl) == expected
+    assert type(config.resolve_threads) is int
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"resolve_threads": False},
+        {"resolve_threads": "true"},
+        {"resolve_threads": "1.5"},
+        {"resolve_threads": "0"},
+        {"resolve_failure_ttl": False},
+        {"resolve_failure_ttl": "inf"},
+        {"resolve_failure_ttl": "nan"},
+        {"resolve_failure_ttl": "-1"},
+    ],
+)
+def test_resolver_settings_invalid_text(settings: dict[str, Any]) -> None:
+    """Booleans and invalid numbers in text are refused."""
+    with pytest.raises(ValueError, match=next(iter(settings))):
+        HttpConfig(**settings)
 
 
 def test_resolver_unexpected_failure(monkeypatch: pytest.MonkeyPatch) -> None:

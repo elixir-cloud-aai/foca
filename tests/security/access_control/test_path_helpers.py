@@ -1184,6 +1184,77 @@ class TestRefusedRules:
         _check_refused_rules_model(config)
         assert caplog.text == ""
 
+    @pytest.mark.parametrize(
+        "policy_types,warned", [([], True), (["g"], True), (["g2"], False)]
+    )
+    def test_object_grouping_of_default_model(
+        self, caplog: pytest.LogCaptureFixture, policy_types: list[str], warned: bool
+    ) -> None:
+        """Refused paths are pointed out if objects are grouped via the API."""
+        # `default_model.conf` maps paths to groups via `g2 = _, _`
+        # (`g2(r.obj, p.obj)`), which `p` rules then name
+        config = AccessControlConfig(
+            api_refused_rules=RefusedRulesConfig(
+                paths=["/tasks/*"], policy_types=policy_types
+            )
+        )
+        _check_refused_rules_model(config)
+        assert ("groups paths via policy type 'g2'" in caplog.text) is warned
+
+    def test_object_grouping_of_resource_role_model(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Resources of role definitions with three fields are paths, too."""
+        with resource_path(ACCESS_CONTROL_BASE_PATH, RESOURCE_ROLE_MODEL_FILE) as path:
+            config = AccessControlConfig(
+                model=str(path),
+                api_refused_rules=RefusedRulesConfig(paths=["/tasks/*"]),
+            )
+        _check_refused_rules_model(config)
+        assert caplog.text == ""
+
+    @pytest.mark.parametrize(
+        "matcher,warned",
+        [
+            ("g(p.obj, r.obj) && r.sub == p.sub", True),
+            ("g( r.obj ,p.obj) && r.sub == p.sub", True),
+            ("g(r.sub, p.sub) && keyMatch2(r.obj, p.obj)", False),
+            ("r.sub == p.sub && keyMatch2(r.obj, p.obj)", False),
+            ("g(r.obj, p.obj) && g(r.obj, p.obj)", True),
+            ("g(r_obj, p_obj) && r.sub == p.sub", True),
+            # values derived from the request's `obj`, also in nested calls
+            ("g(keyGet2(r.obj, p.obj, 'id'), p.sub) && r.sub == p.sub", True),
+            ("g(p.sub, f(1, (2), keyGet2(r_obj, p_obj, 'id'))) && r.sub", True),
+            ("g(f(r.sub, (p.sub)), p.sub) && keyMatch2(r.obj, p.obj)", False),
+            ("g(r.objective, p.sub) && keyMatch2(r.obj, p.obj)", False),
+            # not closed: read to the end
+            ("r.sub == p.sub && g(r.obj, p.obj", True),
+            # not a role definition of the model
+            ("g2(r.obj, p.obj) && r.sub == p.sub", False),
+        ],
+    )
+    def test_object_grouping_of_custom_model(
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        matcher: str,
+        warned: bool,
+    ) -> None:
+        """Role definitions grouping request paths are found in matchers."""
+        model = tmp_path / "model.conf"
+        model.write_text(
+            "[request_definition]\nr = sub, obj, act\n"
+            "[policy_definition]\np = sub, obj, act\n"
+            "[role_definition]\ng = _, _\n"
+            "[policy_effect]\ne = some(where (p.eft == allow))\n"
+            f"[matchers]\nm = {matcher}\n"
+        )
+        config = AccessControlConfig(
+            model=str(model), api_refused_rules=RefusedRulesConfig(paths=["/tasks/*"])
+        )
+        _check_refused_rules_model(config)
+        assert ("groups paths via policy type 'g'" in caplog.text) is warned
+
     def test_placeholder_without_api(self, tmp_path: Path) -> None:
         """The placeholder is refused if the app has no API."""
         with pytest.raises(ValueError, match="no API"):
