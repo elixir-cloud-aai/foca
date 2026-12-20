@@ -68,10 +68,11 @@ requests](problems/invalid-request.md#codes-of-the-permissions-api)), and
 `grant_role()` and `add_owner()` (`UnknownUser`, a `ValueError`), refuse new
 rules and roles of such users, so that clients
 written for earlier versions don't grant roles that apply to nobody, also
-when such a user has the role already. Stored ones can still be deleted or
-revoked, and stored owners still count as owners (e.g., the last one can't
-be revoked, and other owners aren't revoked while only such users would be
-left).
+when such a user has the role already (see [Users of no trusted issuer are
+refused](migration-0.24.md#users-of-no-trusted-issuer-are-refused)). Stored
+ones can still be deleted or revoked, and stored owners still count as owners
+(e.g., the last one can't be revoked, and other owners aren't revoked while
+only such users would be left).
 Choose one of these before you upgrade:
 
 1. **Keep the subjects bare:** set `namespace: ""` for the trusted issuer, so
