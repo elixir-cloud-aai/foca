@@ -26,9 +26,11 @@ would get rules or roles:
 - The permissions API (`POST` and `PUT`) answers `400` with the code
   `unknown-user` at the value's pointer (e.g., `#/rule/v0`; see [invalid
   requests](problems/invalid-request.md#codes-of-the-permissions-api)).
-- The endpoints for managing roles answer `400`, and `grant_role()` and
-  `add_owner()` raise `ValueError`, also when the user has the role
-  already.
+- The endpoints for managing roles answer `400` with the code
+  `unknown-user` at the subject's path parameter (e.g., `userId`), and
+  `grant_role()` and `add_owner()` raise `UnknownUser`, a `ValueError`
+  (importable from `foca.security.access_control`), also when the user has
+  the role already.
 
 Stored rules and roles of such users can still be deleted or revoked, and
 stored owners still count as owners: the last owner can't be revoked or
