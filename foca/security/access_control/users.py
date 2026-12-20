@@ -70,8 +70,8 @@ def _is_packaged_model(model: str | None) -> bool:
     Returns:
         Whether `model` is the default model, or a file with the definitions
         of a model that FOCA ships; files are read once, and again only when
-        they change (cf. :py:func:`_is_packaged_file`), as this is checked
-        on every write of rules and roles.
+        they change or are replaced (cf. :py:func:`_is_packaged_file`), as
+        this is checked on every write of rules and roles.
     """
     if model is None:
         return True
@@ -81,18 +81,29 @@ def _is_packaged_model(model: str | None) -> bool:
         return False
     if not stat.S_ISREG(status.st_mode):
         return False
-    return _is_packaged_file(model, status.st_mtime_ns, status.st_size)
+    return _is_packaged_file(
+        model,
+        (
+            status.st_dev,
+            status.st_ino,
+            status.st_size,
+            status.st_mtime_ns,
+            status.st_ctime_ns,
+        ),
+    )
 
 
 @lru_cache(maxsize=8)
-def _is_packaged_file(path: str, mtime_ns: int, size: int) -> bool:
+def _is_packaged_file(path: str, version: tuple[int, ...]) -> bool:
     """Check whether a file holds a model that FOCA ships.
 
     Args:
         path: Path of the file.
-        mtime_ns: Time of its last modification, in nanoseconds, so that a
-            changed file is read again.
-        size: Size of the file, in bytes, for the same reason.
+        version: Device, inode, size, and times of the last modification
+            and status change of the file, in nanoseconds, so that a changed
+            or replaced file is read again: writing a file changes its
+            status change time, which, unlike the modification time, can't
+            be set back.
 
     Returns:
         Whether the file has the definitions of a model that FOCA ships,

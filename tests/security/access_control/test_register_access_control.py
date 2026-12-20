@@ -1,6 +1,7 @@
 """Tests for registering access control."""
 
 import logging
+import os
 import re
 from copy import deepcopy
 from importlib.resources import files
@@ -1130,6 +1131,12 @@ class TestPolicyUsers:
         model.write_text(f"{text}\n[extra]\nx = y\n")
         assert not users._is_packaged_model(str(model))
         assert len(reads) == 2
+        # also with the same size and modification time (a change of status)
+        status = model.stat()
+        model.write_text(f"{text}\n[extra]\nx = z\n")
+        os.utime(model, ns=(status.st_atime_ns, status.st_mtime_ns))
+        assert not users._is_packaged_model(str(model))
+        assert len(reads) == 3
 
     def test_configured_on_registration(self) -> None:
         """Configured rules are checked when access control is registered."""
