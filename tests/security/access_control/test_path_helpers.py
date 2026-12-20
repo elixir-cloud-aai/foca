@@ -1222,8 +1222,13 @@ class TestRefusedRules:
             ("r.sub == p.sub && keyMatch2(r.obj, p.obj)", False),
             ("g(r.obj, p.obj) && g(r.obj, p.obj)", True),
             ("g(r_obj, p_obj) && r.sub == p.sub", True),
-            # not the request's `obj` itself
-            ("g(keyGet2(r.obj, p.obj, 'id'), p.sub) && r.sub == p.sub", False),
+            # values derived from the request's `obj`, also in nested calls
+            ("g(keyGet2(r.obj, p.obj, 'id'), p.sub) && r.sub == p.sub", True),
+            ("g(p.sub, f(1, (2), keyGet2(r_obj, p_obj, 'id'))) && r.sub", True),
+            ("g(f(r.sub, (p.sub)), p.sub) && keyMatch2(r.obj, p.obj)", False),
+            ("g(r.objective, p.sub) && keyMatch2(r.obj, p.obj)", False),
+            # not closed: read to the end
+            ("r.sub == p.sub && g(r.obj, p.obj", True),
             # not a role definition of the model
             ("g2(r.obj, p.obj) && r.sub == p.sub", False),
         ],

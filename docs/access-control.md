@@ -1781,22 +1781,23 @@ methods. So with the paths above, rules for `{base_path}/tasks/:id`,
 path may be refused, too (e.g., `{base_path}/task*`, which may match
 `{base_path}/tasks/1` with `keyMatch`), but none that do.
 
-Models that keep paths in other fields (e.g., object groupings such as `g2 = _, _`
-of `default_model.conf`, which map paths to groups that `p` rules then name) or
-grant rights in other ways aren't covered by `paths`: refuse their policy types
-or roles instead. So are models that match paths with `regexMatch`, which
+Models that keep paths in other fields (e.g., object groupings such as `g2 = _,
+_` of `default_model.conf`, which map paths to groups that `p` rules then name)
+or grant rights in other ways aren't covered by `paths`: refuse their policy
+types or roles instead. So are models that match paths with `regexMatch`, which
 matches values as prefixes of request paths unless they end in `$`. With
 `default_model.conf`, for example, a rule `[g2, /tasks/1, my-group]` and a rule
 `[p, user:me, my-group, GET]` would grant access to a refused `/tasks/1`, unless
 `g2` is in `policy_types`. The app warns on startup if `paths` is set but the
 model has no fields that are paths, or groups paths via a role definition whose
 policy type isn't refused (a role function that its matchers call with the
-request's `obj`, e.g., `g2(r.obj, p.obj)`, other than as the resource of a role
-definition with three fields), and of refused policy types that the model
-doesn't define. It still starts, as the check reads the matchers' text and the
-model may be meant to work that way. Roles that have rights on refused paths via
-`policies` (e.g., `owner` above) belong in `roles`, as a `g` rule granting them
-would grant those rights on all resources.
+request's `obj` or a value derived from it, e.g., `g2(r.obj, p.obj)` or
+`g2(keyGet2(r.obj, p.obj, 'id'), p.sub)`, other than with the request's `obj` as
+the resource of a role definition with three fields), and of refused policy
+types that the model doesn't define. It still starts, as the check reads the
+matchers' text and the model may be meant to work that way. Roles that have
+rights on refused paths via `policies` (e.g., `owner` above) belong in `roles`,
+as a `g` rule granting them would grant those rights on all resources.
 
 Inherited roles are checked against the rules in effect when a rule is written.
 Links added later (e.g., a new configured rule `[g, team-lead, owner]`) aren't
