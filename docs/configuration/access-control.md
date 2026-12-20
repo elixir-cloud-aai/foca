@@ -59,15 +59,19 @@ API](../access-control.md#configuring-the-api)). `me_enabled`, `me_path` and `me
 configure an endpoint telling callers who they are (cf. [The current
 caller](../access-control.md#the-current-caller)).
 
-`api_refused_rules` lists policy types, roles and paths of rules that the
-permissions API refuses to create or update (`400`), e.g., so that admins can't
-grant themselves access to the resources of others; by default, none (cf.
-[Refusing rules in the API](../access-control.md#refusing-rules-in-the-api)).
-Paths are `keyMatch2` patterns of full request paths (`*` only after `/`)
-and may start with `{base_path}`; the app refuses to start (`ValueError`) if one does but the app
-has no API. Warnings are logged for refused policy types that the model doesn't
-define, for refused paths if the model has no fields that are paths, and, without
-the API (`api_enabled: false`), for the setting, which then has no effect.
+From FOCA 0.24.0 on, `api_refused_rules` lists policy types, roles and paths
+of rules that the permissions API refuses to create or update (`400`), e.g., so
+that admins can't grant themselves access to the resources of others; by
+default, none (cf. [Refusing rules in the
+API](../access-control.md#refusing-rules-in-the-api)). Earlier versions refuse
+to start with the setting (unknown field). Paths are `keyMatch2` patterns of
+full request paths (`*` only after `/`) and may start with `{base_path}`; the
+app refuses to start (`ValueError`) if one does but the app has no API.
+Warnings are logged for refused policy types that the model doesn't define, for
+refused paths if the model has no fields that are paths or groups paths via a
+role definition whose policy type isn't refused (e.g., `g2` of
+`default_model.conf`), and, without the API (`api_enabled: false`), for the
+setting, which then has no effect.
 
 `resource_roles_cover_custom_methods` is off by default. Set to `true`, roles on a
 resource also cover its custom methods (e.g., a role on `/tasks/1` covers

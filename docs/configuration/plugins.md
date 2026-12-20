@@ -86,13 +86,32 @@ plugins:
 
 ## Host resolution
 
-The gateway sets `resolve_threads` (positive integer, default 64) and
-`resolve_failure_ttl` (finite non-negative seconds, default 0) once at
-startup. All guarded HTTP lookups in that process share the same capacity,
-including plugins' `ctx.http`, the backend registry, `fetch_json` and
-`check_public_host`. A single caller can occupy all slots. Until one frees,
-requests needing a new lookup fail immediately with `DeadlineExceeded`.
-Callers for a name already being resolved can still share that lookup.
+From FOCA 0.24.0 on, the gateway sets `resolve_threads` (positive integer,
+default 64) and `resolve_failure_ttl` (finite non-negative seconds, default 0)
+once at startup; earlier versions refuse to start with them (unknown field).
+Like other numeric settings, both take numbers in text (e.g., from `${VAR}`
+placeholders), but not booleans. All guarded HTTP lookups in that process
+share the same capacity, including plugins' `ctx.http`, the backend registry,
+`fetch_json` and `check_public_host`. A single caller can occupy all slots.
+Until one frees, requests needing a new lookup fail immediately with
+`ResolverBusy` (a `DeadlineExceeded` with the reason `resolver_busy`), and a
+warning naming `resolve_threads` is logged, at most once a minute. Callers for
+a name already being resolved can still share that lookup.
+
+There is no share per caller: plugins that resolve hosts that clients choose
+(e.g., URLs in task inputs or tags) let a client that names many slow hosts
+occupy all slots, so that other lookups, such as the backend registry's,
+fail with `resolver_busy` until the system resolver gives up on them. If your
+plugins do that:
+
+- shorten the system resolver's timeouts (see below), which bounds how long a
+  slow host holds a slot;
+- raise `resolve_threads` above the number of such lookups that may run at
+  once (each is a thread blocked in the system resolver);
+- limit how many hosts a client may name per request, and the rate of
+  requests per client (e.g., in a policy step or at the ingress); and
+- set a positive `resolve_failure_ttl`, so that hosts that fail to resolve
+  aren't looked up again at once.
 
 A request deadline cannot interrupt the system resolver. To free slots
 sooner during DNS outages, consider shorter system resolver timeouts,
