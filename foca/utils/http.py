@@ -29,6 +29,7 @@ Built on requests and urllib3; independent of the web framework.
 import contextlib
 import ipaddress
 import json
+import logging
 import math
 import os
 import re
@@ -67,6 +68,11 @@ DEFAULT_RESOLVE_FAILURE_TTL = 0.0
 
 _MAX_FAILURE_CACHE = 1024
 """Maximum entries retained in the process-wide negative resolution cache."""
+
+_BUSY_WARNING_INTERVAL = 60.0
+"""Minimum seconds between warnings that all resolver threads are busy."""
+
+logger = logging.getLogger(__name__)
 
 _CHUNK_SIZE = 65536
 
@@ -143,6 +149,16 @@ class DeadlineExceeded(RequestNotSent):
     """The deadline passed before the request was sent."""
 
     reason = "deadline_exceeded"
+
+
+class ResolverBusy(DeadlineExceeded):
+    """All resolver threads are busy, so the host can't be resolved now.
+
+    A :py:class:`DeadlineExceeded`, as callers handled it before it had a
+    reason of its own: the request fails at once, as if its time were up.
+    """
+
+    reason = "resolver_busy"
 
 
 class ResponseTooLarge(RequestMaybeSent):
@@ -275,6 +291,8 @@ class _ResolverPool:
         self._failures: dict[str, tuple[float, str]] = {}
         # A worker can signal its waiters before its thread has exited.
         self._finishing: set[threading.Thread] = set()
+        # When it was last logged that all threads are busy
+        self._busy_warned_at = -math.inf
 
     def configure(self, threads: int, failure_ttl: float) -> None:
         """Apply startup settings without abandoning any running lookups."""
@@ -292,6 +310,7 @@ class _ResolverPool:
         self._jobs = {}
         self._failures = {}
         self._finishing = set()
+        self._busy_warned_at = -math.inf
 
     def _remember_failure_locked(
         self, key: str, expires_at: float, detail: str
@@ -354,14 +373,17 @@ class _ResolverPool:
             Addresses, in the resolver's order, without duplicates.
 
         Raises:
-            DeadlineExceeded: The deadline passed or all resolver threads are
-                busy without an in-flight lookup for this host.
+            DeadlineExceeded: The deadline passed.
+            ResolverBusy: All resolver threads are busy without an in-flight
+                lookup for this host; logged as a warning at most once per
+                minute.
             HostNotResolved: The host cannot be resolved, or has no address.
         """
         # Search domains can make "service" and "service." different names.
         key = host.lower()
         end = time.monotonic() + timeout
         owner = False
+        warn = False
         with self._lock:
             threads, ttl = self._settings
             if ttl > 0:
@@ -377,13 +399,27 @@ class _ResolverPool:
             if job is None:
                 self._finishing = {t for t in self._finishing if t.is_alive()}
                 if len(self._jobs) + len(self._finishing) >= threads:
-                    raise DeadlineExceeded(
-                        f"Host of {_redact(url)} not resolved: "
-                        "all resolver threads are busy"
-                    )
-                job = _ResolveJob()
-                self._jobs[key] = job
-                owner = True
+                    now = time.monotonic()
+                    if now - self._busy_warned_at >= _BUSY_WARNING_INTERVAL:
+                        self._busy_warned_at = now
+                        warn = True
+                else:
+                    job = _ResolveJob()
+                    self._jobs[key] = job
+                    owner = True
+
+        if job is None:  # all resolver threads are busy
+            if warn:
+                logger.warning(
+                    "All %d resolver threads are busy, so requests to hosts "
+                    "that need a new lookup fail ('resolver_busy'); raise "
+                    "'resolve_threads' or shorten the system resolver's "
+                    "timeouts if this persists",
+                    threads,
+                )
+            raise ResolverBusy(
+                f"Host of {_redact(url)} not resolved: all resolver threads are busy"
+            )
 
         if owner:
             worker = None
@@ -479,7 +515,7 @@ def _resolve(host: str, port: int, timeout: float, url: str) -> list[str]:
 
     Raises:
         DeadlineExceeded: The time is up before the host is resolved, or all
-            resolver threads are busy.
+            resolver threads are busy (:py:class:`ResolverBusy`).
         HostNotResolved: The host cannot be resolved, or has no address.
     """
     try:

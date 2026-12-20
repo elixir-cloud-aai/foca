@@ -1,6 +1,8 @@
 """Users named in policy rules, and whether they apply to anybody."""
 
+import os
 import re
+import stat
 from functools import lru_cache
 from importlib.resources import files
 from pathlib import Path
@@ -67,14 +69,47 @@ def _is_packaged_model(model: str | None) -> bool:
 
     Returns:
         Whether `model` is the default model, or a file with the definitions
-        of a model that FOCA ships.
+        of a model that FOCA ships; files are read once, and again only when
+        they change or are replaced (cf. :py:func:`_is_packaged_file`), as
+        this is checked on every write of rules and roles.
     """
     if model is None:
         return True
-    path = Path(model)
-    if not path.is_file():
+    try:
+        status = os.stat(model)
+    except OSError:
         return False
-    tokens = tuple(_model_tokens(path.read_text(encoding="utf-8")))
+    if not stat.S_ISREG(status.st_mode):
+        return False
+    return _is_packaged_file(
+        model,
+        (
+            status.st_dev,
+            status.st_ino,
+            status.st_size,
+            status.st_mtime_ns,
+            status.st_ctime_ns,
+        ),
+    )
+
+
+@lru_cache(maxsize=8)
+def _is_packaged_file(path: str, version: tuple[int, ...]) -> bool:
+    """Check whether a file holds a model that FOCA ships.
+
+    Args:
+        path: Path of the file.
+        version: Device, inode, size, and times of the last modification
+            and status change of the file, in nanoseconds, so that a changed
+            or replaced file is read again: writing a file changes its
+            status change time, which, unlike the modification time, can't
+            be set back.
+
+    Returns:
+        Whether the file has the definitions of a model that FOCA ships,
+        ignoring whitespace and comments.
+    """
+    tokens = tuple(_model_tokens(Path(path).read_text(encoding="utf-8")))
     return tokens in _packaged_model_tokens()
 
 

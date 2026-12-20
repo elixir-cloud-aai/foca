@@ -26,6 +26,8 @@ from chart_helpers import (
     template_error,
 )
 
+from foca.plugins.config import PluginsConfig
+
 APP = "petstore"
 MONGODB = "petstore-mongodb"
 CONFIG = "petstore-config"
@@ -3872,6 +3874,22 @@ def test_plugins_rendered(chart_with_settings: Callable[[str], Path]) -> None:
         "presets": {"myPreset": [{"plugin": "router", "max_steps": 1}]},
         "client_pipelines": {"max_alternatives": 2},
     }
+
+
+def test_resolver_settings_rendered(
+    chart_with_settings: Callable[[str], Path],
+) -> None:
+    """Resolver settings are rendered as FOCA validates them."""
+    chart = chart_with_settings(_gateway_settings("plugins: true"))
+    plugins = {"defaults": {"http": {"resolveThreads": 8, "resolveFailureTtl": 2.5}}}
+    docs = index(template(chart, "--set-json", f"plugins={json.dumps(plugins)}"))
+    rendered = _overlay(docs)["plugins"]
+    assert rendered == {
+        "defaults": {"http": {"resolve_threads": 8, "resolve_failure_ttl": 2.5}}
+    }
+    http = PluginsConfig.model_validate(rendered).defaults.http
+    assert (http.resolve_threads, http.resolve_failure_ttl) == (8, 2.5)
+    assert type(http.resolve_threads) is int
 
 
 def test_no_plugin_section_without_values(

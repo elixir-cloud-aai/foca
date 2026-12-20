@@ -24,6 +24,7 @@ from foca.security.access_control.ownership import (  # noqa: F401 (re-export)
     LastOwner,
     ResourceRole,
     SubjectResourceRole,
+    UnknownUser,
     add_owner,
     grant_role,
     is_admin,
