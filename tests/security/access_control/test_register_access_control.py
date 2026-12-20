@@ -1102,6 +1102,34 @@ class TestPolicyUsers:
         assert users._is_packaged_model(None)
         missing = str(tmp_path / "missing.conf")
         assert not users._is_packaged_model(missing)
+        # as are paths that aren't files
+        assert not users._is_packaged_model(str(tmp_path))
+
+    def test_is_packaged_model_cached(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Models are read once, and again only when their files change."""
+        name = RESOURCE_ROLE_MODEL_FILE
+        text = files(ACCESS_CONTROL_BASE_PATH).joinpath(name).read_text()
+        model = tmp_path / "model.conf"
+        model.write_text(text)
+        reads: list[str] = []
+        tokens = users._model_tokens
+
+        def counted(text: str) -> list[str]:
+            reads.append(text)
+            return tokens(text)
+
+        monkeypatch.setattr(users, "_model_tokens", counted)
+        users._packaged_model_tokens()  # the packaged models, read once
+        reads.clear()
+        assert users._is_packaged_model(str(model))
+        assert users._is_packaged_model(str(model))
+        assert len(reads) == 1
+        # another model in the same file, e.g., after a redeployment
+        model.write_text(f"{text}\n[extra]\nx = y\n")
+        assert not users._is_packaged_model(str(model))
+        assert len(reads) == 2
 
     def test_configured_on_registration(self) -> None:
         """Configured rules are checked when access control is registered."""
