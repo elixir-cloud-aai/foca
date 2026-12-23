@@ -183,6 +183,25 @@ the attempt:
 All attempts of a request together may take `plugins.defaults.forward_timeout`
 seconds (`503` when exceeded); no backend accepting gives `503` too.
 
+A `forward` hook may ask for a refused attempt to be retried once at the
+same backend without its change (`ctx.retry_on_refusal()`, see [Retry
+without a change](#retry-without-a-change)). If the backend does not accept
+that attempt, for a reason in `plugins.defaults.refusal_retry_reasons`
+(default: `http_400`, `http_413`, `http_422`, definite refusals of the
+request's content), the engine runs the `forward` phase again for that
+backend before it tries the next one: with the outbound request built anew
+from the inbound request, and with `ctx.refusal_retry` set in the hooks of
+that phase. The retry is an attempt of its own (the next number, with
+`retry_of` naming the refused one). A retry is never retried, it shares
+`forward_timeout`, and attempts with an unknown outcome or that succeeded
+are never retried. If the retry's `forward` step fails, or its outbound
+request is invalid, it is recorded like any such attempt, and the next
+backend is tried. Authentication and availability reasons (e.g.,
+`http_401`, `http_403`, `http_429`, `http_503`, `connect_error`) are not in
+the default, as the same request without the change would fail the same
+way; `refusal_retry_reasons: []` turns retries off. The reason codes are
+those the app reports (e.g., `http_<status>`).
+
 Outbound requests carry a `Via` header: the inbound request's `Via` header,
 passed through verbatim, plus the gateway's name (`plugins.gateway_id`, by
 default the host and port of `server.public_url`). Inbound requests whose
@@ -702,6 +721,49 @@ Rules:
 - Hooks are plain functions (`def`); FOCA 1.0 will also accept `async def`
   with the same arguments.
 
+### Retry without a change
+
+A `forward` hook whose change a backend may refuse (e.g., an extra step
+that makes a task too large) can ask the engine to send the request once
+more to the same backend without it, instead of moving on to the next
+candidate. It calls `ctx.retry_on_refusal()` and leaves its change out when
+`ctx.refusal_retry` is set:
+
+```python
+from foca.plugins import Context, OutboundRequest, Plugin
+
+
+class AddHashStep(Plugin[Config, Params]):
+    """Add a step that hashes the task's outputs."""
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        if ctx.refusal_retry:  # the backend refused the task with the step
+            ctx.record("hash_step", False)
+            return
+        ctx.retry_on_refusal()
+        outbound.payload["executors"].append(self.hash_executor())
+        ctx.record("hash_step", True)
+```
+
+- `ctx.retry_on_refusal()` may be called in `forward` hooks only; it
+  raises `RuntimeError` in other phases. It counts only if the call
+  succeeds (a failing call leaves no trace), and it applies to this
+  attempt only. Any plugin of the attempt may call it; several calls give
+  one retry, in whose `forward` phase `ctx.refusal_retry` is set for all
+  hooks.
+- The retry is retried only for the reasons in
+  `plugins.defaults.refusal_retry_reasons` (by default `http_400`,
+  `http_413` and `http_422`), never itself, and within the same
+  `forward_timeout` (see [Forwarding](#forwarding)).
+- In the retry, `ctx.state` is the plugin's state from before the refused
+  attempt's `forward` phase, and the outbound request is built anew from
+  the inbound request, so the changes of all `forward` steps run again,
+  and the app checks the result as for any attempt.
+- Records show both attempts: the retry has the next `number` and
+  `retry_of`, the number of the refused attempt (in `run.attempt_records`,
+  the provenance's `attempts` and the `gateway.route` tag). Annotations
+  (`ctx.record()`) may say which form a hook sent.
+
 ### Plugin store
 
 `ctx.store` keeps small JSON data across requests, e.g., a cache of
@@ -844,7 +906,11 @@ def test_contract():
 - `PluginHarness(PluginClass, config=..., params=..., api="tes")` builds a
   pipeline with one step of the plugin; `run_request()`, `run_route()`,
   `run_forward()` and `run_response()` run the earlier phases first and
-  return the output of theirs; `executions` holds the hook calls
+  return the output of theirs; `run_refused(reason="http_413")` returns
+  the outbound requests of a refused attempt and of its retry, if the
+  plugin asked for one (see [Retry without a change](#retry-without-a-change)),
+  and `run_forward(refusal_retry=True)` runs the `forward` phase as in a
+  retry; `executions` holds the hook calls
   (outcome, error type, annotations, changes) and `run` the whole run
   (e.g., `run.provenance()`). Other arguments of `PluginHost` pass through
   (e.g., the app's `validate`).
@@ -875,8 +941,9 @@ def test_contract():
   without source is a problem too), and hook calls that fail (`error`,
   `invalid_output`, `timeout`) on the sample inputs (`inbound=`,
   `candidates=`, `response=`, `http=`), once and from 20 threads with
-  one instance. Phases after `request` run without the plugin's
-  `request` hook, so a rejected sample hides nothing. Rejecting and
+  one instance; `forward` hooks run a second time in each, as in a retry
+  of a refused attempt (`ctx.refusal_retry` set). Phases after `request`
+  run without the plugin's `request` hook, so a rejected sample hides nothing. Rejecting and
   `NotApplicable` are fine, except rejections in the `response` phase,
   which count as errors. Calls of `ctx.record()` beyond its limits raise
   `ValueError`, which fails the call, so the check reports them (records
@@ -1067,7 +1134,8 @@ data for the app to store with its resource (e.g., the task):
   out;
 - `route` (candidates in and out), the client's backend `selection` (with
   `discarded` items), the forwarding `attempts` (backend, outcome, reason,
-  remote ID, timings) and the `final_reason` (`forward_timeout`,
+  remote ID, timings, and `retry_of`: the number of the refused attempt
+  that an attempt retries, if any, see [Forwarding](#forwarding)) and the `final_reason` (`forward_timeout`,
   `no_backend`, `outcome_unknown`) if forwarding failed. Backend URLs
   appear without user info, query and fragment.
 
@@ -1114,7 +1182,7 @@ request. A record, shortened:
   "attempts": [{"number": 1, "backend": "tes-b", "outcome": "accepted",
                 "reason": null, "remote_id": "task-1",
                 "started_at": "2026-10-25T09:00:00.020Z",
-                "duration_ms": 80.1}],
+                "duration_ms": 80.1, "retry_of": null}],
   "final_reason": null
 }
 ```
@@ -1171,7 +1239,7 @@ default `gateway.`), so that clients and dashboards see it with
 | `gateway.backend_task_id` | identifier at the backend, if it accepted | after forwarding |
 | `gateway.forwarded_at` | RFC 3339 UTC time of that attempt | after forwarding |
 | `gateway.attempts` | number of attempts, e.g., `3` | after forwarding |
-| `gateway.route` | compact JSON of the last `max_route_entries` attempts: `url`, `outcome`, `reason` | after forwarding |
+| `gateway.route` | compact JSON of the last `max_route_entries` attempts: `url`, `outcome`, `reason`, and `retry_of` for a retry of a refused attempt (see [Forwarding](#forwarding)) | after forwarding |
 | `gateway.route_truncated` | `true` if `gateway.route` omits earlier attempts or cuts the URL of the latest | after forwarding |
 
 Values are at most 1 KiB (`gateway.route`: 4 KiB, earliest attempts dropped

@@ -25,6 +25,9 @@ plugins:
     pipeline_timeout: 30   # seconds for the request and route phases
     forward_timeout: 60    # seconds for all forwarding attempts
     workers: 8             # threads running hooks, per process
+    # reasons of refused attempts retried once at the same backend without the
+    # change of the forward hooks that asked for it; [] turns retries off
+    refusal_retry_reasons: [http_400, http_413, http_422]
     http:                  # ctx.http of plugins
       allow_private_addresses: false
       allow_http: false
@@ -118,6 +121,20 @@ sooner during DNS outages, consider shorter system resolver timeouts,
 e.g., `options timeout:2 attempts:2` via a Kubernetes pod's `dnsConfig`.
 A positive TTL caches failed lookups briefly (up to 1024 names). Zero
 disables caching. Successful lookups are never cached.
+
+## Retries without a change
+
+From FOCA 0.25.0 on, `refusal_retry_reasons` lists the reason codes of
+refused forwarding attempts that the engine retries once at the same
+backend, without the change of the `forward` hooks that asked for it
+(`ctx.retry_on_refusal()`, cf. [Forwarding](../plugins.md#forwarding)).
+Reason codes match `[a-z0-9_]{1,64}` and are those the app reports, e.g.,
+`http_<status>`. The default, `http_400`, `http_413` and `http_422`,
+holds definite refusals of the request's content; authentication and
+availability codes (e.g., `http_401`, `http_403`, `http_429`,
+`http_503`, `connect_error`) would fail the same way without the change.
+`[]` turns retries off. Earlier versions refuse to start with the setting
+(unknown field).
 
 ## Allowlist
 
