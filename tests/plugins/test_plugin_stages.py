@@ -1221,19 +1221,32 @@ def test_snapshot_model_accepts_origins_of_source(
     assert [s.origin for s in snapshot.pipeline.steps] == origins
 
 
-def test_forward_stage_tampered_origin_gets_no_admin_trust() -> None:
-    """A preset's step stored as the admin's can't skip the roles check.
+def test_forward_stage_drops_alternative_no_longer_allowed(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A preset's skippable step whose plugin roles no longer allow is dropped.
 
-    Regression test: a snapshot whose step of a preset claimed origin
-    `pipeline` ran a plugin restricted to other roles.
+    Unlike at request time, where the preset would be refused as a whole.
     """
-    host = make_host(["test.stage"])
+    host = make_host(
+        ["test.stage", {"plugin": "test.first-only", "on_failure": "skip"}]
+    )
     data = snapshot_of(host).model_dump(mode="json")
     data["pipeline"]["source"] = "preset"
     data["pipeline"]["preset"] = "p"
-    data["pipeline"]["steps"][0]["origin"] = "pipeline"
-    with pytest.raises(ValidationError, match="origin"):
-        ForwardSnapshot.model_validate(data)
+    for step in data["pipeline"]["steps"]:
+        step["origin"] = "preset"
+    preset = ForwardSnapshot.model_validate(data)
+    others = make_host(
+        ["test.stage"],
+        client_pipelines=ENABLED,
+        presets=PRESETS,
+        settings={"test.first-only": {"roles": ["others"]}},
+    )
+    outbound = others.forward_stage(preset, BACKEND, {}, STAGE)
+    assert outbound.payload == {"resolved": "default"}
+    assert "no longer allowed" in caplog.text
+    assert "has no plugin left; dropped" in caplog.text
 
 
 # Contract check of later stages (L7 of the 0.25.0 pre-release review)

@@ -773,8 +773,9 @@ class AddHashStep(Plugin[Config, Params]):
   twice per backend and request, not only the hook that asked for the
   retry. Only `ctx.state` is reset for the retry: what a hook did in the
   refused attempt beyond it stays, such as changes of `ctx.store`, calls
-  of `ctx.http` and annotations (`ctx.record()`). Hooks with such side effects check
-  `ctx.refusal_retry` to skip them in the retry, or make them idempotent.
+  of `ctx.http` and annotations (`ctx.record()`). Hooks with such side
+  effects check `ctx.refusal_retry` to skip them in the retry, or make
+  them idempotent.
 - The snapshot for later stages holds the plugins' states after the
   attempt that the backend accepted, and in later stages
   `ctx.refusal_retry` is false: a hook that leaves its change out in the
@@ -1293,7 +1294,7 @@ send(outbound)  # with the backend's credentials, as for an attempt
   failure (`error.run`), and `run.provenance()` of the request doesn't
   include them. Apps that need the provenance of later stages (for
   example, which hooks changed a stage's inputs) record it themselves for
-  now.
+  now ([foca#883](https://github.com/elixir-cloud-aai/foca/issues/883)).
 
 ## Provenance
 

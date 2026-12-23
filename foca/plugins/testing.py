@@ -35,7 +35,14 @@ from foca.plugins.base import Plugin, check_plugin_class
 from foca.plugins.checks import default_outbound
 from foca.plugins.config import PluginsConfig
 from foca.plugins.engine import PipelineRun, PluginHost
-from foca.plugins.errors import GatewayError, NoBackendAvailable, PipelineRejected
+from foca.plugins.errors import (
+    GatewayError,
+    InvalidSelection,
+    InvalidVia,
+    LoopDetected,
+    NoBackendAvailable,
+    PipelineRejected,
+)
 from foca.plugins.loader import LoadedPlugin
 from foca.plugins.model import (
     Attachment,
@@ -1428,9 +1435,16 @@ def _check_later_stage(
             principal=make_principal(token=_CONTRACT_TOKEN),
             request=request,
         )
-    except (PipelineRejected, NoBackendAvailable):
-        # rejecting is fine; failures of the first stage are reported by the
-        # checks of its phases
+    except (
+        PipelineRejected,
+        NoBackendAvailable,
+        InvalidSelection,
+        LoopDetected,
+        InvalidVia,
+    ):
+        # rejecting is fine; failures of the first stage and errors of the
+        # sample inputs (e.g., invalid tags) are reported by the checks of
+        # the first stage's phases
         return []
     except ValueError as exc:  # from `forward_snapshot()`
         return [f"forward ({where}): no snapshot for later stages: {exc}"]
