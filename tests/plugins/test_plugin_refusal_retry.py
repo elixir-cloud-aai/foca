@@ -420,16 +420,19 @@ def test_budget_shared() -> None:
     run = start(host)
     attempts = run.attempts(BACKENDS[:1])
     attempt = next(attempts)
-    budget = attempt.remaining()
     time.sleep(0.06)
     attempt.failed("http_413")
     with pytest.raises(ForwardTimeout):
         next(attempts)
     assert len(run.attempt_records) == 1
     assert run.final_reason == "forward_timeout"
+    host.close()
+    host = make_host(["test.step"])  # within the budget, the retry has its rest
     run = start(host)
     attempts = run.attempts(BACKENDS[:1])
-    next(attempts).failed("http_413")
+    first = next(attempts)
+    first.failed("http_413")
+    budget = first.remaining()
     retry = next(attempts)
     assert retry.retry_of == 1
     assert retry.remaining() <= budget
