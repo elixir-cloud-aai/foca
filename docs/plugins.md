@@ -696,8 +696,10 @@ Rules:
   validated parameters (`ctx.params`), the payload before any plugin
   (`ctx.original`), the deadline (`ctx.deadline`, `ctx.remaining()`), a
   per-request state (`ctx.state`), a key-value store across requests
-  (`ctx.store`, cf. [plugin store](#plugin-store)), a logger (`ctx.log`)
-  and annotations for records (`ctx.record()`, no personal data). Don't
+  (`ctx.store`, cf. [plugin store](#plugin-store)), a logger (`ctx.log`),
+  annotations for records (`ctx.record()`, no personal data) and, in the
+  `forward` phase of a later stage, the stage (`ctx.stage`, cf. [later
+  stages](#later-stages)). Don't
   import the web framework
   (Flask, Werkzeug, Connexion, Starlette): plugins then run unchanged on
   FOCA 1.0.
@@ -764,6 +766,63 @@ class AddHashStep(Plugin[Config, Params]):
   `retry_of`, the number of the refused attempt (in `run.attempt_records`,
   the provenance's `attempts` and the `gateway.route` tag). Annotations
   (`ctx.record()`) may say which form a hook sent.
+
+### Later stages
+
+Some apps send a resource to its backend in several stages: proTES, for
+example, sends a task again, changed, when a plugin asks for it after the
+task's first stage finished. Such apps run the `forward` phase for each
+later stage (see [Later stages in apps](#later-stages-in-apps)), so that
+the changes of `forward` hooks (for example, resolving logical input URLs)
+reach every stage. Hooks then get the stage in `ctx.stage` (a `StageInfo`
+with `name` and `number`, from 1); for the first stage, and in the other
+phases, `ctx.stage` is `None`. A hook whose change applies to the first
+stage only leaves later stages alone:
+
+```python
+from foca.plugins import Context, OutboundRequest, Plugin
+
+
+class AddHashStep(Plugin[Config, Params]):
+    """Add a step that hashes the task's outputs, to its first stage only."""
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        if ctx.stage is not None:  # for example, a rerun without the step
+            return
+        outbound.payload["executors"].append(self.hash_executor())
+```
+
+What hooks get in a later stage:
+
+- `ctx.principal` has the caller's `subject`, `subject_type`,
+  `acting_for`, `issuer` and `groups`, but **no token and no claims**: the
+  stage runs long after the request, in another process. Hooks that need
+  the caller's token (for example, for token exchange or pass-through) can't
+  work for later stages: they check `ctx.stage` and leave the stage alone,
+  or raise `Rejected` if the stage must not run without them. Without such a
+  check, a hook that reads the token gets `None`, and if it then fails, so
+  does its step.
+- `ctx.state` is the plugin's state after the `forward` phase of the
+  attempt that the backend accepted for the first stage (a copy per call):
+  changes in a later stage are not kept, neither for the next stage nor for
+  the `response` phase, which doesn't run for later stages. The app stores
+  the states with the resource, so they must be JSON data (objects with
+  string keys, arrays, strings, numbers, booleans and `null`; no tuples,
+  sets or other objects), at most 64 KiB for all plugins together, and must
+  hold no tokens or other secrets: FOCA refuses to take a snapshot whose
+  states hold the caller's token, but it can't recognize other secrets.
+- `ctx.task_id` and `ctx.request_id` are those of the request that created
+  the resource; `ctx.original` is the stage's payload, as the app passed
+  it; `ctx.refusal_retry` is false, and `ctx.retry_on_refusal()` has no
+  effect, as the app sends the stage itself.
+- The pipeline is the one resolved for the request, with the same
+  parameters; alternatives whose plugin is no longer loaded, or whose
+  parameters are no longer valid, are left out, as when pipelines are
+  resolved.
+
+Test a hook's behavior in later stages with
+`PluginHarness.run_forward_stage(StageInfo(name="normal", number=1))` (see
+[testing plugins](#testing-plugins)).
 
 ### Plugin store
 
@@ -911,7 +970,10 @@ def test_contract():
   the outbound requests of a refused attempt and of its retry, if the
   plugin asked for one (see [Retry without a change](#retry-without-a-change)),
   and `run_forward(refusal_retry=True)` runs the `forward` phase as in a
-  retry; `executions` holds the hook calls
+  retry; `run_forward_stage(StageInfo(name=..., number=1), payload=...)`
+  runs the first stage, takes its snapshot (as JSON, as an app stores it)
+  and returns the outbound request of the `forward` phase for the later
+  stage (see [Later stages](#later-stages)); `executions` holds the hook calls
   (outcome, error type, annotations, changes) and `run` the whole run
   (e.g., `run.provenance()`). Other arguments of `PluginHost` pass through
   (e.g., the app's `validate`).
@@ -1112,6 +1174,54 @@ ownership helpers:
   `g, user:<namespace>|alice, admin`), also transitively; none for unidentified
   callers. So `roles` in the plugin configuration are access control
   roles.
+
+### Later stages in apps
+
+Apps that send a resource to its backend in several stages (see [later
+stages](#later-stages)) run the `forward` phase for each later stage from a
+snapshot of the request. Once a backend accepted the first stage, take the
+snapshot and store it with the resource, then use it for each later stage:
+
+```python
+from foca.plugins import ForwardSnapshot, StageInfo
+
+response = attempt.succeeded(result, remote_id=remote_id)
+stored = run.forward_snapshot().model_dump(mode="json")  # for example, with the task
+
+# later, for example in a worker, when the next stage is due
+snapshot = ForwardSnapshot.model_validate(stored)
+outbound = get_host().forward_stage(
+    snapshot, backend, payload=next_task, stage=StageInfo(name="normal", number=1)
+)
+send(outbound)  # with the backend's credentials, as for an attempt
+```
+
+- `run.forward_snapshot()` raises `RuntimeError` before an attempt was
+  accepted, and `ValueError` if a plugin's state is no JSON data or holds
+  the caller's token, or if the states exceed 64 KiB (the message names the
+  plugin, never the token): the app then stores no snapshot and can't run
+  the `forward` phase for later stages. Take it only if the resource may
+  have later stages, as it holds the plugins' states.
+- The snapshot (`foca.plugins.stages.ForwardSnapshot`) holds the resolved
+  pipeline (as in the provenance record), the caller without token and
+  claims, each plugin's state after the accepted attempt's `forward` phase,
+  the request's and resource's identifiers, and the request's method, path
+  and `Via` header; never its payload, query or other headers. It holds the
+  caller's identity and the plugins' states: keep it from users (also from
+  the resource's owner), for example in a field that the API never returns.
+- `host.forward_stage(snapshot, backend, payload, stage)` builds the outbound
+  request for `backend` with a copy of `payload`, with the request's method
+  and path (or `method=` and `path=`), and no query or headers; runs the
+  `forward` steps of the snapshot's pipeline, with `ctx.stage` set and each
+  plugin's state restored; sets the `Via` header; runs the app's
+  `validate_outbound`; and returns the outbound request. It raises as the
+  `forward` phase of an attempt would stop: `PipelineRejected` if a plugin
+  rejected the stage, `PipelineFailed` if all alternatives of a required
+  step failed (or none is left), `NoBackendAvailable` for a backend at the
+  gateway's own URL, and the exception of `validate_outbound`. The errors
+  carry the stage's run (`error.run`, with its `executions`); the stage
+  is not retried at another backend, and the app decides what a failed
+  stage means for the resource.
 
 ## Provenance
 

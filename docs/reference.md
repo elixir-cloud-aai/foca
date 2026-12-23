@@ -171,6 +171,17 @@ configuration models, see [Configuration](configuration/index.md).
         - Execution
         - AttemptRecord
 
+::: foca.plugins.stages
+    options:
+      members:
+        - ForwardSnapshot
+        - SnapshotPipeline
+        - SnapshotStep
+        - SnapshotAlternative
+        - SnapshotPrincipal
+        - SNAPSHOT_VERSION
+        - MAX_SNAPSHOT_STATES_SIZE
+
 ::: foca.plugins.checks
     options:
       members:
