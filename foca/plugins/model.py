@@ -445,6 +445,42 @@ class OutboundRequest:
     auth: str | None = None
 
 
+@dataclass(frozen=True)
+class StageInfo:
+    """Later stage of a gateway's resource, e.g., of a task.
+
+    Some apps send a resource to its backend in several stages (e.g.,
+    proTES sends a task again, changed, when a plugin asks for it after its
+    first stage finished); they run the `forward` phase for each later
+    stage (cf. :py:meth:`foca.plugins.PluginHost.forward_stage`), with the
+    stage in `ctx.stage`. The first stage has no `StageInfo` (`ctx.stage`
+    is `None`).
+
+    Attributes:
+        name: Name of the stage, as the app or plugin set it.
+        number: Number of the stage, from 1 (the first stage is 0).
+    """
+
+    name: str
+    number: int
+
+    def __post_init__(self) -> None:
+        """Check the fields.
+
+        Raises:
+            TypeError: The name is no string, or the number no integer.
+            ValueError: The name is empty, or the number less than 1.
+        """
+        if type(self.name) is not str:
+            raise TypeError("Stage names are strings")
+        if not self.name:
+            raise ValueError("Stage names must not be empty")
+        if type(self.number) is not int:  # also no `bool`
+            raise TypeError("Stage numbers are integers")
+        if self.number < 1:
+            raise ValueError("Later stages have numbers from 1")
+
+
 @dataclass
 class BackendResponse:
     """Response of a backend to an attempt, and the response to the client.
