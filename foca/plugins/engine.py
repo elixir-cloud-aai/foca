@@ -1209,6 +1209,8 @@ class PluginHost:
 
         Raises:
             TypeError: The stage is no :py:class:`foca.plugins.StageInfo`.
+            InvalidSelection: The snapshot's pipeline is a client's, and
+                client pipelines are now disabled.
             NoBackendAvailable: The backend is at or below the gateway's
                 public URL.
             PipelineRejected: A plugin rejected the stage.
@@ -1220,36 +1222,60 @@ class PluginHost:
         """
         if not isinstance(stage, StageInfo):
             raise TypeError("Pass the stage as a StageInfo")
+        principal = snapshot.principal.to_principal()
+        source = snapshot.pipeline.source
+        if source == "client" and not self.conf.client_pipelines.enabled:
+            raise InvalidSelection("Client pipelines are disabled")
+        try:
+            steps = self._restore_steps(snapshot.pipeline.steps, source, principal)
+            failed = None
+        except _StepFailedError as exc:
+            steps, failed = (), exc.step
         run = PipelineRun(
             self,
-            pipeline=ResolvedPipeline(steps=(), source=snapshot.pipeline.source),
+            pipeline=ResolvedPipeline(
+                steps=steps,
+                source=snapshot.pipeline.source,
+                preset=snapshot.pipeline.preset,
+            ),
             inbound=InboundRequest(
                 method=snapshot.method,
                 path=snapshot.path,
                 headers=Headers({"Via": snapshot.via} if snapshot.via else {}),
                 payload=payload,
             ),
-            principal=snapshot.principal.to_principal(),
+            principal=principal,
             request_id=snapshot.request_id,
+            task_id=snapshot.task_id,
+            stage=stage,
+            states=snapshot.states,
         )
-        run.task_id = snapshot.task_id
-        run.stage = stage
-        run.pipeline = ResolvedPipeline(
-            steps=self._restore_steps(snapshot.pipeline.steps, run),
-            source=snapshot.pipeline.source,
-            preset=snapshot.pipeline.preset,
-        )
-        run._states = copy.deepcopy(snapshot.states)
+        if failed is not None:
+            raise PipelineFailed(failed, run=run)
         return run._forward_stage(backend, method, path)
 
     def _restore_steps(
-        self, steps: Sequence[SnapshotStep], run: "PipelineRun"
+        self,
+        steps: Sequence[SnapshotStep],
+        source: str,
+        principal: Principal,
     ) -> tuple[ResolvedStep, ...]:
         """Resolve the steps of a snapshot with the loaded plugins.
 
+        Unlike :py:meth:`resolve_steps`, which fails at startup or for the
+        client, invalid parameters (e.g., after a plugin's update) and
+        errors of `check_params` leave the alternative out, as a failing
+        alternative would be.
+
+        Plugins of presets and client pipelines must still be allowed for
+        the caller's roles, and plugins of the client's own steps still be
+        selectable by clients, as when the request came; otherwise, they
+        are left out too.
+
         Args:
             steps: Steps of the snapshot.
-            run: Run of the stage, for errors.
+            source: Source of the snapshot's pipeline.
+            principal: Caller, without token and claims.
 
         Returns:
             Steps with the alternatives of loaded plugins whose parameters
@@ -1257,7 +1283,7 @@ class PluginHost:
             skipped.
 
         Raises:
-            PipelineFailed: A step that may not be skipped has no
+            _StepFailedError: A step that may not be skipped has no
                 alternative left.
         """
         resolved = []
@@ -1272,16 +1298,35 @@ class PluginHost:
                         step.id,
                     )
                     continue
+                available = loaded.available
+                if (
+                    source != "default" and not _has_role(available.roles, principal)
+                ) or (step.origin == "client" and not available.client_selectable):
+                    logger.warning(
+                        "Plugin %s of step %s no longer allowed for the caller:"
+                        " left out of the stage",
+                        alternative.plugin,
+                        step.id,
+                    )
+                    continue
                 try:
                     params = loaded.cls.Params.model_validate(alternative.params)
                     loaded.instance.check_params(params)
-                except Exception as exc:  # e.g., the plugin changed since
+                except (ValidationError, InvalidParams) as exc:  # plugin updated
                     logger.warning(
                         "Params of plugin %s in step %s invalid: left out of"
                         " the stage: %s",
                         alternative.plugin,
                         step.id,
                         describe_validation_error(exc),
+                    )
+                    continue
+                except Exception:  # bugs of validators or `check_params`
+                    logger.exception(
+                        "Plugin %s failed to check params of step %s: left out"
+                        " of the stage",
+                        alternative.plugin,
+                        step.id,
                     )
                     continue
                 alternatives.append(
@@ -1291,7 +1336,7 @@ class PluginHost:
                 if step.on_failure == "skip":
                     logger.warning("Step %s has no plugin left; dropped", step.id)
                     continue
-                raise PipelineFailed(step.id, run=run)
+                raise _StepFailedError(step.id)
             resolved.append(
                 ResolvedStep(
                     id=step.id,
@@ -1557,6 +1602,9 @@ class PipelineRun:
         principal: Principal,
         request_id: str | None,
         selection: ClientSelection | None = None,
+        task_id: str | None = None,
+        stage: StageInfo | None = None,
+        states: Mapping[str, dict[str, Any]] | None = None,
     ) -> None:
         """Create the run.
 
@@ -1567,6 +1615,10 @@ class PipelineRun:
             principal: Authenticated caller.
             request_id: Identifier of the request.
             selection: Client's choices, from the reserved tags.
+            task_id: Identifier of the gateway's resource, if known.
+            stage: Later stage that the run is for, if any.
+            states: States of the plugins to start with (copied), e.g.,
+                from a snapshot; none by default.
         """
         self.host = host
         self.pipeline = pipeline
@@ -1574,7 +1626,7 @@ class PipelineRun:
         self.principal = principal
         self.request_id = request_id
         self.run_id = uuid.uuid4().hex
-        self.task_id: str | None = None
+        self.task_id = task_id
         self.original = copy.deepcopy(inbound.payload)
         self._inbound_via = inbound.headers.get("Via")
         self.executions: list[Execution] = []
@@ -1586,8 +1638,8 @@ class PipelineRun:
         # recorded in the provenance of the request (#488)
         self.backends_discarded: list[str] = []
         self.final_reason: str | None = None
-        self.stage: StageInfo | None = None
-        self._states: dict[str, dict[str, Any]] = {}
+        self.stage = stage
+        self._states: dict[str, dict[str, Any]] = copy.deepcopy(dict(states or {}))
         # the states after the accepted attempt's forward phase, if any
         self._accepted_states: dict[str, dict[str, Any]] | None = None
         # whether the current forward phase is a retry, and asked for one
@@ -1708,9 +1760,10 @@ class PipelineRun:
             ValueError: A plugin's state is no JSON data or holds the
                 caller's token, the states exceed
                 :py:data:`foca.plugins.stages.MAX_SNAPSHOT_STATES_SIZE`
-                bytes, or the snapshot holds the caller's token elsewhere
-                (e.g., in parameters); messages name the plugin, never the
-                token.
+                bytes, the snapshot holds the caller's token elsewhere
+                (e.g., in parameters), or parameters of a step change in
+                JSON (e.g., secrets, which JSON masks, or excluded fields);
+                messages name the plugin, never the token.
         """
         if self._accepted_states is None:
             raise RuntimeError("No attempt of the run was accepted")
@@ -1719,6 +1772,7 @@ class PipelineRun:
             plugin_id: json_state(plugin_id, state, token)
             for plugin_id, state in self._accepted_states.items()
         }
+        self._check_params_json()
         size = len(json.dumps(states, separators=(",", ":")).encode())
         if size > MAX_SNAPSHOT_STATES_SIZE:
             raise ValueError(
@@ -1737,6 +1791,32 @@ class PipelineRun:
         if token and token in snapshot.model_dump_json():
             raise ValueError("The snapshot holds the caller's token")
         return snapshot
+
+    def _check_params_json(self) -> None:
+        """Check that the parameters of the pipeline survive JSON.
+
+        Raises:
+            ValueError: Parameters of an alternative are not restored as they
+                are from their JSON form (e.g., secrets, which are masked,
+                or fields that are excluded from it).
+        """
+        for step in self.pipeline.steps:
+            for alternative in step.alternatives:
+                cls = self.host.plugins[alternative.plugin].cls
+                try:
+                    same = (
+                        cls.Params.model_validate(
+                            alternative.params.model_dump(mode="json")
+                        )
+                        == alternative.params
+                    )
+                except Exception:  # e.g., types without a JSON form
+                    same = False
+                if not same:
+                    raise ValueError(
+                        f"Params of plugin {alternative.plugin} in step {step.id}"
+                        " change in JSON (e.g., secrets)"
+                    )
 
     def _forward_stage(
         self,

@@ -3,17 +3,26 @@
 import copy
 import json
 import time
-from typing import Any
+from typing import Annotated, Any, ClassVar
 
 import pytest
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    SecretStr,
+    ValidationError,
+)
 
 from foca.plugins import (
     Backend,
     BackendResponse,
     Context,
     ForwardSnapshot,
+    FrozenMapping,
     InboundRequest,
+    InvalidSelection,
     OutboundRequest,
     PipelineFailed,
     PipelineRejected,
@@ -27,7 +36,7 @@ from foca.plugins.base import EmptyModel
 from foca.plugins.config import PluginsConfig
 from foca.plugins.engine import NoBackendAvailable, PipelineRun
 from foca.plugins.loader import load_plugins
-from foca.plugins.stages import MAX_SNAPSHOT_STATES_SIZE
+from foca.plugins.stages import MAX_SNAPSHOT_STATES_SIZE, json_state
 from foca.plugins.testing import PluginHarness, fake_entry_points, make_response
 from tests.plugins.fakes import FAKES
 
@@ -220,9 +229,11 @@ def make_host(
         Host.
     """
     names = PLUGINS if available is None else available
+    settings = kwargs.pop("settings", {})
     conf = PluginsConfig.model_validate(
         {
-            "available": {name: {} for name in names},
+            "available": {name: settings.get(name, {}) for name in names},
+            "client_pipelines": kwargs.pop("client_pipelines", {}),
             "pipeline": pipeline,
             "gateway_id": kwargs.pop("gateway_id", None),
         }
@@ -696,3 +707,303 @@ def test_harness_run_forward_stage_default_payload() -> None:
     with PluginHarness(FirstStageOnly) as harness:
         outbound = harness.run_forward_stage(StageInfo(name="again", number=2))
     assert "hash_step" not in outbound.payload
+
+
+# json_state()
+
+
+class _Dict(dict):  # type: ignore[type-arg]
+    """Subclass of `dict`, which would be restored as a `dict`."""
+
+
+def _cycle() -> dict[str, Any]:
+    """Build a state that contains itself.
+
+    Returns:
+        State.
+    """
+    state: dict[str, Any] = {}
+    state["self"] = state
+    return state
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"set": {1, 2}},
+        {"claims": FrozenMapping({"sub": "alice"})},
+        {"nan": float("nan")},
+        {"big": 2**60},
+        {"bytes": b"x"},
+        {1: "int key"},
+        {"nested": [{"pair": (1, 2)}]},
+        {"sub": _Dict(a=1)},
+        _cycle(),
+    ],
+)
+def test_json_state_refuses(state: dict[str, Any]) -> None:
+    """States that are no I-JSON, or would change on restore, are refused."""
+    with pytest.raises(ValueError, match="no JSON data"):
+        json_state("p", state, None)
+
+
+def test_json_state_copies() -> None:
+    """JSON states are copied."""
+    state: dict[str, Any] = {"a": [1, 2.5, "x", None, True, {"b": []}]}
+    copied = json_state("p", state, "token-value")
+    assert copied == state
+    copied["a"].append(3)
+    assert len(state["a"]) == 6
+
+
+def test_snapshot_refuses_token_in_params() -> None:
+    """The caller's token is refused anywhere in the snapshot."""
+    host = make_host([{"plugin": "test.stage", "params": {"label": TOKEN}}])
+    run, _ = accepted_run(host)
+    with pytest.raises(ValueError, match="token") as info:
+        run.forward_snapshot()
+    assert TOKEN not in str(info.value)
+
+
+class PhaseRecorder(Plugin[EmptyModel, EmptyModel]):
+    """Record `ctx.stage` per phase; ask for a retry on refusal."""
+
+    seen: ClassVar[list[tuple[str, StageInfo | None]]] = []
+
+    def on_request(self, request: InboundRequest, ctx: Context) -> None:
+        """Record the stage.
+
+        Args:
+            request: Inbound request.
+            ctx: Context.
+        """
+        self.seen.append(("request", ctx.stage))
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Record the stage; ask for a retry.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+        """
+        self.seen.append(("forward", ctx.stage))
+        assert ctx.refusal_retry is False
+        ctx.retry_on_refusal()
+
+    def on_response(self, response: BackendResponse, ctx: Context) -> None:
+        """Record the stage.
+
+        Args:
+            response: Response.
+            ctx: Context.
+        """
+        self.seen.append(("response", ctx.stage))
+
+
+def test_stage_only_in_forward_phase_of_stages() -> None:
+    """`ctx.stage` is set only in the forward phase of a later stage."""
+    PhaseRecorder.seen = []
+    with PluginHarness(PhaseRecorder) as harness:
+        harness.run_forward_stage(STAGE)
+    assert PhaseRecorder.seen == [
+        ("request", None),
+        ("forward", None),
+        ("response", None),
+        ("forward", STAGE),
+    ]
+
+
+def test_harness_run_forward_stage_without_request() -> None:
+    """The harness may skip the request phase."""
+    PhaseRecorder.seen = []
+    with PluginHarness(PhaseRecorder) as harness:
+        harness.run_forward_stage(STAGE, request=False)
+    assert [phase for phase, _ in PhaseRecorder.seen] == [
+        "forward",
+        "response",
+        "forward",
+    ]
+
+
+def test_snapshot_model_refuses_invalid_states() -> None:
+    """Stored states are objects, by plugin identifier."""
+    data = snapshot_of(make_host(["test.stage"])).model_dump(mode="json")
+    for states in ({"test.stage": [1]}, {"test.stage": "x"}, ["x"]):
+        with pytest.raises(ValidationError):
+            ForwardSnapshot.model_validate({**data, "states": states})
+    with pytest.raises(ValidationError):
+        ForwardSnapshot.model_validate({**data, "version": "1"})
+
+
+class BuggyParams(Plugin[EmptyModel, StageParams]):
+    """Fail to check parameters when a later stage restores them."""
+
+    Params = StageParams
+    fail = False
+
+    def check_params(self, params: StageParams) -> None:
+        """Fail if asked to.
+
+        Args:
+            params: Parameters.
+
+        Raises:
+            RuntimeError: If asked to.
+        """
+        if self.fail:
+            raise RuntimeError("bug")
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Mark the payload.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+        """
+        outbound.payload["buggy"] = True
+
+
+def test_forward_stage_check_params_bug() -> None:
+    """A plugin bug in `check_params` leaves the alternative out, logged."""
+    with PluginHarness(BuggyParams, on_failure="skip") as harness:
+        harness.plugin.instance.fail = False  # type: ignore[attr-defined]
+        run = harness.start()
+        run.request()
+        for attempt in run.attempts([BACKEND]):
+            attempt.succeeded(make_response())
+        snapshot = run.forward_snapshot()
+        harness.plugin.instance.fail = True  # type: ignore[attr-defined]
+        outbound = harness.host.forward_stage(snapshot, BACKEND, {}, STAGE)
+    assert "buggy" not in outbound.payload
+
+
+class SecretParams(BaseModel):
+    """Parameters with a secret and an excluded field.
+
+    Attributes:
+        key: Secret.
+        hidden: Field left out of dumps.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: SecretStr = SecretStr("")
+    hidden: str = Field("default", exclude=True)
+
+
+class SecretPlugin(Plugin[EmptyModel, SecretParams]):
+    """Plugin with parameters that change in JSON."""
+
+    Params = SecretParams
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Do nothing.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+        """
+
+
+@pytest.mark.parametrize("params", [{"key": "real-secret"}, {"hidden": "set"}])
+def test_snapshot_refuses_params_that_change_in_json(params: dict[str, Any]) -> None:
+    """Secrets (masked in JSON) and excluded fields can't be in snapshots."""
+    with (
+        PluginHarness(SecretPlugin, params=params) as harness,
+        pytest.raises(ValueError, match="change in JSON") as info,
+    ):
+        harness.run_forward_stage(STAGE)
+    assert "real-secret" not in str(info.value)
+    with PluginHarness(SecretPlugin) as harness:  # defaults are fine
+        harness.run_forward_stage(STAGE)
+
+
+def _as_client(snapshot: ForwardSnapshot) -> ForwardSnapshot:
+    """Make a snapshot's pipeline a client's own.
+
+    Args:
+        snapshot: Snapshot.
+
+    Returns:
+        Snapshot with source `client` and steps of origin `client`.
+    """
+    data = snapshot.model_dump(mode="json")
+    data["pipeline"]["source"] = "client"
+    for step in data["pipeline"]["steps"]:
+        step["origin"] = "client"
+    return ForwardSnapshot.model_validate(data)
+
+
+def test_forward_stage_rechecks_client_pipelines() -> None:
+    """Client pipelines must still be enabled, their plugins selectable."""
+    host = make_host(["test.stage"])
+    client = _as_client(snapshot_of(host))
+    with pytest.raises(InvalidSelection):
+        host.forward_stage(client, BACKEND, {}, STAGE)
+    enabled = make_host(
+        ["test.stage"],
+        client_pipelines={"enabled": True},
+        settings={"test.stage": {"client_selectable": True}},
+    )
+    outbound = enabled.forward_stage(client, BACKEND, {}, STAGE)
+    assert outbound.payload == {"resolved": "default"}
+    closed = make_host(
+        ["test.stage"],
+        client_pipelines={"enabled": True},
+        settings={"test.stage": {"client_selectable": False}},
+    )
+    with pytest.raises(PipelineFailed):
+        closed.forward_stage(client, BACKEND, {}, STAGE)
+
+
+def test_forward_stage_rechecks_roles() -> None:
+    """Plugins of presets need the caller's roles, also in later stages."""
+    host = make_host(["test.stage"])
+    data = snapshot_of(host).model_dump(mode="json")
+    data["pipeline"]["source"] = "preset"
+    preset = ForwardSnapshot.model_validate(data)
+    members = make_host(["test.stage"], settings={"test.stage": {"roles": ["members"]}})
+    outbound = members.forward_stage(preset, BACKEND, {}, STAGE)
+    assert outbound.payload == {"resolved": "default"}
+    others = make_host(["test.stage"], settings={"test.stage": {"roles": ["others"]}})
+    with pytest.raises(PipelineFailed):
+        others.forward_stage(preset, BACKEND, {}, STAGE)
+    # the default pipeline applies to every caller
+    default = snapshot_of(host)
+    outbound = others.forward_stage(default, BACKEND, {}, STAGE)
+    assert outbound.payload == {"resolved": "default"}
+
+
+class OneWayParams(BaseModel):
+    """Parameters whose JSON form is not valid input.
+
+    Attributes:
+        count: Number, written out as text.
+    """
+
+    count: Annotated[
+        int, PlainSerializer(lambda value: f"n{value}", return_type=str)
+    ] = 1
+
+
+class OneWayPlugin(Plugin[EmptyModel, OneWayParams]):
+    """Plugin with parameters that fail validation in JSON."""
+
+    Params = OneWayParams
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Do nothing.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+        """
+
+
+def test_snapshot_refuses_params_without_json_form() -> None:
+    """Parameters whose JSON form fails validation are refused."""
+    with (
+        PluginHarness(OneWayPlugin) as harness,
+        pytest.raises(ValueError, match="change in JSON"),
+    ):
+        harness.run_forward_stage(STAGE)
