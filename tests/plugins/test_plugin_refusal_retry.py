@@ -16,6 +16,7 @@ from foca.plugins import (
     OutboundRequest,
     Plugin,
     Principal,
+    StageInfo,
 )
 from foca.plugins.base import EmptyModel
 from foca.plugins.checks import _check_route
@@ -35,6 +36,7 @@ from foca.plugins.testing import (
     check_plugin_contract,
     fake_entry_points,
     make_backend,
+    make_response,
 )
 from tests.plugins.fakes import FAKES
 
@@ -136,8 +138,31 @@ class AskElsewhere(Plugin[EmptyModel, EmptyModel]):
         ctx.retry_on_refusal()
 
 
+class HashStep(Plugin[EmptyModel, EmptyModel]):
+    """Add a step; leave it out after a refusal, also in later stages.
+
+    As the `AddHashStep` example of the docs.
+    """
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Add the step, unless a backend refused it.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+        """
+        if ctx.refusal_retry or ctx.state.get("without_hash_step"):
+            ctx.state["without_hash_step"] = True
+            ctx.record("hash_step", False)
+            return
+        ctx.retry_on_refusal()
+        outbound.payload["hash_step"] = True
+        ctx.record("hash_step", True)
+
+
 PLUGINS: dict[str, type[Plugin[Any, Any]]] = {
     **FAKES,
+    "test.hash-step": HashStep,
     "test.step": StepPlugin,
     "test.greedy": GreedyPlugin,
     "test.ask-then-fail": AskThenFail,
@@ -557,3 +582,32 @@ def test_contract_calls_retry() -> None:
         "forward (refusal retry, once): outcome error" in item
         for item in info.value.problems
     ), info.value.problems
+
+
+@pytest.mark.parametrize("refused", [True, False])
+def test_refusal_retry_then_later_stage(refused: bool) -> None:
+    """Later stages keep leaving out a change that the backend refused.
+
+    Regression test: hooks written as the docs' example re-added the
+    refused change in every later stage, as `ctx.refusal_retry` is false
+    there; a flag in `ctx.state` reaches later stages through the snapshot.
+    """
+    host = make_host(["test.hash-step"])
+    run = start(host)
+    run.task_id = "task-1"
+    attempts = run.attempts(BACKENDS[:1])
+    first = next(attempts)
+    assert first.outbound.payload == {"n": 1, "hash_step": True}
+    if refused:
+        first.failed("http_413")
+        accepted = next(attempts)
+        assert accepted.retry_of == 1
+        assert accepted.outbound.payload == {"n": 1}
+    else:
+        accepted = first
+    accepted.succeeded(make_response(), remote_id="remote-1")
+    snapshot = run.forward_snapshot()
+    stage = host.forward_stage(
+        snapshot, BACKENDS[0], {"n": 2}, StageInfo(name="normal", number=1)
+    )
+    assert stage.payload == ({"n": 2} if refused else {"n": 2, "hash_step": True})

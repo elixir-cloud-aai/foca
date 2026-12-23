@@ -740,7 +740,10 @@ class AddHashStep(Plugin[Config, Params]):
     """Add a step that hashes the task's outputs."""
 
     def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
-        if ctx.refusal_retry:  # the backend refused the task with the step
+        # the backend refused the task with the step: in this retry, or, for
+        # later stages, in the retry that the backend accepted
+        if ctx.refusal_retry or ctx.state.get("without_hash_step"):
+            ctx.state["without_hash_step"] = True
             ctx.record("hash_step", False)
             return
         ctx.retry_on_refusal()
@@ -766,6 +769,17 @@ class AddHashStep(Plugin[Config, Params]):
   `retry_of`, the number of the refused attempt (in `run.attempt_records`,
   the provenance's `attempts` and the `gateway.route` tag). Annotations
   (`ctx.record()`) may say which form a hook sent.
+- The `forward` hooks of all plugins of the pipeline may therefore run
+  twice per backend and request, not only the hook that asked for the
+  retry. Only `ctx.state` is reset for the retry: what a hook did in the
+  refused attempt beyond it stays, such as changes of `ctx.store`, calls
+  of `ctx.http` and annotations (`ctx.record()`). Hooks with such side effects check
+  `ctx.refusal_retry` to skip them in the retry, or make them idempotent.
+- The snapshot for later stages holds the plugins' states after the
+  attempt that the backend accepted, and in later stages
+  `ctx.refusal_retry` is false: a hook that leaves its change out in the
+  retry keeps a flag in `ctx.state`, as in the example, so that it leaves
+  the change out of later stages too (see [Later stages](#later-stages)).
 
 ### Later stages
 
@@ -826,12 +840,22 @@ What hooks get in a later stage:
   settings (`Config`). Alternatives whose plugin is no longer loaded, whose
   parameters are no longer valid, or, in the steps of a preset or the
   client's own steps, that the plugin's `roles` (or, for the client's own
-  steps, `client_selectable`) no longer allow, are left out, as when
-  pipelines are resolved; a preset or a client's pipeline fails if
+  steps, `client_selectable`) no longer allow, are dropped from the stage:
+  unlike at request time, where such parameters raise and such a preset or
+  client pipeline is refused as a whole, only that alternative is left out,
+  and a step that may be skipped and has no alternative left is dropped
+  (with a warning in the logs); a step that may not be skipped fails the
+  stage. A preset or a client's pipeline fails as a whole if
   `client_pipelines` no longer allows it. These checks use the current
   configuration, but the caller's roles at the time of the request (in the
   snapshot). Changes of the admin's pipeline don't apply to later stages of
   resources created before.
+- `ctx.refusal_retry` is false in later stages, even if the backend
+  accepted the first stage only in a retry without a hook's change. A hook
+  that leaves its change out after a refusal keeps a flag in `ctx.state`
+  in the retry (see [Retry without a change](#retry-without-a-change)), so
+  that the snapshot carries it to later stages; otherwise it adds the
+  refused change to every later stage again.
 
 Test a hook's behavior in later stages with
 `PluginHarness.run_forward_stage(StageInfo(name="normal", number=1))` (see
@@ -1018,7 +1042,13 @@ def test_contract():
   `invalid_output`, `timeout`) on the sample inputs (`inbound=`,
   `candidates=`, `response=`, `http=`), once and from 20 threads with
   one instance; `forward` hooks run a second time in each, as in a retry
-  of a refused attempt (`ctx.refusal_retry` set). Phases after `request`
+  of a refused attempt (`ctx.refusal_retry` set), and a third time for a
+  later stage (`ctx.stage` set), from a snapshot taken after an accepted
+  first stage of a caller with a token: states that can't be in a snapshot
+  (no JSON data, the caller's token, more than 64 KiB) and failed calls
+  of the stage are problems too. These extra runs use the canned
+  responses of `http=` and the entries of `ctx.store` as the others do, so
+  give enough responses for every run. Phases after `request`
   run without the plugin's `request` hook, so a rejected sample hides
   nothing. Rejecting and `NotApplicable` are fine, except rejections in
   the `response` phase, which count as errors. Calls of `ctx.record()` beyond its limits raise
@@ -1226,8 +1256,18 @@ send(outbound)  # with the backend's credentials, as for an attempt
   caller's identity and the plugins' states: keep it from users (also from
   the resource's owner), for example in a field that the API never returns.
   `ForwardSnapshot.model_validate()` refuses a stored snapshot of another
-  format (`version`, now 1) with `pydantic.ValidationError`: apps treat it
-  as missing.
+  format (`version`, now 1), or one whose steps don't fit the pipeline's
+  source (the default pipeline has steps of origin `pipeline` only; a
+  preset or a client's pipeline its own steps, of origin `preset` or
+  `client`, and the admin's `prepend` and `append` steps), with
+  `pydantic.ValidationError`: apps treat it as missing.
+- FOCA trusts a valid snapshot: later stages check roles and
+  `client_selectable` by the steps' origins, and use the caller's roles and
+  the plugins' states as stored. Keeping stored snapshots from being changed
+  is the app's job (storage that users can't write to). Apps that store
+  them where that is not certain should sign them, for example with an
+  HMAC over the snapshot's canonical JSON with a key of the app, and refuse
+  snapshots whose signature doesn't match.
 - `host.forward_stage(snapshot, backend, payload, stage)` builds the outbound
   request for `backend` with a copy of `payload`, with the request's method
   and path (or `method=` and `path=`), and no query or headers; runs the
@@ -1248,6 +1288,12 @@ send(outbound)  # with the backend's credentials, as for an attempt
   `executions`); the stage
   is not retried at another backend, and the app decides what a failed
   stage means for the resource.
+- A stage that succeeds returns only the outbound request, not its run:
+  the executions and annotations of a later stage are available only on
+  failure (`error.run`), and `run.provenance()` of the request doesn't
+  include them. Apps that need the provenance of later stages (for
+  example, which hooks changed a stage's inputs) record it themselves for
+  now.
 
 ## Provenance
 

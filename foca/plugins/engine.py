@@ -1189,9 +1189,16 @@ class PluginHost:
         (`ctx.request_id`, `ctx.task_id`), the caller without token and
         claims (`ctx.principal`), the payload as `ctx.original`, and their
         plugin's state from the snapshot (a copy per call: changes are not
-        kept beyond the stage). Plugins that are no longer loaded, or whose
-        parameters are no longer valid, are left out, as when pipelines
-        are resolved. The engine sets the `Via` header and the app's
+        kept beyond the stage). Alternatives whose plugin is no longer
+        loaded, whose parameters are no longer valid, or, in the steps of a
+        preset or the client's own steps, that the plugin's `roles` (for
+        the caller's roles at the time of the request) or, for the client's
+        own steps, `client_selectable` no longer allow, are dropped from
+        the stage (cf. :py:meth:`_restore_steps`): unlike at request time,
+        where such parameters raise and such a preset or client pipeline is
+        refused as a whole, only that alternative is left out, and a step
+        that may be skipped and has no alternative left is dropped with a
+        warning. The engine sets the `Via` header and the app's
         `validate_outbound` checks the result; the app adds the backend's
         credentials.
 
@@ -1308,16 +1315,18 @@ class PluginHost:
         """Resolve the steps of a snapshot with the loaded plugins.
 
         Unlike :py:meth:`resolve_steps`, which fails at startup or for the
-        client, invalid parameters (e.g., after a plugin's update) and
-        errors of `check_params` leave the alternative out, as a failing
-        alternative would be.
+        client, plugins that are no longer loaded, invalid parameters
+        (e.g., after a plugin's update) and errors of `check_params` leave
+        the alternative out, as a failing alternative would be.
 
         Plugins of the steps of a preset or of the client's own steps must
         still be allowed for the caller's roles (at the time of the
         request), and plugins of the client's own steps still be selectable
-        by clients, as when the request came; otherwise, they are left out
-        too. The admin's steps (`pipeline`, `prepend`, `append`) are not
-        checked for roles, as when pipelines are resolved.
+        by clients; otherwise, the alternative is left out too, unlike at
+        request time, where such a preset or client pipeline is refused as
+        a whole. A step that may be skipped and has no alternative left is
+        dropped with a warning. The admin's steps (`pipeline`, `prepend`,
+        `append`) are not checked for roles, as at request time.
 
         Args:
             steps: Steps of the snapshot.
