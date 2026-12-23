@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from foca.plugins.model import Principal
+from foca.plugins.model import Principal, StageInfo
 from foca.plugins.selection import check_i_json
 from foca.plugins.store import Store
 from foca.utils.http import GuardedClient
@@ -68,6 +68,9 @@ class Context:
         annotations: Annotations recorded by the call (cf. `record()`).
         refusal_retry: Whether the call is in the `forward` phase of a
             retry of a refused attempt (cf. `retry_on_refusal()`); read-only.
+        stage: Later stage of the resource that the `forward` phase runs
+            for (cf. :py:meth:`foca.plugins.PluginHost.forward_stage`);
+            `None` for the first stage and in other phases; read-only.
     """
 
     def __init__(
@@ -86,6 +89,7 @@ class Context:
         store: Store | None = None,
         phase: str | None = None,
         refusal_retry: bool = False,
+        stage: StageInfo | None = None,
     ) -> None:
         """Create the context of a call.
 
@@ -104,6 +108,7 @@ class Context:
             phase: Phase of the call, if any (e.g., `forward`).
             refusal_retry: Whether the call is in the `forward` phase of a
                 retry of a refused attempt.
+            stage: Later stage that the call runs for, if any.
         """
         self.api = api
         self.request_id = request_id
@@ -118,6 +123,7 @@ class Context:
         self._original = original
         self._phase = phase
         self._refusal_retry = refusal_retry
+        self._stage = stage
         self._retry_requested = False
         self.log = logging.LoggerAdapter(
             logging.getLogger(f"foca.plugins.{plugin_id}"),
@@ -146,6 +152,21 @@ class Context:
             refused attempt.
         """
         return self._refusal_retry
+
+    @property
+    def stage(self) -> StageInfo | None:
+        """Get the later stage that the `forward` phase runs for.
+
+        Apps that send a resource in several stages run the `forward` phase
+        for each later stage (cf.
+        :py:meth:`foca.plugins.PluginHost.forward_stage`), without the
+        caller's token. Hooks whose change applies to the first stage only,
+        or that need the token, check it and leave later stages alone.
+
+        Returns:
+            Name and number of the stage; `None` for the first stage.
+        """
+        return self._stage
 
     def retry_on_refusal(self) -> None:
         """Ask the engine to retry this attempt once if the backend refuses it.

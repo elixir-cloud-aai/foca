@@ -45,8 +45,10 @@ from foca.plugins.model import (
     InboundRequest,
     OutboundRequest,
     Principal,
+    StageInfo,
 )
 from foca.plugins.records import Execution
+from foca.plugins.stages import ForwardSnapshot
 from foca.plugins.store import Store
 from foca.plugins.wes import ATTACHMENT_FIELD
 from foca.utils.http import (
@@ -918,6 +920,56 @@ class PluginHarness:
                 outbounds.append(attempt.outbound)
                 attempt.failed(reason if attempt.retry_of is None else "test_done")
         return outbounds
+
+    def run_forward_stage(
+        self,
+        stage: StageInfo,
+        payload: Any = UNSET,
+        backend: Backend | None = None,
+        inbound: InboundRequest | None = None,
+        principal: Principal | None = None,
+        *,
+        request: bool = True,
+    ) -> OutboundRequest:
+        """Run the `forward` phase for a later stage.
+
+        Runs the `request` phase, the `forward` phase of an attempt that is
+        then accepted (and its `response` phase), takes the run's snapshot,
+        and runs the `forward` phase for the stage from it (cf.
+        :py:meth:`foca.plugins.PluginHost.forward_stage`), as an app that
+        stored the snapshot would, with `ctx.stage` set.
+
+        Args:
+            stage: Name and number of the stage.
+            payload: Payload of the stage; defaults to the payload of the
+                inbound request after the `request` phase.
+            backend: Backend of both stages; defaults to `make_backend()`.
+            inbound: Inbound request; defaults to `make_inbound()` of the
+                harness's API.
+            principal: Caller; defaults to `make_principal()`.
+            request: Whether to run the `request` phase first.
+
+        Returns:
+            The outbound request of the stage after the phase.
+
+        Raises:
+            NoBackendAvailable: The first stage's `forward` step failed.
+            PipelineRejected: The plugin rejected the stage.
+            PipelineFailed: The plugin failed in the stage.
+            ValueError: The plugin's state can't be in a snapshot (cf.
+                :py:meth:`foca.plugins.PipelineRun.forward_snapshot`).
+        """
+        backend = backend or make_backend()
+        run = self._started(inbound, principal, request)
+        for attempt in run.attempts([backend]):
+            attempt.succeeded(make_response(), remote_id="remote-1")
+            break
+        if payload is UNSET:
+            payload = copy.deepcopy(run.inbound.payload)
+        snapshot = ForwardSnapshot.model_validate_json(
+            run.forward_snapshot().model_dump_json()
+        )  # as stored
+        return self.host.forward_stage(snapshot, backend, payload, stage)
 
     def run_response(
         self,

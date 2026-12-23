@@ -115,9 +115,11 @@ from foca.plugins.model import (
     Backend,
     BackendResponse,
     FrozenMapping,
+    Headers,
     InboundRequest,
     OutboundRequest,
     Principal,
+    StageInfo,
 )
 from foca.plugins.outcomes import (
     _REASON,
@@ -155,6 +157,14 @@ from foca.plugins.selection import (
     parse_client_pipeline,
     parse_client_tags,
     selects_unknown_only,
+)
+from foca.plugins.stages import (
+    MAX_SNAPSHOT_STATES_SIZE,
+    ForwardSnapshot,
+    SnapshotPipeline,
+    SnapshotPrincipal,
+    SnapshotStep,
+    json_state,
 )
 from foca.plugins.store import (
     STORE_COLLECTION,
@@ -1161,6 +1171,138 @@ class PluginHost:
         url = url.rstrip("/")
         return url == self.public_url or url.startswith(f"{self.public_url}/")
 
+    def forward_stage(
+        self,
+        snapshot: ForwardSnapshot,
+        backend: Backend,
+        payload: Any,
+        stage: StageInfo,
+        *,
+        method: str | None = None,
+        path: str | None = None,
+    ) -> OutboundRequest:
+        """Run the `forward` phase for a later stage of a resource.
+
+        Builds the outbound request for `backend` with `payload` (a copy),
+        and runs the `forward` steps of the snapshot's pipeline, as for an
+        attempt: hooks get `ctx.stage`, the snapshot's identifiers
+        (`ctx.request_id`, `ctx.task_id`), the caller without token and
+        claims (`ctx.principal`), the payload as `ctx.original`, and their
+        plugin's state from the snapshot (a copy per call: changes are not
+        kept beyond the stage). Plugins that are no longer loaded, or whose
+        parameters are no longer valid, are left out, as when pipelines
+        are resolved. The engine sets the `Via` header and the app's
+        `validate_outbound` checks the result; the app adds the backend's
+        credentials.
+
+        Args:
+            snapshot: Snapshot of the request (cf.
+                :py:meth:`PipelineRun.forward_snapshot`).
+            backend: Backend of the stage.
+            payload: Payload of the stage, e.g., the task.
+            stage: Name and number of the stage.
+            method: HTTP method; defaults to the request's.
+            path: Path below the backend's URL; defaults to the request's.
+
+        Returns:
+            The outbound request after the phase.
+
+        Raises:
+            TypeError: The stage is no :py:class:`foca.plugins.StageInfo`.
+            NoBackendAvailable: The backend is at or below the gateway's
+                public URL.
+            PipelineRejected: A plugin rejected the stage.
+            PipelineFailed: All alternatives of a required step failed, or
+                a required step has no loaded plugin with valid parameters
+                left.
+            Exception: The app's `validate_outbound` refused the outbound
+                request (its exception).
+        """
+        if not isinstance(stage, StageInfo):
+            raise TypeError("Pass the stage as a StageInfo")
+        run = PipelineRun(
+            self,
+            pipeline=ResolvedPipeline(steps=(), source=snapshot.pipeline.source),
+            inbound=InboundRequest(
+                method=snapshot.method,
+                path=snapshot.path,
+                headers=Headers({"Via": snapshot.via} if snapshot.via else {}),
+                payload=payload,
+            ),
+            principal=snapshot.principal.to_principal(),
+            request_id=snapshot.request_id,
+        )
+        run.task_id = snapshot.task_id
+        run.stage = stage
+        run.pipeline = ResolvedPipeline(
+            steps=self._restore_steps(snapshot.pipeline.steps, run),
+            source=snapshot.pipeline.source,
+            preset=snapshot.pipeline.preset,
+        )
+        run._states = copy.deepcopy(snapshot.states)
+        return run._forward_stage(backend, method, path)
+
+    def _restore_steps(
+        self, steps: Sequence[SnapshotStep], run: "PipelineRun"
+    ) -> tuple[ResolvedStep, ...]:
+        """Resolve the steps of a snapshot with the loaded plugins.
+
+        Args:
+            steps: Steps of the snapshot.
+            run: Run of the stage, for errors.
+
+        Returns:
+            Steps with the alternatives of loaded plugins whose parameters
+            are still valid; steps without any are dropped if they may be
+            skipped.
+
+        Raises:
+            PipelineFailed: A step that may not be skipped has no
+                alternative left.
+        """
+        resolved = []
+        for step in steps:
+            alternatives = []
+            for alternative in step.alternatives:
+                loaded = self.plugins.get(alternative.plugin)
+                if loaded is None:
+                    logger.warning(
+                        "Plugin %s of step %s not loaded: left out of the stage",
+                        alternative.plugin,
+                        step.id,
+                    )
+                    continue
+                try:
+                    params = loaded.cls.Params.model_validate(alternative.params)
+                    loaded.instance.check_params(params)
+                except Exception as exc:  # e.g., the plugin changed since
+                    logger.warning(
+                        "Params of plugin %s in step %s invalid: left out of"
+                        " the stage: %s",
+                        alternative.plugin,
+                        step.id,
+                        describe_validation_error(exc),
+                    )
+                    continue
+                alternatives.append(
+                    ResolvedAlternative(plugin=alternative.plugin, params=params)
+                )
+            if not alternatives:
+                if step.on_failure == "skip":
+                    logger.warning("Step %s has no plugin left; dropped", step.id)
+                    continue
+                raise PipelineFailed(step.id, run=run)
+            resolved.append(
+                ResolvedStep(
+                    id=step.id,
+                    alternatives=tuple(alternatives),
+                    timeout=step.timeout,
+                    on_failure=step.on_failure,
+                    origin=step.origin,
+                )
+            )
+        return tuple(resolved)
+
     def check_payload(self, payload: Any) -> Any:
         """Sanitize and validate a payload, as after each `request` hook.
 
@@ -1245,6 +1387,10 @@ class Attempt:
         self.reason: str | None = None
         self.retry_of = retry_of
         self._retry_requested = retry_requested
+        # the plugins' states after the attempt's forward phase, for
+        # `PipelineRun.forward_snapshot()`; the engine replaces, never
+        # changes, them
+        self._states = dict(run._states)
         self._budget_end = budget_end
         self._started = time.monotonic()
         self._started_at = _utc_now()
@@ -1366,6 +1512,7 @@ class Attempt:
             The response after the `response` phase.
         """
         self._report("accepted", None, None if remote_id is None else str(remote_id))
+        self._run._accepted_states = self._states
         return self._run.respond(response, attempt=self.number)
 
 
@@ -1397,6 +1544,8 @@ class PipelineRun:
         final_reason: Why forwarding ended without an accepting backend
             (`forward_timeout`, `no_backend`, or `outcome_unknown` if a
             backend may have accepted), if it did.
+        stage: Later stage that the run's `forward` phase is for (cf.
+            :py:meth:`PluginHost.forward_stage`); `None` for the first.
     """
 
     def __init__(
@@ -1437,7 +1586,10 @@ class PipelineRun:
         # recorded in the provenance of the request (#488)
         self.backends_discarded: list[str] = []
         self.final_reason: str | None = None
+        self.stage: StageInfo | None = None
         self._states: dict[str, dict[str, Any]] = {}
+        # the states after the accepted attempt's forward phase, if any
+        self._accepted_states: dict[str, dict[str, Any]] | None = None
         # whether the current forward phase is a retry, and asked for one
         self._refusal_retry = False
         self._retry_requested = False
@@ -1534,6 +1686,104 @@ class PipelineRun:
                 "final_reason": self.final_reason,
             }
         )
+
+    def forward_snapshot(self) -> ForwardSnapshot:
+        """Take what the `forward` phase of a later stage needs.
+
+        For apps that send the resource again in later stages (cf.
+        :py:meth:`PluginHost.forward_stage`): call it after
+        `attempt.succeeded()`, and store the snapshot with the resource
+        (`model_dump(mode="json")`), out of reach of other users.
+
+        Returns:
+            Snapshot: the resolved pipeline, the caller without token and
+            claims, each plugin's state after the accepted attempt's
+            `forward` phase (states changed in the `response` phase keep
+            the earlier value), and the request's identifiers, method,
+            path and `Via` header (cf.
+            :py:class:`foca.plugins.stages.ForwardSnapshot`).
+
+        Raises:
+            RuntimeError: No attempt was accepted.
+            ValueError: A plugin's state is no JSON data or holds the
+                caller's token, the states exceed
+                :py:data:`foca.plugins.stages.MAX_SNAPSHOT_STATES_SIZE`
+                bytes, or the snapshot holds the caller's token elsewhere
+                (e.g., in parameters); messages name the plugin, never the
+                token.
+        """
+        if self._accepted_states is None:
+            raise RuntimeError("No attempt of the run was accepted")
+        token = self.principal.token
+        states = {
+            plugin_id: json_state(plugin_id, state, token)
+            for plugin_id, state in self._accepted_states.items()
+        }
+        size = len(json.dumps(states, separators=(",", ":")).encode())
+        if size > MAX_SNAPSHOT_STATES_SIZE:
+            raise ValueError(
+                f"States of the plugins exceed {MAX_SNAPSHOT_STATES_SIZE} bytes"
+            )
+        snapshot = ForwardSnapshot(
+            request_id=self.request_id,
+            task_id=self.task_id,
+            method=self.inbound.method,
+            path=self.inbound.path,
+            via=self._inbound_via,
+            pipeline=SnapshotPipeline.from_pipeline(self.pipeline),
+            principal=SnapshotPrincipal.from_principal(self.principal),
+            states=states,
+        )
+        if token and token in snapshot.model_dump_json():
+            raise ValueError("The snapshot holds the caller's token")
+        return snapshot
+
+    def _forward_stage(
+        self,
+        backend: Backend,
+        method: str | None,
+        path: str | None,
+    ) -> OutboundRequest:
+        """Run the `forward` phase of a later stage (cf. `forward_stage()`).
+
+        Args:
+            backend: Backend of the stage.
+            method: HTTP method; defaults to the request's.
+            path: Path below the backend's URL; defaults to the request's.
+
+        Returns:
+            The outbound request after the phase.
+
+        Raises:
+            NoBackendAvailable: The backend is at or below the gateway's
+                public URL.
+            PipelineRejected: A plugin rejected the stage.
+            PipelineFailed: All alternatives of a required step failed.
+            Exception: The app's `validate_outbound` refused the outbound
+                request (its exception).
+        """
+        if self.host.is_own_url(backend.url):
+            self.final_reason = "no_backend"
+            raise NoBackendAvailable("Backend at the gateway's own URL", run=self)
+        outbound = default_outbound(backend, self.inbound)
+        if method is not None:
+            outbound.method = method
+        if path is not None:
+            outbound.path = path
+        deadline = time.monotonic() + self.host.conf.defaults.forward_timeout
+        try:
+            outbound = self._run_phase(
+                "forward",
+                outbound,
+                check=self._check_forward_output,
+                deadline=deadline,
+            )
+        except _StepFailedError as exc:
+            raise PipelineFailed(exc.step, run=self) from None
+        self._set_via(outbound)
+        if self.host._validate_outbound is not None:
+            self.host._validate_outbound(outbound)
+        return outbound
 
     def _set_via(self, outbound: OutboundRequest) -> None:
         """Set the `Via` header of an outbound request (RFC 9110, 7.6.3).
@@ -2105,6 +2355,7 @@ class PipelineRun:
                 store=self.host.store(alternative.plugin, deadline=call_deadline),
                 phase=phase,
                 refusal_retry=phase == "forward" and self._refusal_retry,
+                stage=self.stage if phase == "forward" else None,
             )
         except Exception as exc:
             execution.outcome = "error"

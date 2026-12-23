@@ -1,0 +1,698 @@
+"""Tests of the `forward` phase for later stages of a resource (#878)."""
+
+import copy
+import json
+import time
+from typing import Any
+
+import pytest
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from foca.plugins import (
+    Backend,
+    BackendResponse,
+    Context,
+    ForwardSnapshot,
+    InboundRequest,
+    OutboundRequest,
+    PipelineFailed,
+    PipelineRejected,
+    Plugin,
+    PluginHost,
+    Principal,
+    Rejected,
+    StageInfo,
+)
+from foca.plugins.base import EmptyModel
+from foca.plugins.config import PluginsConfig
+from foca.plugins.engine import NoBackendAvailable, PipelineRun
+from foca.plugins.loader import load_plugins
+from foca.plugins.stages import MAX_SNAPSHOT_STATES_SIZE
+from foca.plugins.testing import PluginHarness, fake_entry_points, make_response
+from tests.plugins.fakes import FAKES
+
+BACKEND = Backend(id="a", url="https://a.example.org")
+TOKEN = "eyJhbGciOiJSUzI1NiJ9.secret-token-of-alice.signature"  # noqa: S105
+PRINCIPAL = Principal(
+    subject="alice",
+    issuer="https://issuer.example.org",
+    acting_for="carol",
+    groups=("members", "admins"),
+    claims={"email": "alice@example.org", "sub": "alice"},
+    token=TOKEN,
+)
+STAGE = StageInfo(name="normal", number=1)
+
+
+class StageParams(BaseModel):
+    """Parameters of :py:class:`StagePlugin`.
+
+    Attributes:
+        label: Label written to the outbound request.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = "default"
+
+
+class StagePlugin(Plugin[EmptyModel, StageParams]):
+    """Record what a `forward` hook gets, and change the payload."""
+
+    Params = StageParams
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Change the outbound request; keep the subject in the state.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+        """
+        params: Any = ctx.params
+        if ctx.stage is None:
+            ctx.state["subject"] = ctx.principal.subject
+            ctx.state["calls"] = ctx.state.get("calls", 0) + 1
+        else:
+            ctx.state["later"] = True  # not kept beyond the call
+        outbound.payload["resolved"] = params.label
+        outbound.headers["X-Stage"] = (
+            "first" if ctx.stage is None else f"{ctx.stage.name}:{ctx.stage.number}"
+        )
+        outbound.headers["X-State"] = json.dumps(ctx.state, sort_keys=True)
+        outbound.headers["X-Task"] = str(ctx.task_id)
+        outbound.headers["X-Request"] = str(ctx.request_id)
+        outbound.headers["X-Token"] = str(ctx.principal.token)
+        outbound.headers["X-Claims"] = str(len(ctx.principal.claims))
+        outbound.headers["X-Caller"] = json.dumps(
+            [
+                ctx.principal.subject,
+                ctx.principal.subject_type,
+                ctx.principal.issuer,
+                ctx.principal.acting_for,
+                list(ctx.principal.groups),
+            ]
+        )
+        outbound.headers["X-Original"] = json.dumps(ctx.original, sort_keys=True)
+
+    def on_response(self, response: BackendResponse, ctx: Context) -> None:
+        """Change the state after the `forward` phase.
+
+        Args:
+            response: Response.
+            ctx: Context.
+        """
+        ctx.state["response"] = True
+
+
+class FirstStageOnly(Plugin[EmptyModel, EmptyModel]):
+    """Add a step to the first stage only."""
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Add the step, unless in a later stage.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+        """
+        if ctx.stage is not None:
+            return
+        outbound.payload["hash_step"] = True
+
+
+class TokenKeeper(Plugin[EmptyModel, EmptyModel]):
+    """Keep the caller's token in the state (wrong)."""
+
+    def on_request(self, request: InboundRequest, ctx: Context) -> None:
+        """Keep the token.
+
+        Args:
+            request: Inbound request.
+            ctx: Context.
+        """
+        ctx.state["nested"] = {"auth": f"Bearer {ctx.principal.token}"}
+
+
+class TupleKeeper(Plugin[EmptyModel, EmptyModel]):
+    """Keep data that is no JSON in the state."""
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Keep a tuple.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+        """
+        ctx.state["pair"] = (1, 2)
+
+
+class BigKeeper(Plugin[EmptyModel, EmptyModel]):
+    """Keep a large state."""
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Keep a long string.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+        """
+        ctx.state["blob"] = "x" * (MAX_SNAPSHOT_STATES_SIZE + 1)
+
+
+class LaterRejecter(Plugin[EmptyModel, EmptyModel]):
+    """Reject later stages."""
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Reject a later stage.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+
+        Raises:
+            Rejected: In a later stage.
+        """
+        if ctx.stage is not None:
+            raise Rejected("no later stages", status=403)
+
+
+class LaterFailer(Plugin[EmptyModel, EmptyModel]):
+    """Fail in later stages."""
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Fail in a later stage.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+
+        Raises:
+            RuntimeError: In a later stage.
+        """
+        if ctx.stage is not None:
+            raise RuntimeError("needs the caller's token")
+
+
+PLUGINS: dict[str, type[Plugin[Any, Any]]] = {
+    **FAKES,
+    "test.stage": StagePlugin,
+    "test.first-only": FirstStageOnly,
+    "test.token-keeper": TokenKeeper,
+    "test.tuple-keeper": TupleKeeper,
+    "test.big-keeper": BigKeeper,
+    "test.later-rejecter": LaterRejecter,
+    "test.later-failer": LaterFailer,
+}
+
+
+def make_host(
+    pipeline: list[dict[str, Any] | str],
+    available: list[str] | None = None,
+    **kwargs: Any,
+) -> PluginHost:
+    """Create a host with the plugins of these tests.
+
+    Args:
+        pipeline: Default pipeline.
+        available: Plugins in the allowlist; defaults to all.
+        kwargs: Other arguments of `PluginHost`, and `gateway_id`.
+
+    Returns:
+        Host.
+    """
+    names = PLUGINS if available is None else available
+    conf = PluginsConfig.model_validate(
+        {
+            "available": {name: {} for name in names},
+            "pipeline": pipeline,
+            "gateway_id": kwargs.pop("gateway_id", None),
+        }
+    )
+    plugins = load_plugins(
+        conf, api="tes", find_entry_points=fake_entry_points(PLUGINS)
+    )
+    return PluginHost(conf, api="tes", plugins=plugins, **kwargs)
+
+
+def accepted_run(
+    host: PluginHost,
+    principal: Principal = PRINCIPAL,
+    payload: dict[str, Any] | None = None,
+    task_id: str | None = "task-1",
+) -> tuple[PipelineRun, OutboundRequest]:
+    """Run a request until a backend accepts it.
+
+    Args:
+        host: Host.
+        principal: Caller.
+        payload: Payload of the request.
+        task_id: Identifier of the gateway's resource.
+
+    Returns:
+        Run, and the outbound request of the accepted attempt.
+    """
+    run = host.start(
+        InboundRequest(
+            method="POST",
+            path="/ga4gh/tes/v1/tasks",
+            headers={"Via": "1.1 client-proxy"},  # type: ignore[arg-type]
+            payload=payload or {"n": 1},
+        ),
+        principal,
+        request_id="r1",
+    )
+    run.task_id = task_id
+    run.request()
+    for attempt in run.attempts([BACKEND]):
+        attempt.succeeded(make_response(), remote_id="remote-1")
+        return run, attempt.outbound
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def snapshot_of(host: PluginHost, **kwargs: Any) -> ForwardSnapshot:
+    """Get the snapshot of an accepted run.
+
+    Args:
+        host: Host.
+        kwargs: Arguments of `accepted_run()`.
+
+    Returns:
+        Snapshot.
+    """
+    run, _ = accepted_run(host, **kwargs)
+    return run.forward_snapshot()
+
+
+def make_context(stage: StageInfo | None = None) -> Context:
+    """Build a context by hand.
+
+    Args:
+        stage: Stage, if any.
+
+    Returns:
+        Context.
+    """
+    return Context(
+        api="tes",
+        plugin_id="x",
+        principal=Principal(),
+        params=EmptyModel(),
+        original={},
+        deadline=time.monotonic() + 10,
+        state={},
+        phase="forward",
+        stage=stage,
+    )
+
+
+# StageInfo and Context.stage
+
+
+def test_stage_info_valid() -> None:
+    """Stages have a name and a number from 1."""
+    stage = StageInfo(name="normal", number=2)
+    assert (stage.name, stage.number) == ("normal", 2)
+    with pytest.raises(AttributeError):
+        stage.number = 3  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(
+    ("name", "number"),
+    [("", 1), (1, 1), ("normal", 0), ("normal", -1), ("normal", True), ("n", 1.0)],
+)
+def test_stage_info_invalid(name: Any, number: Any) -> None:
+    """Names are non-empty strings; numbers integers from 1."""
+    with pytest.raises((TypeError, ValueError)):
+        StageInfo(name=name, number=number)
+
+
+def test_context_stage() -> None:
+    """The stage is `None` by default, and read-only."""
+    assert make_context().stage is None
+    ctx = make_context(STAGE)
+    assert ctx.stage == STAGE
+    with pytest.raises(AttributeError):
+        ctx.stage = None  # type: ignore[misc]
+
+
+# PipelineRun.forward_snapshot()
+
+
+def test_snapshot_needs_accepted_attempt() -> None:
+    """Without an accepted attempt, there is no snapshot."""
+    host = make_host(["test.stage"])
+    run = host.start(
+        InboundRequest(method="POST", path="/ga4gh/tes/v1/tasks", payload={}),
+        PRINCIPAL,
+    )
+    run.request()
+    with pytest.raises(RuntimeError, match="accepted"):
+        run.forward_snapshot()
+    for attempt in run.attempts([BACKEND, Backend(id="b", url="https://b.org")]):
+        attempt.failed("http_403")
+        with pytest.raises(RuntimeError, match="accepted"):
+            run.forward_snapshot()
+        break
+
+
+def test_snapshot_content() -> None:
+    """Pipeline, caller without token, states, identifiers and request."""
+    host = make_host(
+        [
+            {"id": "s", "plugin": "test.stage", "params": {"label": "phys"}},
+            {"id": "t", "plugin": "test.tag", "on_failure": "skip"},
+        ]
+    )
+    run, _ = accepted_run(host)
+    snapshot = run.forward_snapshot()
+    assert snapshot.version == 1
+    assert snapshot.request_id == "r1"
+    assert snapshot.task_id == "task-1"
+    assert (snapshot.method, snapshot.path) == ("POST", "/ga4gh/tes/v1/tasks")
+    assert snapshot.via == "1.1 client-proxy"
+    assert snapshot.pipeline.source == "default"
+    assert snapshot.pipeline.preset is None
+    assert [step.model_dump() for step in snapshot.pipeline.steps] == (
+        run.pipeline.describe()
+    )
+    assert snapshot.principal.model_dump() == {
+        "subject": "alice",
+        "subject_type": "user",
+        "acting_for": "carol",
+        "issuer": "https://issuer.example.org",
+        "groups": ["members", "admins"],
+    }
+    # committed after the accepted attempt's forward phase, not after the
+    # response phase; the `request` phase's state of another plugin too
+    assert snapshot.states == {
+        "test.stage": {"subject": "alice", "calls": 1},
+        "test.tag": {"tagged": True},
+    }
+
+
+def test_snapshot_states_of_accepted_attempt() -> None:
+    """States are those after the forward phase of the accepted attempt."""
+    host = make_host(["test.stage"])
+    run = host.start(
+        InboundRequest(method="POST", path="/ga4gh/tes/v1/tasks", payload={}),
+        PRINCIPAL,
+    )
+    run.request()
+    second = Backend(id="b", url="https://b.example.org")
+    for attempt in run.attempts([BACKEND, second]):
+        if attempt.backend.id == "a":
+            attempt.failed("http_403")
+            continue
+        attempt.succeeded(make_response(), remote_id="remote-2")
+        break
+    assert run.forward_snapshot().states["test.stage"]["calls"] == 2
+
+
+def test_snapshot_json_round_trip() -> None:
+    """Snapshots are JSON data, and are restored unchanged."""
+    host = make_host(["test.stage"])
+    snapshot = snapshot_of(host)
+    data = json.loads(json.dumps(snapshot.model_dump(mode="json")))
+    restored = ForwardSnapshot.model_validate(data)
+    assert restored == snapshot
+    assert ForwardSnapshot.model_validate_json(snapshot.model_dump_json()) == snapshot
+
+
+def test_snapshot_has_no_token_or_claims() -> None:
+    """Neither the caller's token nor its claims are in the snapshot."""
+    host = make_host(["test.stage"])
+    text = snapshot_of(host).model_dump_json()
+    assert TOKEN not in text
+    assert "secret-token" not in text
+    assert "alice@example.org" not in text
+    assert "claims" not in text
+    assert "token" not in text
+
+
+def test_snapshot_refuses_state_with_token() -> None:
+    """A state that holds the caller's token makes the snapshot fail."""
+    host = make_host(["test.token-keeper", "test.stage"])
+    run, _ = accepted_run(host)
+    with pytest.raises(ValueError, match=r"test\.token-keeper") as info:
+        run.forward_snapshot()
+    assert TOKEN not in str(info.value)
+
+
+def test_snapshot_without_token() -> None:
+    """Callers without a token (or an empty one) are fine."""
+    host = make_host(["test.token-keeper", "test.stage"])
+    for principal in (Principal(subject="bob"), Principal(subject="bob", token="")):
+        snapshot = snapshot_of(host, principal=principal)
+        assert snapshot.principal.subject == "bob"
+
+
+def test_snapshot_refuses_state_that_is_no_json() -> None:
+    """States must be JSON data, which they are restored as."""
+    host = make_host(["test.tuple-keeper"])
+    run, _ = accepted_run(host)
+    with pytest.raises(ValueError, match=r"test\.tuple-keeper"):
+        run.forward_snapshot()
+
+
+def test_snapshot_refuses_large_states() -> None:
+    """States are limited in size."""
+    host = make_host(["test.big-keeper"])
+    run, _ = accepted_run(host)
+    with pytest.raises(ValueError, match="exceed"):
+        run.forward_snapshot()
+
+
+def test_snapshot_is_a_copy() -> None:
+    """Changes of the run's states don't change the snapshot, and back."""
+    host = make_host(["test.stage"])
+    run, _ = accepted_run(host)
+    snapshot = run.forward_snapshot()
+    snapshot.states["test.stage"]["subject"] = "mallory"
+    assert run.forward_snapshot().states["test.stage"]["subject"] == "alice"
+
+
+def test_snapshot_model_refuses_unknown_fields() -> None:
+    """Stored snapshots with unknown fields (e.g., a token) are refused."""
+    data = snapshot_of(make_host(["test.stage"])).model_dump(mode="json")
+    with pytest.raises(ValidationError):
+        ForwardSnapshot.model_validate({**data, "token": TOKEN})
+    data["principal"]["token"] = TOKEN
+    with pytest.raises(ValidationError):
+        ForwardSnapshot.model_validate(data)
+    with pytest.raises(ValidationError):
+        ForwardSnapshot.model_validate({**data, "version": 2})
+
+
+# PluginHost.forward_stage()
+
+
+def test_forward_stage_runs_forward_phase() -> None:
+    """Forward plugins change later stages, with their state restored."""
+    host = make_host(
+        [
+            {"id": "s", "plugin": "test.stage", "params": {"label": "phys"}},
+            "test.first-only",
+        ],
+        gateway_id="gw.example.org",
+    )
+    run, first = accepted_run(host)
+    assert first.headers["X-Stage"] == "first"
+    assert first.payload["hash_step"] is True
+    snapshot = run.forward_snapshot()
+    payload = {"n": 2}
+    outbound = host.forward_stage(snapshot, BACKEND, payload, STAGE)
+    assert payload == {"n": 2}  # not changed in place
+    assert outbound.backend == BACKEND
+    assert (outbound.method, outbound.path) == ("POST", "/ga4gh/tes/v1/tasks")
+    assert outbound.payload == {"n": 2, "resolved": "phys"}  # no hash step
+    assert outbound.headers["X-Stage"] == "normal:1"
+    assert json.loads(outbound.headers["X-State"]) == {
+        "subject": "alice",
+        "calls": 1,
+        "later": True,
+    }
+    assert outbound.headers["X-Task"] == "task-1"
+    assert outbound.headers["X-Request"] == "r1"
+    assert outbound.headers["X-Token"] == "None"
+    assert outbound.headers["X-Claims"] == "0"
+    assert json.loads(outbound.headers["X-Caller"]) == [
+        "alice",
+        "user",
+        "https://issuer.example.org",
+        "carol",
+        ["members", "admins"],
+    ]
+    assert json.loads(outbound.headers["X-Original"]) == {"n": 2}
+    assert outbound.headers["Via"] == "1.1 client-proxy, 1.1 gw.example.org"
+    assert outbound.auth is None
+
+
+def test_forward_stage_from_stored_snapshot() -> None:
+    """A snapshot restored from JSON works as the original."""
+    host = make_host(["test.stage"])
+    snapshot = snapshot_of(host)
+    stored = json.dumps(snapshot.model_dump(mode="json"))
+    restored = ForwardSnapshot.model_validate(json.loads(stored))
+    outbound = host.forward_stage(restored, BACKEND, {"n": 2}, STAGE)
+    assert json.loads(outbound.headers["X-State"])["subject"] == "alice"
+
+
+def test_forward_stage_method_and_path() -> None:
+    """Method and path default to the request's; apps may set others."""
+    host = make_host(["test.stage"])
+    snapshot = snapshot_of(host)
+    outbound = host.forward_stage(
+        snapshot, BACKEND, {}, STAGE, method="PUT", path="/v1/tasks"
+    )
+    assert (outbound.method, outbound.path) == ("PUT", "/v1/tasks")
+
+
+def test_forward_stage_state_isolation() -> None:
+    """Restored states are per snapshot and call; none leaks into another."""
+    host = make_host(["test.stage"])
+    alice = snapshot_of(host)
+    bob = snapshot_of(host, principal=Principal(subject="bob"), task_id="task-2")
+    alice_before = copy.deepcopy(alice.model_dump())
+    for snapshot, subject, task in ((alice, "alice", "task-1"), (bob, "bob", "task-2")):
+        for _ in range(2):  # the later stage's change is not kept
+            outbound = host.forward_stage(snapshot, BACKEND, {}, STAGE)
+            assert json.loads(outbound.headers["X-State"]) == {
+                "subject": subject,
+                "calls": 1,
+                "later": True,
+            }
+            assert outbound.headers["X-Task"] == task
+    assert alice.model_dump() == alice_before
+    assert "later" not in alice.states["test.stage"]
+    # a snapshot without the plugin's state gives it an empty one
+    empty = alice.model_copy(update={"states": {}})
+    outbound = host.forward_stage(empty, BACKEND, {}, STAGE)
+    assert json.loads(outbound.headers["X-State"]) == {"later": True}
+
+
+def test_forward_stage_rejected() -> None:
+    """A rejection stops the stage."""
+    host = make_host(["test.stage", "test.later-rejecter"])
+    snapshot = snapshot_of(host)
+    with pytest.raises(PipelineRejected) as info:
+        host.forward_stage(snapshot, BACKEND, {}, STAGE)
+    assert info.value.code == 403
+    assert info.value.step == "test.later-rejecter"
+    assert info.value.run.stage == STAGE
+
+
+def test_forward_stage_failed_step() -> None:
+    """A failed required step fails the stage; skippable ones are skipped."""
+    host = make_host(["test.stage", "test.later-failer"])
+    with pytest.raises(PipelineFailed) as info:
+        host.forward_stage(snapshot_of(host), BACKEND, {}, STAGE)
+    assert info.value.step == "test.later-failer"
+    executions = info.value.run.executions
+    assert executions[-1].outcome == "error"
+    assert executions[-1].phase == "forward"
+    host = make_host(
+        ["test.stage", {"plugin": "test.later-failer", "on_failure": "skip"}]
+    )
+    outbound = host.forward_stage(snapshot_of(host), BACKEND, {}, STAGE)
+    assert outbound.payload == {"resolved": "default"}
+
+
+def test_forward_stage_plugin_gone() -> None:
+    """Plugins no longer loaded are left out, as when resolving pipelines."""
+    old = make_host(
+        [
+            "test.stage",
+            {"plugin": "test.first-only", "on_failure": "skip"},
+            "test.later-rejecter",
+        ]
+    )
+    snapshot = snapshot_of(old)
+    new = make_host(
+        ["test.stage"], available=["test.stage", "test.later-rejecter"]
+    )  # without test.first-only
+    outbound = new.forward_stage(
+        snapshot.model_copy(
+            update={
+                "pipeline": snapshot.pipeline.model_copy(
+                    update={"steps": snapshot.pipeline.steps[:2]}
+                )
+            }
+        ),
+        BACKEND,
+        {},
+        STAGE,
+    )
+    assert outbound.payload == {"resolved": "default"}
+    gone = make_host(["test.stage"], available=["test.stage"])
+    with pytest.raises(PipelineFailed) as info:  # required step without plugin
+        gone.forward_stage(snapshot, BACKEND, {}, STAGE)
+    assert info.value.step == "test.later-rejecter"
+
+
+def test_forward_stage_invalid_params() -> None:
+    """Parameters that are no longer valid leave the alternative out."""
+    host = make_host([{"plugin": "test.stage", "params": {"label": "x"}}])
+    data = snapshot_of(host).model_dump(mode="json")
+    data["pipeline"]["steps"][0]["alternatives"][0]["params"] = {"unknown": 1}
+    with pytest.raises(PipelineFailed):
+        host.forward_stage(ForwardSnapshot.model_validate(data), BACKEND, {}, STAGE)
+
+
+def test_forward_stage_own_url() -> None:
+    """Backends at the gateway's own URL are refused."""
+    host = make_host(["test.stage"], public_url="https://gw.example.org")
+    snapshot = snapshot_of(host)
+    own = Backend(id="own", url="https://gw.example.org/ga4gh/tes/v1")
+    with pytest.raises(NoBackendAvailable):
+        host.forward_stage(snapshot, own, {}, STAGE)
+
+
+def test_forward_stage_validate_outbound() -> None:
+    """The app's outbound check applies; its exception reaches the app."""
+    seen: list[OutboundRequest] = []
+
+    def check(outbound: OutboundRequest) -> None:
+        seen.append(outbound)
+        if outbound.payload.get("bad"):
+            raise ValueError("not serializable")
+
+    host = make_host(["test.stage"], validate_outbound=check)
+    snapshot = snapshot_of(host)
+    outbound = host.forward_stage(snapshot, BACKEND, {}, STAGE)
+    assert seen[-1] is outbound
+    with pytest.raises(ValueError, match="serializable"):
+        host.forward_stage(snapshot, BACKEND, {"bad": True}, STAGE)
+
+
+def test_forward_stage_checks_stage() -> None:
+    """The stage must be a `StageInfo`."""
+    host = make_host(["test.stage"])
+    snapshot = snapshot_of(host)
+    with pytest.raises(TypeError):
+        host.forward_stage(snapshot, BACKEND, {}, None)  # type: ignore[arg-type]
+
+
+def test_forward_stage_subject_type_without_subject() -> None:
+    """A stored caller with a subject type but no subject is refused."""
+    data = snapshot_of(make_host(["test.stage"])).model_dump(mode="json")
+    data["principal"]["subject"] = None
+    with pytest.raises(ValidationError):
+        ForwardSnapshot.model_validate(data)
+
+
+# PluginHarness.run_forward_stage()
+
+
+def test_harness_run_forward_stage() -> None:
+    """Plugin authors test their later-stage behaviour with the harness."""
+    with PluginHarness(StagePlugin, params={"label": "h"}) as harness:
+        outbound = harness.run_forward_stage(STAGE, payload={"n": 3})
+    assert outbound.payload == {"n": 3, "resolved": "h"}
+    assert outbound.headers["X-Stage"] == "normal:1"
+    assert json.loads(outbound.headers["X-State"])["calls"] == 1
+
+
+def test_harness_run_forward_stage_default_payload() -> None:
+    """Without a payload, the stage gets the request's payload."""
+    with PluginHarness(FirstStageOnly) as harness:
+        outbound = harness.run_forward_stage(StageInfo(name="again", number=2))
+    assert "hash_step" not in outbound.payload

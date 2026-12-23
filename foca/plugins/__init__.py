@@ -43,8 +43,10 @@ from foca.plugins.model import (
     Location,
     OutboundRequest,
     Principal,
+    StageInfo,
 )
 from foca.plugins.provenance import ProvenanceStore
+from foca.plugins.stages import ForwardSnapshot
 from foca.plugins.store import Store, StoreError, StoreFullError
 
 __all__ = [
@@ -55,6 +57,7 @@ __all__ = [
     "Backend",
     "BackendResponse",
     "Context",
+    "ForwardSnapshot",
     "ForwardTimeout",
     "FrozenMapping",
     "GatewayError",
@@ -79,6 +82,7 @@ __all__ = [
     "Principal",
     "ProvenanceStore",
     "Rejected",
+    "StageInfo",
     "Store",
     "StoreError",
     "StoreFullError",
