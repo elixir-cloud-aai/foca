@@ -68,8 +68,6 @@ class Context:
         annotations: Annotations recorded by the call (cf. `record()`).
         refusal_retry: Whether the call is in the `forward` phase of a
             retry of a refused attempt (cf. `retry_on_refusal()`); read-only.
-        retry_requested: Whether the call asked for a retry
-            (`retry_on_refusal()`); read-only.
     """
 
     def __init__(
@@ -148,15 +146,6 @@ class Context:
             refused attempt.
         """
         return self._refusal_retry
-
-    @property
-    def retry_requested(self) -> bool:
-        """Check whether the call asked for a retry of a refused attempt.
-
-        Returns:
-            Whether `retry_on_refusal()` was called.
-        """
-        return self._retry_requested
 
     def retry_on_refusal(self) -> None:
         """Ask the engine to retry this attempt once if the backend refuses it.

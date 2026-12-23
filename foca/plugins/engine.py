@@ -2167,7 +2167,7 @@ class PipelineRun:
         if execution.outcome != "ok":
             return execution, None
         self._states[alternative.plugin] = state
-        if ctx.retry_requested:
+        if ctx._retry_requested:  # counts only for successful calls
             self._retry_requested = True
         execution.changes = self._describe_changes(phase, value, output)
         return execution, output

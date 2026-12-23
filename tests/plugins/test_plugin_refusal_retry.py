@@ -235,10 +235,10 @@ def test_context_retry_on_refusal() -> None:
     """Only forward hooks may ask for a retry; the flag is read-only."""
     ctx = make_context("forward")
     assert ctx.refusal_retry is False
-    assert ctx.retry_requested is False
+    assert ctx._retry_requested is False
     ctx.retry_on_refusal()
     ctx.retry_on_refusal()  # idempotent
-    assert ctx.retry_requested is True
+    assert ctx._retry_requested is True
     assert make_context("forward", refusal_retry=True).refusal_retry is True
     for phase in ("request", "route", "response", None):
         with pytest.raises(RuntimeError, match="forward"):
