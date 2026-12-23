@@ -402,6 +402,19 @@ def test_retry_not_retried() -> None:
     host.close()
 
 
+def test_one_retry_per_backend() -> None:
+    """A backend listed twice gets one retry per request, not one per listing."""
+    host = make_host(["test.step"])
+    run = start(host)
+    attempts = refuse_all(run.attempts([BACKENDS[0], BACKENDS[0]]), "http_413")
+    assert [(a.backend.id, a.retry_of) for a in attempts] == [
+        ("a", None),
+        ("a", 1),
+        ("a", None),
+    ]
+    host.close()
+
+
 def test_unreported_retry() -> None:
     """The outcome of a retry must be reported, too."""
     host = make_host(["test.step"])

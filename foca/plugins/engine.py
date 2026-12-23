@@ -1780,9 +1780,10 @@ class PipelineRun:
 
         A refused attempt is retried once, with the `forward` phase run anew
         (`ctx.refusal_retry` set, and the plugins' state from before the
-        refused attempt), if a `forward` hook asked for it and the reason is
+        refused attempt), if a `forward` hook asked for it, the reason is
         in `plugins.defaults.refusal_retry_reasons` (cf.
-        :py:meth:`Attempt._may_retry`).
+        :py:meth:`Attempt._may_retry`), and the backend got no retry in
+        this request yet (e.g., if the candidates list it twice).
 
         Args:
             backend: Backend.
@@ -1812,7 +1813,11 @@ class PipelineRun:
                 self.final_reason = "outcome_unknown"
             if attempt.state != "not_accepted":
                 return True
-            if not attempt._may_retry(reasons, budget_end):
+            retried = any(  # once per backend and request, even if listed twice
+                record.backend == backend.id and record.retry_of is not None
+                for record in self.attempt_records
+            )
+            if retried or not attempt._may_retry(reasons, budget_end):
                 return False
             logger.info(
                 "Attempt %d refused by %s (%s): retried without changes on request",

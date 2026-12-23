@@ -192,9 +192,10 @@ request's content), the engine runs the `forward` phase again for that
 backend before it tries the next one: with the outbound request built anew
 from the inbound request, and with `ctx.refusal_retry` set in the hooks of
 that phase. The retry is an attempt of its own (the next number, with
-`retry_of` naming the refused one). A retry is never retried, it shares
-`forward_timeout`, and attempts with an unknown outcome or that succeeded
-are never retried. If the retry's `forward` step fails, or its outbound
+`retry_of` naming the refused one). Each backend gets at most one retry
+per request, even if the candidates list it twice; a retry is never
+retried, it shares `forward_timeout`, and attempts with an unknown
+outcome or that succeeded are never retried. If the retry's `forward` step fails, or its outbound
 request is invalid, it is recorded like any such attempt, and the next
 backend is tried. Authentication and availability reasons (for example,
 `http_401`, `http_403`, `http_429`, `http_503`, `connect_error`) are not in
