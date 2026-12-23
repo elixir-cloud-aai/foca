@@ -1108,6 +1108,21 @@ def test_snapshot_model_refuses_large_states() -> None:
         ForwardSnapshot.model_validate(data)
 
 
+def _as_bool(value: Any) -> bool:
+    """Write a value out as a boolean.
+
+    A function, as `PlainSerializer(bool)` fails with the oldest supported
+    pydantic (no signature of builtins).
+
+    Args:
+        value: Value.
+
+    Returns:
+        Its truth value.
+    """
+    return bool(value)
+
+
 class TypeChangingParams(BaseModel):
     """Parameters whose JSON form changes a value's type, not its value.
 
@@ -1115,7 +1130,7 @@ class TypeChangingParams(BaseModel):
         flag: Any value, written out as a boolean.
     """
 
-    flag: Annotated[Any, PlainSerializer(bool)] = 0
+    flag: Annotated[Any, PlainSerializer(_as_bool)] = 0
 
 
 class TypeChangingPlugin(Plugin[EmptyModel, TypeChangingParams]):
