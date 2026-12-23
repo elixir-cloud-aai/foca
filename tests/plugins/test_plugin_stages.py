@@ -51,6 +51,7 @@ PRINCIPAL = Principal(
     token=TOKEN,
 )
 STAGE = StageInfo(name="normal", number=1)
+ENABLED = {"enabled": True, "allowed": ["presets", "inline"]}
 
 
 class StageParams(BaseModel):
@@ -942,14 +943,14 @@ def test_forward_stage_rechecks_client_pipelines() -> None:
         host.forward_stage(client, BACKEND, {}, STAGE)
     enabled = make_host(
         ["test.stage"],
-        client_pipelines={"enabled": True},
+        client_pipelines=ENABLED,
         settings={"test.stage": {"client_selectable": True}},
     )
     outbound = enabled.forward_stage(client, BACKEND, {}, STAGE)
     assert outbound.payload == {"resolved": "default"}
     closed = make_host(
         ["test.stage"],
-        client_pipelines={"enabled": True},
+        client_pipelines=ENABLED,
         settings={"test.stage": {"client_selectable": False}},
     )
     with pytest.raises(PipelineFailed):
@@ -961,13 +962,27 @@ def test_forward_stage_rechecks_roles() -> None:
     host = make_host(["test.stage"])
     data = snapshot_of(host).model_dump(mode="json")
     data["pipeline"]["source"] = "preset"
+    data["pipeline"]["steps"][0]["origin"] = "preset"
     preset = ForwardSnapshot.model_validate(data)
-    members = make_host(["test.stage"], settings={"test.stage": {"roles": ["members"]}})
+    members = make_host(
+        ["test.stage"],
+        client_pipelines=ENABLED,
+        settings={"test.stage": {"roles": ["members"]}},
+    )
     outbound = members.forward_stage(preset, BACKEND, {}, STAGE)
     assert outbound.payload == {"resolved": "default"}
-    others = make_host(["test.stage"], settings={"test.stage": {"roles": ["others"]}})
+    others = make_host(
+        ["test.stage"],
+        client_pipelines=ENABLED,
+        settings={"test.stage": {"roles": ["others"]}},
+    )
     with pytest.raises(PipelineFailed):
         others.forward_stage(preset, BACKEND, {}, STAGE)
+    # the admin's framing steps are not checked for roles
+    data["pipeline"]["steps"][0]["origin"] = "prepend"
+    framed = ForwardSnapshot.model_validate(data)
+    outbound = others.forward_stage(framed, BACKEND, {}, STAGE)
+    assert outbound.payload == {"resolved": "default"}
     # the default pipeline applies to every caller
     default = snapshot_of(host)
     outbound = others.forward_stage(default, BACKEND, {}, STAGE)
@@ -1007,3 +1022,24 @@ def test_snapshot_refuses_params_without_json_form() -> None:
         pytest.raises(ValueError, match="change in JSON"),
     ):
         harness.run_forward_stage(STAGE)
+
+
+@pytest.mark.parametrize(
+    ("source", "client_pipelines"),
+    [
+        ("client", {"enabled": True, "allowed": ["presets"]}),
+        ("preset", {"enabled": True, "allowed": ["inline"]}),
+        ("preset", {"enabled": False}),
+        ("client", {**ENABLED, "roles": ["others"]}),
+    ],
+)
+def test_forward_stage_rechecks_choice(
+    source: str, client_pipelines: dict[str, Any]
+) -> None:
+    """Choosing presets or own pipelines must still be allowed."""
+    data = snapshot_of(make_host(["test.stage"])).model_dump(mode="json")
+    data["pipeline"]["source"] = source
+    snapshot = ForwardSnapshot.model_validate(data)
+    host = make_host(["test.stage"], client_pipelines=client_pipelines)
+    with pytest.raises(InvalidSelection):
+        host.forward_stage(snapshot, BACKEND, {}, STAGE)

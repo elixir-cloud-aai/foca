@@ -1209,8 +1209,9 @@ class PluginHost:
 
         Raises:
             TypeError: The stage is no :py:class:`foca.plugins.StageInfo`.
-            InvalidSelection: The snapshot's pipeline is a client's, and
-                client pipelines are now disabled.
+            InvalidSelection: The snapshot's pipeline is a preset or a
+                client's own, and client pipelines are now disabled, or no
+                longer allowed for the caller's roles or in that form.
             NoBackendAvailable: The backend is at or below the gateway's
                 public URL.
             PipelineRejected: A plugin rejected the stage.
@@ -1224,19 +1225,17 @@ class PluginHost:
             raise TypeError("Pass the stage as a StageInfo")
         principal = snapshot.principal.to_principal()
         source = snapshot.pipeline.source
-        if source == "client" and not self.conf.client_pipelines.enabled:
-            raise InvalidSelection("Client pipelines are disabled")
+        if source != "default":
+            self._check_stage_choice(source, principal)
         try:
-            steps = self._restore_steps(snapshot.pipeline.steps, source, principal)
+            steps = self._restore_steps(snapshot.pipeline.steps, principal)
             failed = None
         except _StepFailedError as exc:
             steps, failed = (), exc.step
         run = PipelineRun(
             self,
             pipeline=ResolvedPipeline(
-                steps=steps,
-                source=snapshot.pipeline.source,
-                preset=snapshot.pipeline.preset,
+                steps=steps, source=source, preset=snapshot.pipeline.preset
             ),
             inbound=InboundRequest(
                 method=snapshot.method,
@@ -1254,10 +1253,31 @@ class PluginHost:
             raise PipelineFailed(failed, run=run)
         return run._forward_stage(backend, method, path)
 
+    def _check_stage_choice(self, source: str, principal: Principal) -> None:
+        """Check that a caller may still choose a pipeline of a snapshot.
+
+        As :py:meth:`resolve` does for the request, with the current
+        configuration and the caller's roles at the time of the request.
+
+        Args:
+            source: Source of the pipeline: `preset` or `client`.
+            principal: Caller of the snapshot.
+
+        Raises:
+            InvalidSelection: Client pipelines are disabled, the caller's
+                roles may not choose pipelines, or the form (`presets` or
+                `inline`) is no longer allowed.
+        """
+        conf = self.conf.client_pipelines
+        form = "presets" if source == "preset" else "inline"
+        if not conf.enabled:
+            raise InvalidSelection("Client pipelines are disabled")
+        if not _has_role(conf.roles, principal) or form not in conf.allowed:
+            raise InvalidSelection("Choosing pipelines is not allowed")
+
     def _restore_steps(
         self,
         steps: Sequence[SnapshotStep],
-        source: str,
         principal: Principal,
     ) -> tuple[ResolvedStep, ...]:
         """Resolve the steps of a snapshot with the loaded plugins.
@@ -1267,14 +1287,15 @@ class PluginHost:
         errors of `check_params` leave the alternative out, as a failing
         alternative would be.
 
-        Plugins of presets and client pipelines must still be allowed for
-        the caller's roles, and plugins of the client's own steps still be
-        selectable by clients, as when the request came; otherwise, they
-        are left out too.
+        Plugins of the steps of a preset or of the client's own steps must
+        still be allowed for the caller's roles (at the time of the
+        request), and plugins of the client's own steps still be selectable
+        by clients, as when the request came; otherwise, they are left out
+        too. The admin's steps (`pipeline`, `prepend`, `append`) are not
+        checked for roles, as when pipelines are resolved.
 
         Args:
             steps: Steps of the snapshot.
-            source: Source of the snapshot's pipeline.
             principal: Caller, without token and claims.
 
         Returns:
@@ -1299,9 +1320,10 @@ class PluginHost:
                     )
                     continue
                 available = loaded.available
-                if (
-                    source != "default" and not _has_role(available.roles, principal)
-                ) or (step.origin == "client" and not available.client_selectable):
+                chosen = step.origin in ("preset", "client")
+                if (chosen and not _has_role(available.roles, principal)) or (
+                    step.origin == "client" and not available.client_selectable
+                ):
                     logger.warning(
                         "Plugin %s of step %s no longer allowed for the caller:"
                         " left out of the stage",

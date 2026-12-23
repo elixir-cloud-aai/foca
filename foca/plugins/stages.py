@@ -189,7 +189,7 @@ class ForwardSnapshot(_Model):
             attempt's `forward` phase, by plugin identifier.
     """
 
-    version: Literal[1] = SNAPSHOT_VERSION
+    version: Literal[1] = SNAPSHOT_VERSION  # change both together
     request_id: str | None
     task_id: str | None
     method: str

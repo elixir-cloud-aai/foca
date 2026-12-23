@@ -824,10 +824,13 @@ What hooks get in a later stage:
   with parameters that change in JSON, such as secrets (`SecretStr`, which
   JSON masks) or excluded fields; keep secrets in the plugin's admin
   settings (`Config`). Alternatives whose plugin is no longer loaded, whose
-  parameters are no longer valid, or, in presets and client pipelines,
-  that the caller's roles (or, for the client's own steps,
-  `client_selectable`) no longer allow, are left out, as when pipelines are
-  resolved. Changes of the admin's pipeline don't apply to later stages of
+  parameters are no longer valid, or, in the steps of a preset or the
+  client's own steps, that the plugin's `roles` (or, for the client's own
+  steps, `client_selectable`) no longer allow, are left out, as when
+  pipelines are resolved; a preset or a client's pipeline fails if
+  `client_pipelines` no longer allows it. These checks use the current
+  configuration, but the caller's roles at the time of the request (in the
+  snapshot). Changes of the admin's pipeline don't apply to later stages of
   resources created before.
 
 Test a hook's behavior in later stages with
@@ -1234,7 +1237,8 @@ send(outbound)  # with the backend's credentials, as for an attempt
   `forward` phase of an attempt would stop: `PipelineRejected` if a plugin
   rejected the stage, `PipelineFailed` if all alternatives of a required
   step failed (or none is left), `InvalidSelection` if the snapshot's
-  pipeline is a client's and client pipelines are now disabled,
+  pipeline is a preset or a client's own, which `client_pipelines` no
+  longer allows (disabled, roles or `allowed`),
   `NoBackendAvailable` for a backend at the
   gateway's own URL, and the exception of `validate_outbound`. The errors
   carry the stage's run (`error.run`, with its `executions`); the stage
