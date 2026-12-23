@@ -244,7 +244,7 @@ def test_context_retry_on_refusal() -> None:
         with pytest.raises(RuntimeError, match="forward"):
             make_context(phase).retry_on_refusal()
     with pytest.raises(AttributeError):
-        setattr(ctx, "refusal_retry", True)  # noqa: B010 (read-only property)
+        setattr(ctx, "refusal_retry", True)  # read-only property
 
 
 def test_refused_attempt_retried_once() -> None:
