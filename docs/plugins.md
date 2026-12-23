@@ -196,11 +196,11 @@ that phase. The retry is an attempt of its own (the next number, with
 `forward_timeout`, and attempts with an unknown outcome or that succeeded
 are never retried. If the retry's `forward` step fails, or its outbound
 request is invalid, it is recorded like any such attempt, and the next
-backend is tried. Authentication and availability reasons (e.g.,
+backend is tried. Authentication and availability reasons (for example,
 `http_401`, `http_403`, `http_429`, `http_503`, `connect_error`) are not in
 the default, as the same request without the change would fail the same
 way; `refusal_retry_reasons: []` turns retries off. The reason codes are
-those the app reports (e.g., `http_<status>`).
+those the app reports (for example, `http_<status>`).
 
 Outbound requests carry a `Via` header: the inbound request's `Via` header,
 passed through verbatim, plus the gateway's name (`plugins.gateway_id`, by
@@ -723,7 +723,7 @@ Rules:
 
 ### Retry without a change
 
-A `forward` hook whose change a backend may refuse (e.g., an extra step
+A `forward` hook whose change a backend may refuse (for example, an extra step
 that makes a task too large) can ask the engine to send the request once
 more to the same backend without it, instead of moving on to the next
 candidate. It calls `ctx.retry_on_refusal()` and leaves its change out when
@@ -751,9 +751,9 @@ class AddHashStep(Plugin[Config, Params]):
   attempt only. Any plugin of the attempt may call it; several calls give
   one retry, in whose `forward` phase `ctx.refusal_retry` is set for all
   hooks.
-- The retry is retried only for the reasons in
+- A refused attempt is retried only for the reasons in
   `plugins.defaults.refusal_retry_reasons` (by default `http_400`,
-  `http_413` and `http_422`), never itself, and within the same
+  `http_413` and `http_422`); a retry is never retried, and it shares
   `forward_timeout` (see [Forwarding](#forwarding)).
 - In the retry, `ctx.state` is the plugin's state from before the refused
   attempt's `forward` phase, and the outbound request is built anew from
@@ -943,8 +943,8 @@ def test_contract():
   `candidates=`, `response=`, `http=`), once and from 20 threads with
   one instance; `forward` hooks run a second time in each, as in a retry
   of a refused attempt (`ctx.refusal_retry` set). Phases after `request`
-  run without the plugin's `request` hook, so a rejected sample hides nothing. Rejecting and
-  `NotApplicable` are fine, except rejections in the `response` phase,
+  run without the plugin's `request` hook, so a rejected sample hides
+  nothing. Rejecting and `NotApplicable` are fine, except rejections in the `response` phase,
   which count as errors. Calls of `ctx.record()` beyond its limits raise
   `ValueError`, which fails the call, so the check reports them (records
   larger than `MAX_RECORD_SIZE` are cut when stored, not rejected). The
@@ -1059,6 +1059,11 @@ if run.final_reason == "outcome_unknown":
     ...  # a backend may have the task: mark it as such, don't retry
 ```
 
+The same backend may come twice in a row when a `forward` hook asked for a
+retry of a refused attempt (see [Forwarding](#forwarding)): the second
+attempt has `attempt.retry_of` set to the number of the first. Report each
+attempt as usual; apps that count or log per backend should expect it.
+
 `run.route()` refuses a client's `allow` of unknown identifiers with
 `InvalidSelection` (`400`, cf. [per-request pipelines and
 backends](#per-request-pipelines-and-backends)), with the run (`error.run`)
@@ -1135,8 +1140,9 @@ data for the app to store with its resource (e.g., the task):
 - `route` (candidates in and out), the client's backend `selection` (with
   `discarded` items), the forwarding `attempts` (backend, outcome, reason,
   remote ID, timings, and `retry_of`: the number of the refused attempt
-  that an attempt retries, if any, see [Forwarding](#forwarding)) and the `final_reason` (`forward_timeout`,
-  `no_backend`, `outcome_unknown`) if forwarding failed. Backend URLs
+  that an attempt retries, if any, see [Forwarding](#forwarding)) and the
+  `final_reason` (`forward_timeout`, `no_backend`, `outcome_unknown`) if
+  forwarding failed. Backend URLs
   appear without user info, query and fragment.
 
 Records hold no IP addresses, tokens, header values or claims, and hashes

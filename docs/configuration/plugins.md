@@ -128,10 +128,10 @@ From FOCA 0.25.0 on, `refusal_retry_reasons` lists the reason codes of
 refused forwarding attempts that the engine retries once at the same
 backend, without the change of the `forward` hooks that asked for it
 (`ctx.retry_on_refusal()`, cf. [Forwarding](../plugins.md#forwarding)).
-Reason codes match `[a-z0-9_]{1,64}` and are those the app reports, e.g.,
+Reason codes match `[a-z0-9_]{1,64}` and are those the app reports, for example
 `http_<status>`. The default, `http_400`, `http_413` and `http_422`,
 holds definite refusals of the request's content; authentication and
-availability codes (e.g., `http_401`, `http_403`, `http_429`,
+availability codes (for example, `http_401`, `http_403`, `http_429`,
 `http_503`, `connect_error`) would fail the same way without the change.
 `[]` turns retries off. Earlier versions refuse to start with the setting
 (unknown field).
