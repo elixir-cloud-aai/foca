@@ -1238,10 +1238,14 @@ send(outbound)  # with the backend's credentials, as for an attempt
   rejected the stage, `PipelineFailed` if all alternatives of a required
   step failed (or none is left), `InvalidSelection` if the snapshot's
   pipeline is a preset or a client's own, which `client_pipelines` no
-  longer allows (disabled, roles or `allowed`),
-  `NoBackendAvailable` for a backend at the
-  gateway's own URL, and the exception of `validate_outbound`. The errors
-  carry the stage's run (`error.run`, with its `executions`); the stage
+  longer allows (disabled, roles or `allowed`) or whose preset no longer
+  exists, `LoopDetected` or `InvalidVia` for a stored `Via` header that
+  names this gateway or would get too long, `NoBackendAvailable` for a
+  backend at the gateway's own URL, `ValueError` for an invalid method or
+  path, and the exception of `validate_outbound`. The gateway errors
+  (`PipelineRejected`, `PipelineFailed`, `InvalidSelection`,
+  `NoBackendAvailable`) carry the stage's run (`error.run`, with its
+  `executions`); the stage
   is not retried at another backend, and the app decides what a failed
   stage means for the resource.
 

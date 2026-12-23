@@ -23,6 +23,8 @@ from foca.plugins import (
     FrozenMapping,
     InboundRequest,
     InvalidSelection,
+    InvalidVia,
+    LoopDetected,
     OutboundRequest,
     PipelineFailed,
     PipelineRejected,
@@ -37,7 +39,12 @@ from foca.plugins.config import PluginsConfig
 from foca.plugins.engine import NoBackendAvailable, PipelineRun
 from foca.plugins.loader import load_plugins
 from foca.plugins.stages import MAX_SNAPSHOT_STATES_SIZE, json_state
-from foca.plugins.testing import PluginHarness, fake_entry_points, make_response
+from foca.plugins.testing import (
+    PluginHarness,
+    fake_entry_points,
+    make_inbound,
+    make_response,
+)
 from tests.plugins.fakes import FAKES
 
 BACKEND = Backend(id="a", url="https://a.example.org")
@@ -52,6 +59,7 @@ PRINCIPAL = Principal(
 )
 STAGE = StageInfo(name="normal", number=1)
 ENABLED = {"enabled": True, "allowed": ["presets", "inline"]}
+PRESETS = {"p": ["test.stage"]}
 
 
 class StageParams(BaseModel):
@@ -235,6 +243,7 @@ def make_host(
         {
             "available": {name: settings.get(name, {}) for name in names},
             "client_pipelines": kwargs.pop("client_pipelines", {}),
+            "presets": kwargs.pop("presets", {}),
             "pipeline": pipeline,
             "gateway_id": kwargs.pop("gateway_id", None),
         }
@@ -705,9 +714,13 @@ def test_harness_run_forward_stage() -> None:
 
 def test_harness_run_forward_stage_default_payload() -> None:
     """Without a payload, the stage gets the request's payload."""
-    with PluginHarness(FirstStageOnly) as harness:
-        outbound = harness.run_forward_stage(StageInfo(name="again", number=2))
-    assert "hash_step" not in outbound.payload
+    inbound = make_inbound({"n": 5})
+    with PluginHarness(StagePlugin) as harness:
+        outbound = harness.run_forward_stage(
+            StageInfo(name="again", number=2), inbound=inbound
+        )
+    assert outbound.payload == {"n": 5, "resolved": "default"}
+    assert json.loads(outbound.headers["X-Original"]) == {"n": 5}
 
 
 # json_state()
@@ -962,11 +975,13 @@ def test_forward_stage_rechecks_roles() -> None:
     host = make_host(["test.stage"])
     data = snapshot_of(host).model_dump(mode="json")
     data["pipeline"]["source"] = "preset"
+    data["pipeline"]["preset"] = "p"
     data["pipeline"]["steps"][0]["origin"] = "preset"
     preset = ForwardSnapshot.model_validate(data)
     members = make_host(
         ["test.stage"],
         client_pipelines=ENABLED,
+        presets=PRESETS,
         settings={"test.stage": {"roles": ["members"]}},
     )
     outbound = members.forward_stage(preset, BACKEND, {}, STAGE)
@@ -974,6 +989,7 @@ def test_forward_stage_rechecks_roles() -> None:
     others = make_host(
         ["test.stage"],
         client_pipelines=ENABLED,
+        presets=PRESETS,
         settings={"test.stage": {"roles": ["others"]}},
     )
     with pytest.raises(PipelineFailed):
@@ -1039,7 +1055,87 @@ def test_forward_stage_rechecks_choice(
     """Choosing presets or own pipelines must still be allowed."""
     data = snapshot_of(make_host(["test.stage"])).model_dump(mode="json")
     data["pipeline"]["source"] = source
+    data["pipeline"]["preset"] = "p" if source == "preset" else None
     snapshot = ForwardSnapshot.model_validate(data)
-    host = make_host(["test.stage"], client_pipelines=client_pipelines)
-    with pytest.raises(InvalidSelection):
+    host = make_host(["test.stage"], client_pipelines=client_pipelines, presets=PRESETS)
+    with pytest.raises(InvalidSelection) as info:
         host.forward_stage(snapshot, BACKEND, {}, STAGE)
+    assert info.value.run.stage == STAGE
+
+
+def test_forward_stage_refuses_removed_preset() -> None:
+    """A preset that no longer exists isn't run for later stages."""
+    data = snapshot_of(make_host(["test.stage"])).model_dump(mode="json")
+    data["pipeline"]["source"] = "preset"
+    data["pipeline"]["preset"] = "gone"
+    snapshot = ForwardSnapshot.model_validate(data)
+    host = make_host(["test.stage"], client_pipelines=ENABLED, presets=PRESETS)
+    with pytest.raises(InvalidSelection, match="Preset"):
+        host.forward_stage(snapshot, BACKEND, {}, STAGE)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("POST", "//attacker.example/x"), ("PO ST", None), (None, "/x?y=1"), (None, "x")],
+)
+def test_forward_stage_checks_method_and_path(
+    method: str | None, path: str | None
+) -> None:
+    """Invalid methods and paths are refused, also without forward hooks."""
+    host = make_host(["test.tag"])  # no forward hook
+    snapshot = snapshot_of(host)
+    with pytest.raises(ValueError, match=r"method|Path"):
+        host.forward_stage(snapshot, BACKEND, {}, STAGE, method=method, path=path)
+
+
+def test_forward_stage_checks_via() -> None:
+    """Stored Via headers are checked for loops and length again."""
+    host = make_host(["test.stage"], gateway_id="gw.example.org")
+    snapshot = snapshot_of(host)
+    looped = snapshot.model_copy(update={"via": "1.1 proxy, 1.1 GW.example.org"})
+    with pytest.raises(LoopDetected):
+        host.forward_stage(looped, BACKEND, {}, STAGE)
+    long = snapshot.model_copy(update={"via": "1.1 " + "x" * 1100})
+    with pytest.raises(InvalidVia):
+        host.forward_stage(long, BACKEND, {}, STAGE)
+
+
+def test_snapshot_model_refuses_large_states() -> None:
+    """Stored snapshots with states beyond the limit are refused."""
+    data = snapshot_of(make_host(["test.stage"])).model_dump(mode="json")
+    data["states"] = {"test.stage": {"blob": "x" * MAX_SNAPSHOT_STATES_SIZE}}
+    with pytest.raises(ValidationError, match="exceed"):
+        ForwardSnapshot.model_validate(data)
+
+
+class TypeChangingParams(BaseModel):
+    """Parameters whose JSON form changes a value's type, not its value.
+
+    Attributes:
+        flag: Any value, written out as a boolean.
+    """
+
+    flag: Annotated[Any, PlainSerializer(bool)] = 0
+
+
+class TypeChangingPlugin(Plugin[EmptyModel, TypeChangingParams]):
+    """Plugin with parameters that change type in JSON."""
+
+    Params = TypeChangingParams
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Do nothing.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+        """
+
+
+def test_snapshot_refuses_params_that_change_type() -> None:
+    """`1` becoming `True` in JSON is a change, though `1 == True`."""
+    with (
+        PluginHarness(TypeChangingPlugin, params={"flag": 1}) as harness,
+        pytest.raises(ValueError, match="change in JSON"),
+    ):
+        harness.run_forward_stage(STAGE)

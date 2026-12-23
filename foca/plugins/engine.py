@@ -1211,7 +1211,11 @@ class PluginHost:
             TypeError: The stage is no :py:class:`foca.plugins.StageInfo`.
             InvalidSelection: The snapshot's pipeline is a preset or a
                 client's own, and client pipelines are now disabled, or no
-                longer allowed for the caller's roles or in that form.
+                longer allowed for the caller's roles or in that form, or
+                the preset no longer exists.
+            LoopDetected: The request's `Via` header names this gateway.
+            InvalidVia: The request's `Via` header would get too long.
+            ValueError: The method or path is invalid.
             NoBackendAvailable: The backend is at or below the gateway's
                 public URL.
             PipelineRejected: A plugin rejected the stage.
@@ -1225,13 +1229,18 @@ class PluginHost:
             raise TypeError("Pass the stage as a StageInfo")
         principal = snapshot.principal.to_principal()
         source = snapshot.pipeline.source
-        if source != "default":
-            self._check_stage_choice(source, principal)
-        try:
-            steps = self._restore_steps(snapshot.pipeline.steps, principal)
-            failed = None
-        except _StepFailedError as exc:
-            steps, failed = (), exc.step
+        choice = (
+            self._check_stage_choice(source, snapshot.pipeline.preset, principal)
+            if source != "default"
+            else None
+        )
+        steps: tuple[ResolvedStep, ...] = ()
+        failed = None
+        if choice is None:
+            try:
+                steps = self._restore_steps(snapshot.pipeline.steps, principal)
+            except _StepFailedError as exc:
+                failed = exc.step
         run = PipelineRun(
             self,
             pipeline=ResolvedPipeline(
@@ -1249,11 +1258,22 @@ class PluginHost:
             stage=stage,
             states=snapshot.states,
         )
+        if choice is not None:
+            raise InvalidSelection(choice, run=run)
+        own = len(f", 1.1 {self.gateway_id}") if self.gateway_id is not None else 0
+        if len(snapshot.via or "") > MAX_VIA_LENGTH - own:
+            raise InvalidVia(f"Via header longer than {MAX_VIA_LENGTH} characters")
+        if self.gateway_id is not None and self.gateway_id.lower() in _via_names(
+            run.inbound.headers
+        ):
+            raise LoopDetected(f"Request already passed gateway {self.gateway_id}")
         if failed is not None:
             raise PipelineFailed(failed, run=run)
         return run._forward_stage(backend, method, path)
 
-    def _check_stage_choice(self, source: str, principal: Principal) -> None:
+    def _check_stage_choice(
+        self, source: str, preset: str | None, principal: Principal
+    ) -> str | None:
         """Check that a caller may still choose a pipeline of a snapshot.
 
         As :py:meth:`resolve` does for the request, with the current
@@ -1261,19 +1281,24 @@ class PluginHost:
 
         Args:
             source: Source of the pipeline: `preset` or `client`.
+            preset: Name of the preset, if any.
             principal: Caller of the snapshot.
 
-        Raises:
-            InvalidSelection: Client pipelines are disabled, the caller's
-                roles may not choose pipelines, or the form (`presets` or
-                `inline`) is no longer allowed.
+        Returns:
+            Why the choice is refused (client pipelines are disabled, the
+            caller's roles may not choose pipelines, the form, `presets` or
+            `inline`, is no longer allowed, or the preset no longer exists);
+            `None` if it is allowed.
         """
         conf = self.conf.client_pipelines
         form = "presets" if source == "preset" else "inline"
         if not conf.enabled:
-            raise InvalidSelection("Client pipelines are disabled")
+            return "Client pipelines are disabled"
         if not _has_role(conf.roles, principal) or form not in conf.allowed:
-            raise InvalidSelection("Choosing pipelines is not allowed")
+            return "Choosing pipelines is not allowed"
+        if source == "preset" and preset not in self.presets:
+            return "Preset not available"
+        return None
 
     def _restore_steps(
         self,
@@ -1826,12 +1851,13 @@ class PipelineRun:
             for alternative in step.alternatives:
                 cls = self.host.plugins[alternative.plugin].cls
                 try:
-                    same = (
-                        cls.Params.model_validate(
-                            alternative.params.model_dump(mode="json")
-                        )
-                        == alternative.params
+                    restored = cls.Params.model_validate(
+                        alternative.params.model_dump(mode="json")
                     )
+                    # `repr` tells, e.g., `1` from `True`, which `==` doesn't
+                    same = restored == alternative.params and repr(
+                        dict(restored)
+                    ) == repr(dict(alternative.params))
                 except Exception:  # e.g., types without a JSON form
                     same = False
                 if not same:
@@ -1872,6 +1898,7 @@ class PipelineRun:
             outbound.method = method
         if path is not None:
             outbound.path = path
+        _check_forward(outbound, outbound)  # also without forward hooks
         deadline = time.monotonic() + self.host.conf.defaults.forward_timeout
         try:
             outbound = self._run_phase(

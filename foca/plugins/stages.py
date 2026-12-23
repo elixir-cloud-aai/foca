@@ -199,6 +199,23 @@ class ForwardSnapshot(_Model):
     principal: SnapshotPrincipal
     states: dict[str, dict[str, Any]]
 
+    @model_validator(mode="after")
+    def _check_states_size(self) -> "ForwardSnapshot":
+        """Check the size of the states, e.g., of a stored snapshot.
+
+        Returns:
+            The model.
+
+        Raises:
+            ValueError: The states exceed `MAX_SNAPSHOT_STATES_SIZE` bytes.
+        """
+        size = len(json.dumps(self.states, separators=(",", ":")).encode())
+        if size > MAX_SNAPSHOT_STATES_SIZE:
+            raise ValueError(
+                f"States of the plugins exceed {MAX_SNAPSHOT_STATES_SIZE} bytes"
+            )
+        return self
+
 
 def json_state(plugin_id: str, state: dict[str, Any], token: str | None) -> Any:
     """Copy a plugin's state as JSON data, for a snapshot.
