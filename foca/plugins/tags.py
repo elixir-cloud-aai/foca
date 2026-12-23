@@ -25,7 +25,7 @@ Pure functions on string maps and pipeline runs; no web framework.
 
 import json
 from collections.abc import Mapping
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from foca.plugins.provenance import clean_url as _clean_url
 
@@ -261,13 +261,14 @@ def routing_tags(run: "PipelineRun") -> dict[str, str]:
         remote_id = _reference(last.remote_id)
         if last.outcome == "accepted" and remote_id is not None:
             tags[f"{prefix}backend_task_id"] = remote_id
-    entries = [
+    entries: list[dict[str, Any]] = [
         {
             key: value
             for key, value in (
                 ("url", clean_url(record.url)),
                 ("outcome", record.outcome),
                 ("reason", record.reason),
+                ("retry_of", record.retry_of),
             )
             if value is not None
         }

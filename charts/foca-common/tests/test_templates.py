@@ -3892,6 +3892,20 @@ def test_resolver_settings_rendered(
     assert type(http.resolve_threads) is int
 
 
+@pytest.mark.parametrize("reasons", [["http_413", "http_409"], []])
+def test_refusal_retry_reasons_rendered(
+    chart_with_settings: Callable[[str], Path], reasons: list[str]
+) -> None:
+    """Reasons of retries on refusal are rendered as FOCA validates them."""
+    chart = chart_with_settings(_gateway_settings("plugins: true"))
+    plugins = {"defaults": {"refusalRetryReasons": reasons}}
+    docs = index(template(chart, "--set-json", f"plugins={json.dumps(plugins)}"))
+    rendered = _overlay(docs)["plugins"]
+    assert rendered == {"defaults": {"refusal_retry_reasons": reasons}}
+    defaults = PluginsConfig.model_validate(rendered).defaults
+    assert defaults.refusal_retry_reasons == reasons
+
+
 def test_no_plugin_section_without_values(
     chart_with_settings: Callable[[str], Path],
 ) -> None:

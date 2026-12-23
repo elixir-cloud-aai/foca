@@ -32,6 +32,7 @@ from typing import Any, Literal
 import requests
 
 from foca.plugins.base import Plugin, check_plugin_class
+from foca.plugins.checks import default_outbound
 from foca.plugins.config import PluginsConfig
 from foca.plugins.engine import PipelineRun, PluginHost
 from foca.plugins.errors import NoBackendAvailable, PipelineRejected
@@ -839,6 +840,7 @@ class PluginHarness:
         principal: Principal | None = None,
         *,
         request: bool = True,
+        refusal_retry: bool = False,
     ) -> OutboundRequest | None:
         """Run the `request` and `forward` phases for one backend.
 
@@ -850,12 +852,27 @@ class PluginHarness:
                 harness's API.
             principal: Caller; defaults to `make_principal()`.
             request: Whether to run the `request` phase first.
+            refusal_retry: Whether to run the `forward` phase as in the retry
+                of a refused attempt (`ctx.refusal_retry` set), whether or
+                not the plugin asked for one.
 
         Returns:
             The outbound request after the phase, or `None` if the
             `forward` step failed (cf. `executions`).
         """
         run = self._started(inbound, principal, request)
+        if refusal_retry:
+            budget = run.host.conf.defaults.forward_timeout
+            attempt = run._attempt(
+                backend or make_backend(),
+                default_outbound,
+                time.monotonic() + budget,
+                refusal_retry=True,
+            )
+            if attempt is None:
+                return None
+            attempt.failed("test_done")
+            return attempt.outbound
         try:
             for attempt in run.attempts([backend or make_backend()]):
                 attempt.failed("test_done")
@@ -863,6 +880,44 @@ class PluginHarness:
         except NoBackendAvailable:
             pass
         return None
+
+    def run_refused(
+        self,
+        reason: str = "http_413",
+        backend: Backend | None = None,
+        inbound: InboundRequest | None = None,
+        principal: Principal | None = None,
+        *,
+        request: bool = True,
+    ) -> list[OutboundRequest]:
+        """Run the attempts at one backend that refuses them.
+
+        The first attempt is reported as failed with `reason`; if the engine
+        retries it (cf. :py:meth:`foca.plugins.Context.retry_on_refusal`),
+        the retry is reported as failed (`test_done`). The attempt records
+        are in `run.attempt_records`.
+
+        Args:
+            reason: Reason code of the refusal, e.g., `http_413`.
+            backend: Backend; defaults to `make_backend()`.
+            inbound: Inbound request; defaults to `make_inbound()` of the
+                harness's API.
+            principal: Caller; defaults to `make_principal()`.
+            request: Whether to run the `request` phase first.
+
+        Returns:
+            The outbound requests of the attempts after the `forward` phase:
+            the refused one and, if any, the retry; empty if the first
+            `forward` step failed, and without a retry whose `forward` step
+            failed (cf. `executions`).
+        """
+        run = self._started(inbound, principal, request)
+        outbounds = []
+        with contextlib.suppress(NoBackendAvailable):
+            for attempt in run.attempts([backend or make_backend()]):
+                outbounds.append(attempt.outbound)
+                attempt.failed(reason if attempt.retry_of is None else "test_done")
+        return outbounds
 
     def run_response(
         self,
@@ -1167,6 +1222,10 @@ def check_plugin_contract(
         raise ContractViolation(reference, problems)
 
 
+_REFUSAL_RETRY = "refusal retry"
+"""Name of the check of `forward` hooks in a retry of a refused attempt."""
+
+
 def _check_hooks(
     harness: PluginHarness,
     inbound: InboundRequest | None,
@@ -1212,6 +1271,18 @@ def _check_hooks(
                 ),
             )
         )
+        # once as in the retry of a refused attempt (`ctx.refusal_retry`)
+        runs.append(
+            (
+                _REFUSAL_RETRY,
+                lambda: harness.run_forward(
+                    None,
+                    _copy(inbound),
+                    request=after["request"],
+                    refusal_retry=True,
+                ),
+            )
+        )
     if "response" in phases:
         runs.append(
             (
@@ -1223,6 +1294,7 @@ def _check_hooks(
         )
     problems = []
     for phase, run in runs:
+        where = f"{_REFUSAL_RETRY}, {label}" if phase == _REFUSAL_RETRY else label
         error = None
         try:
             run()
@@ -1230,13 +1302,14 @@ def _check_hooks(
             after["request"] = after["request"] and phase != "request"
             continue
         except Exception as exc:
-            error = f"{phase} ({label}): {type(exc).__name__}: {exc}"
+            hook = "forward" if phase == _REFUSAL_RETRY else phase
+            error = f"{hook} ({where}): {type(exc).__name__}: {exc}"
         if phase == "request" and (
             error or any(e.outcome in FAILED_OUTCOMES for e in harness.executions)
         ):
             after["request"] = False
         failed = [
-            f"{execution.phase} ({label}): outcome {execution.outcome}"
+            f"{execution.phase} ({where}): outcome {execution.outcome}"
             f" ({execution.error})"
             + (
                 ": rejections count as errors in the response phase"

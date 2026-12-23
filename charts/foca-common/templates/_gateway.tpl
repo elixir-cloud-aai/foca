@@ -33,6 +33,7 @@ The keys of the settings of FOCA's plugins (`foca.plugins.config`) in the values
   "onFailure" "on_failure"
   "pipelineTimeout" "pipeline_timeout"
   "recordFailed" "record_failed"
+  "refusalRetryReasons" "refusal_retry_reasons"
   "resolveFailureTtl" "resolve_failure_ttl"
   "resolveThreads" "resolve_threads"
   "secretHeaders" "secret_headers"

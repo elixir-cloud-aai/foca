@@ -66,6 +66,8 @@ class Context:
             `plugins.defaults.store`); `None` only in contexts built by
             hand.
         annotations: Annotations recorded by the call (cf. `record()`).
+        refusal_retry: Whether the call is in the `forward` phase of a
+            retry of a refused attempt (cf. `retry_on_refusal()`); read-only.
     """
 
     def __init__(
@@ -82,6 +84,8 @@ class Context:
         task_id: str | None = None,
         http: GuardedClient | None = None,
         store: Store | None = None,
+        phase: str | None = None,
+        refusal_retry: bool = False,
     ) -> None:
         """Create the context of a call.
 
@@ -97,6 +101,9 @@ class Context:
             task_id: Identifier of the gateway's resource, if created.
             http: Outbound HTTP client, if any.
             store: Key-value store of the plugin, if any.
+            phase: Phase of the call, if any (e.g., `forward`).
+            refusal_retry: Whether the call is in the `forward` phase of a
+                retry of a refused attempt.
         """
         self.api = api
         self.request_id = request_id
@@ -109,6 +116,9 @@ class Context:
         self.store = store
         self.annotations: dict[str, Any] = {}
         self._original = original
+        self._phase = phase
+        self._refusal_retry = refusal_retry
+        self._retry_requested = False
         self.log = logging.LoggerAdapter(
             logging.getLogger(f"foca.plugins.{plugin_id}"),
             {"plugin": plugin_id, "request_id": request_id},
@@ -122,6 +132,37 @@ class Context:
             A copy of the payload, so changes have no effect.
         """
         return copy.deepcopy(self._original)
+
+    @property
+    def refusal_retry(self) -> bool:
+        """Check whether the call is in the `forward` phase of a retry.
+
+        The engine retries a refused attempt once at the same backend if a
+        `forward` hook asked for it (cf. `retry_on_refusal()`). Hooks that
+        asked leave their change out of the retry.
+
+        Returns:
+            Whether the call is in the `forward` phase of the retry of a
+            refused attempt.
+        """
+        return self._refusal_retry
+
+    def retry_on_refusal(self) -> None:
+        """Ask the engine to retry this attempt once if the backend refuses it.
+
+        The retry goes to the same backend, before any other candidate, with
+        the outbound request built anew and `refusal_retry` set in the
+        `forward` hooks, which leave their change out then. Only refusals
+        with a reason in `plugins.defaults.refusal_retry_reasons` (e.g.,
+        `http_413`) are retried; a retry is never retried, and shares the
+        forwarding budget. The request counts only if the call succeeds.
+
+        Raises:
+            RuntimeError: The call is not in the `forward` phase.
+        """
+        if self._phase != "forward":
+            raise RuntimeError("Only forward hooks may ask for a retry on refusal")
+        self._retry_requested = True
 
     def remaining(self) -> float:
         """Get the seconds left until the deadline.
