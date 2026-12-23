@@ -958,13 +958,7 @@ class PluginHost:
             TypeError: `tags` is not given for an API other than those of
                 :py:data:`PAYLOAD_TAG_APIS`.
         """
-        own = len(f", 1.1 {self.gateway_id}") if self.gateway_id is not None else 0
-        if len(inbound.headers.get("Via", "")) > MAX_VIA_LENGTH - own:
-            raise InvalidVia(f"Via header longer than {MAX_VIA_LENGTH} characters")
-        if self.gateway_id is not None and self.gateway_id.lower() in _via_names(
-            inbound.headers
-        ):
-            raise LoopDetected(f"Request already passed gateway {self.gateway_id}")
+        self._check_via(inbound.headers)
         if tags is _FROM_PAYLOAD:
             if self.api not in PAYLOAD_TAG_APIS:
                 raise TypeError(f"Pass the tags of {self.api} requests: start(tags=)")
@@ -1267,16 +1261,30 @@ class PluginHost:
         )
         if choice is not None:
             raise InvalidSelection(choice, run=run)
-        own = len(f", 1.1 {self.gateway_id}") if self.gateway_id is not None else 0
-        if len(snapshot.via or "") > MAX_VIA_LENGTH - own:
-            raise InvalidVia(f"Via header longer than {MAX_VIA_LENGTH} characters")
-        if self.gateway_id is not None and self.gateway_id.lower() in _via_names(
-            run.inbound.headers
-        ):
-            raise LoopDetected(f"Request already passed gateway {self.gateway_id}")
+        self._check_via(run.inbound.headers)
         if failed is not None:
             raise PipelineFailed(failed, run=run)
         return run._forward_stage(backend, method, path)
+
+    def _check_via(self, headers: Mapping[str, str]) -> None:
+        """Check the `Via` header of a request for its length and loops.
+
+        Args:
+            headers: Headers of the inbound request.
+
+        Raises:
+            InvalidVia: The `Via` header is so long that the outbound one,
+                with this gateway's entry, would be longer than
+                :py:data:`MAX_VIA_LENGTH` characters.
+            LoopDetected: The `Via` header names this gateway.
+        """
+        own = len(f", 1.1 {self.gateway_id}") if self.gateway_id is not None else 0
+        if len(headers.get("Via", "")) > MAX_VIA_LENGTH - own:
+            raise InvalidVia(f"Via header longer than {MAX_VIA_LENGTH} characters")
+        if self.gateway_id is not None and self.gateway_id.lower() in _via_names(
+            headers
+        ):
+            raise LoopDetected(f"Request already passed gateway {self.gateway_id}")
 
     def _check_stage_choice(
         self, source: str, preset: str | None, principal: Principal
