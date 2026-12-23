@@ -51,7 +51,14 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Generator,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from enum import Enum
@@ -1202,6 +1209,10 @@ class Attempt:
         backend: Backend.
         outbound: Outbound request, after the `forward` phase.
         state: Outcome, once reported; `None` before.
+        reason: Reason code of the outcome, once reported, if any.
+        retry_of: Number of the refused attempt that this one retries at the
+            same backend (cf. :py:meth:`foca.plugins.Context.retry_on_refusal`);
+            `None` if it is no retry.
     """
 
     def __init__(
@@ -1210,6 +1221,8 @@ class Attempt:
         number: int,
         outbound: OutboundRequest,
         budget_end: float,
+        retry_of: int | None = None,
+        retry_requested: bool = False,
     ) -> None:
         """Create the attempt.
 
@@ -1219,12 +1232,19 @@ class Attempt:
             outbound: Outbound request.
             budget_end: `time.monotonic()` value by which forwarding must
                 end.
+            retry_of: Number of the refused attempt that this one retries,
+                if any.
+            retry_requested: Whether a `forward` hook of the attempt asked
+                for a retry on refusal.
         """
         self._run = run
         self.number = number
         self.backend = outbound.backend
         self.outbound = outbound
         self.state: AttemptOutcome | None = None
+        self.reason: str | None = None
+        self.retry_of = retry_of
+        self._retry_requested = retry_requested
         self._budget_end = budget_end
         self._started = time.monotonic()
         self._started_at = _utc_now()
@@ -1256,6 +1276,7 @@ class Attempt:
         if reason is not None and not _REASON.fullmatch(reason):
             raise ValueError("Reason codes match [a-z0-9_]{1,64}")
         self.state = outcome
+        self.reason = reason
         self._run.attempt_records.append(
             AttemptRecord(
                 number=self.number,
@@ -1266,13 +1287,39 @@ class Attempt:
                 remote_id=remote_id,
                 started_at=self._started_at,
                 duration_ms=round((time.monotonic() - self._started) * 1000, 3),
+                retry_of=self.retry_of,
             )
+        )
+
+    def _may_retry(self, reasons: Collection[str], budget_end: float) -> bool:
+        """Check whether the engine retries this refused attempt.
+
+        Args:
+            reasons: Reason codes that are retried
+                (`plugins.defaults.refusal_retry_reasons`).
+            budget_end: `time.monotonic()` value by which forwarding must
+                end.
+
+        Returns:
+            Whether the attempt was refused for one of the reasons, a
+            `forward` hook asked for a retry, the attempt is no retry
+            itself, and the budget is not used up.
+        """
+        return (
+            self.state == "not_accepted"
+            and self._retry_requested
+            and self.retry_of is None
+            and self.reason in reasons
+            and time.monotonic() < budget_end
         )
 
     def failed(self, reason: str) -> None:
         """Report that the backend certainly did not accept the request.
 
-        The engine then tries the next backend.
+        The engine then tries the next backend, or first the same backend
+        once more without the changes of the `forward` hooks that asked for
+        it (cf. :py:meth:`foca.plugins.Context.retry_on_refusal`), if the
+        reason is in `plugins.defaults.refusal_retry_reasons`.
 
         Args:
             reason: Reason code, e.g., `connect_error`, `tls_error`,
@@ -1391,6 +1438,9 @@ class PipelineRun:
         self.backends_discarded: list[str] = []
         self.final_reason: str | None = None
         self._states: dict[str, dict[str, Any]] = {}
+        # whether the current forward phase is a retry, and asked for one
+        self._refusal_retry = False
+        self._retry_requested = False
         self._changes_size = 0
         self._deadline = time.monotonic() + host.conf.defaults.pipeline_timeout
 
@@ -1477,6 +1527,7 @@ class PipelineRun:
                         "remote_id": record.remote_id,
                         "started_at": record.started_at,
                         "duration_ms": record.duration_ms,
+                        "retry_of": record.retry_of,
                     }
                     for record in self.attempt_records
                 ],
@@ -1685,7 +1736,13 @@ class PipelineRun:
             accepted, reason `forward_plugin_failed` or `invalid_outbound`).
             After a success, or an attempt whose outcome is unknown, the
             loop ends without raising; in the latter case, `final_reason`
-            is `outcome_unknown`, and the app must not retry elsewhere.
+            is `outcome_unknown`, and the app must not retry elsewhere. A
+            refused attempt (`failed()`) whose `forward` hooks asked for it
+            (`ctx.retry_on_refusal()`) is retried once at the same backend
+            first, if its reason is in
+            `plugins.defaults.refusal_retry_reasons`: the next attempt has
+            the same backend and `retry_of` set, and its `forward` hooks
+            run with `ctx.refusal_retry` set.
 
         Raises:
             ForwardTimeout: `plugins.defaults.forward_timeout` passed before
@@ -1704,53 +1761,7 @@ class PipelineRun:
                 raise ForwardTimeout(
                     f"No backend accepted within {timeout} s", run=self
                 )
-            number = len(self.attempt_records) + 1
-            started, started_at = time.monotonic(), _utc_now()
-            reason = None
-            try:
-                outbound = self._run_phase(
-                    "forward",
-                    build(backend, self.inbound),
-                    check=self._check_forward_output,
-                    deadline=budget_end,
-                    attempt=number,
-                )
-                self._set_via(outbound)
-                if self.host._validate_outbound is not None:
-                    try:
-                        self.host._validate_outbound(outbound)
-                    except Exception as exc:
-                        logger.warning(
-                            "Outbound request to %s invalid: %s",
-                            backend.id,
-                            describe_error(exc),
-                        )
-                        reason = "invalid_outbound"
-            except _StepFailedError:
-                reason = "forward_plugin_failed"
-            if reason is not None:
-                self.attempt_records.append(
-                    AttemptRecord(
-                        number=number,
-                        backend=backend.id,
-                        url=backend.url,
-                        outcome="not_accepted",
-                        reason=reason,
-                        remote_id=None,
-                        started_at=started_at,
-                        duration_ms=round((time.monotonic() - started) * 1000, 3),
-                    )
-                )
-                continue
-            attempt = Attempt(
-                self, number=number, outbound=outbound, budget_end=budget_end
-            )
-            yield attempt
-            if attempt.state is None:
-                raise RuntimeError("Report the outcome of each attempt")
-            if attempt.state == "unknown":
-                self.final_reason = "outcome_unknown"
-            if attempt.state != "not_accepted":
+            if (yield from self._attempts_at(backend, build, budget_end)):
                 return
         if time.monotonic() >= budget_end:
             timeout = self.host.conf.defaults.forward_timeout
@@ -1758,6 +1769,144 @@ class PipelineRun:
             raise ForwardTimeout(f"No backend accepted within {timeout} s", run=self)
         self.final_reason = "no_backend"
         raise NoBackendAvailable("No backend accepted the request", run=self)
+
+    def _attempts_at(
+        self,
+        backend: Backend,
+        build: Callable[[Backend, InboundRequest], OutboundRequest],
+        budget_end: float,
+    ) -> Generator[Attempt, None, bool]:
+        """Run the attempts at one backend: one, and its retry, if any.
+
+        A refused attempt is retried once, with the `forward` phase run anew
+        (`ctx.refusal_retry` set, and the plugins' state from before the
+        refused attempt), if a `forward` hook asked for it and the reason is
+        in `plugins.defaults.refusal_retry_reasons` (cf.
+        :py:meth:`Attempt._may_retry`).
+
+        Args:
+            backend: Backend.
+            build: Function building the outbound request.
+            budget_end: `time.monotonic()` value by which forwarding must
+                end.
+
+        Yields:
+            Attempts, after the `forward` phase.
+
+        Returns:
+            Whether forwarding ends: a backend accepted the request, or may
+            have.
+
+        Raises:
+            PipelineRejected: A plugin rejected the request.
+            RuntimeError: The outcome of an attempt was not reported.
+        """
+        states = dict(self._states)  # the engine replaces, never changes, them
+        reasons = frozenset(self.host.conf.defaults.refusal_retry_reasons)
+        attempt = self._attempt(backend, build, budget_end)
+        while attempt is not None:
+            yield attempt
+            if attempt.state is None:
+                raise RuntimeError("Report the outcome of each attempt")
+            if attempt.state == "unknown":
+                self.final_reason = "outcome_unknown"
+            if attempt.state != "not_accepted":
+                return True
+            if not attempt._may_retry(reasons, budget_end):
+                return False
+            logger.info(
+                "Attempt %d refused by %s (%s): retried without changes on request",
+                attempt.number,
+                backend.id,
+                attempt.reason,
+            )
+            self._states = dict(states)
+            attempt = self._attempt(backend, build, budget_end, retry_of=attempt.number)
+        return False
+
+    def _attempt(
+        self,
+        backend: Backend,
+        build: Callable[[Backend, InboundRequest], OutboundRequest],
+        budget_end: float,
+        retry_of: int | None = None,
+        refusal_retry: bool | None = None,
+    ) -> Attempt | None:
+        """Run the `forward` phase of one attempt.
+
+        Args:
+            backend: Backend.
+            build: Function building the outbound request from the committed
+                inbound request.
+            budget_end: `time.monotonic()` value by which forwarding must
+                end.
+            retry_of: Number of the refused attempt that this one retries,
+                if any.
+            refusal_retry: Value of `ctx.refusal_retry` in the hooks; by
+                default, whether the attempt is a retry.
+
+        Returns:
+            The attempt, or `None` if its `forward` step failed or the app's
+            `validate_outbound` rejected its outbound request (recorded as
+            not accepted, reason `forward_plugin_failed` or
+            `invalid_outbound`).
+
+        Raises:
+            PipelineRejected: A plugin rejected the request.
+        """
+        number = len(self.attempt_records) + 1
+        started, started_at = time.monotonic(), _utc_now()
+        reason = None
+        if refusal_retry is None:
+            refusal_retry = retry_of is not None
+        self._refusal_retry = refusal_retry
+        self._retry_requested = False
+        try:
+            outbound = self._run_phase(
+                "forward",
+                build(backend, self.inbound),
+                check=self._check_forward_output,
+                deadline=budget_end,
+                attempt=number,
+            )
+            self._set_via(outbound)
+            if self.host._validate_outbound is not None:
+                try:
+                    self.host._validate_outbound(outbound)
+                except Exception as exc:
+                    logger.warning(
+                        "Outbound request to %s invalid: %s",
+                        backend.id,
+                        describe_error(exc),
+                    )
+                    reason = "invalid_outbound"
+        except _StepFailedError:
+            reason = "forward_plugin_failed"
+        finally:
+            self._refusal_retry = False
+        if reason is not None:
+            self.attempt_records.append(
+                AttemptRecord(
+                    number=number,
+                    backend=backend.id,
+                    url=backend.url,
+                    outcome="not_accepted",
+                    reason=reason,
+                    remote_id=None,
+                    started_at=started_at,
+                    duration_ms=round((time.monotonic() - started) * 1000, 3),
+                    retry_of=retry_of,
+                )
+            )
+            return None
+        return Attempt(
+            self,
+            number=number,
+            outbound=outbound,
+            budget_end=budget_end,
+            retry_of=retry_of,
+            retry_requested=self._retry_requested,
+        )
 
     def respond(self, response: BackendResponse, attempt: int) -> BackendResponse:
         """Run the `response` phase, in reverse step order.
@@ -1949,6 +2098,8 @@ class PipelineRun:
                     ),
                 ),
                 store=self.host.store(alternative.plugin, deadline=call_deadline),
+                phase=phase,
+                refusal_retry=phase == "forward" and self._refusal_retry,
             )
         except Exception as exc:
             execution.outcome = "error"
@@ -2016,6 +2167,8 @@ class PipelineRun:
         if execution.outcome != "ok":
             return execution, None
         self._states[alternative.plugin] = state
+        if ctx.retry_requested:
+            self._retry_requested = True
         execution.changes = self._describe_changes(phase, value, output)
         return execution, output
 

@@ -185,6 +185,9 @@ class AttemptRecord:
         remote_id: Identifier of the resource at the backend, if accepted.
         started_at: RFC 3339 UTC time of the attempt.
         duration_ms: Duration in milliseconds.
+        retry_of: Number of the refused attempt that this one retries at the
+            same backend (cf. `Context.retry_on_refusal()`); `None` if it is
+            no retry.
     """
 
     number: int
@@ -195,3 +198,4 @@ class AttemptRecord:
     remote_id: str | None
     started_at: str
     duration_ms: float
+    retry_of: int | None = None

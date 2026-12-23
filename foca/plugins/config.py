@@ -11,6 +11,7 @@ from pydantic import (
     PositiveFloat,
     PositiveInt,
     SecretStr,
+    StringConstraints,
     field_validator,
     model_validator,
 )
@@ -469,6 +470,11 @@ class PluginDefaultsConfig(_Model):
             at once, as timed out.
         http: Outbound HTTP of plugins (`ctx.http`).
         store: Key-value store of plugins (`ctx.store`).
+        refusal_retry_reasons: Reason codes of refused attempts that are
+            retried once at the same backend without the changes of the
+            plugins that asked for it (`ctx.retry_on_refusal()`); by
+            default, definite refusals of the request's content
+            (`http_400`, `http_413`, `http_422`); `[]` turns retries off.
 
     Attributes:
         timeout: Seconds per alternative and call.
@@ -477,6 +483,8 @@ class PluginDefaultsConfig(_Model):
         workers: Threads that run hooks.
         http: Outbound HTTP of plugins.
         store: Key-value store of plugins.
+        refusal_retry_reasons: Reason codes of refused attempts that are
+            retried.
     """
 
     timeout: PositiveFloat = 10
@@ -485,6 +493,9 @@ class PluginDefaultsConfig(_Model):
     workers: PositiveInt = 8
     http: HttpConfig = HttpConfig()
     store: StoreConfig = StoreConfig()
+    refusal_retry_reasons: list[
+        Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,64}$")]
+    ] = ["http_400", "http_413", "http_422"]
 
 
 class ClientPipelinesConfig(_Model):
