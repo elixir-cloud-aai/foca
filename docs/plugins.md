@@ -944,8 +944,8 @@ def test_contract():
   one instance; `forward` hooks run a second time in each, as in a retry
   of a refused attempt (`ctx.refusal_retry` set). Phases after `request`
   run without the plugin's `request` hook, so a rejected sample hides
-  nothing. Rejecting and `NotApplicable` are fine, except rejections in the `response` phase,
-  which count as errors. Calls of `ctx.record()` beyond its limits raise
+  nothing. Rejecting and `NotApplicable` are fine, except rejections in
+  the `response` phase, which count as errors. Calls of `ctx.record()` beyond its limits raise
   `ValueError`, which fails the call, so the check reports them (records
   larger than `MAX_RECORD_SIZE` are cut when stored, not rejected). The
   engine itself makes sure that hooks can't change `ctx.original`, that
