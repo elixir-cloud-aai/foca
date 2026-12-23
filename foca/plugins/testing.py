@@ -35,7 +35,7 @@ from foca.plugins.base import Plugin, check_plugin_class
 from foca.plugins.checks import default_outbound
 from foca.plugins.config import PluginsConfig
 from foca.plugins.engine import PipelineRun, PluginHost
-from foca.plugins.errors import NoBackendAvailable, PipelineRejected
+from foca.plugins.errors import GatewayError, NoBackendAvailable, PipelineRejected
 from foca.plugins.loader import LoadedPlugin
 from foca.plugins.model import (
     Attachment,
@@ -1199,6 +1199,14 @@ def check_plugin_contract(
     web framework, and that its hooks succeed (or reject, or do not apply)
     on the sample inputs through the engine: once, and with one instance
     from several threads at once.
+    Each of these runs calls `forward` hooks three times: for an attempt,
+    for the retry of a refused attempt (`ctx.refusal_retry` set), and for a
+    later stage (`ctx.stage` set, cf.
+    :py:meth:`PluginHarness.run_forward_stage`) from a snapshot of an
+    accepted first stage whose caller has a token; states that can't be in
+    the snapshot (cf. :py:meth:`foca.plugins.PipelineRun.forward_snapshot`)
+    are problems. All runs share the harness, so they use the canned
+    responses of `http` and the entries of `ctx.store` one after the other.
     Phases after `request` run after the plugin's `request` hook, so that
     they get its `ctx.state`, or without it if it rejected the sample or
     failed, so that this does not hide them; rejections are fine, except in
@@ -1276,6 +1284,16 @@ def check_plugin_contract(
 
 _REFUSAL_RETRY = "refusal retry"
 """Name of the check of `forward` hooks in a retry of a refused attempt."""
+
+_LATER_STAGE = "later stage"
+"""Name of the check of a later stage, from a snapshot of the request."""
+
+_CONTRACT_STAGE = StageInfo(name="contract", number=1)
+"""Stage of the later-stage run of :py:func:`check_plugin_contract`."""
+
+_CONTRACT_TOKEN = "foca-contract-check-token"  # noqa: S105 (not a secret)
+"""Token of the caller of the later-stage run of
+:py:func:`check_plugin_contract`, which no snapshot may hold."""
 
 
 def _check_hooks(
@@ -1373,7 +1391,61 @@ def _check_hooks(
             or (execution.phase == "response" and execution.outcome == "rejected")
         ]
         problems.extend(failed or ([error] if error else []))
+    problems.extend(
+        _check_later_stage(
+            harness, inbound, after["request"], f"{_LATER_STAGE}, {label}"
+        )
+    )
     return problems
+
+
+def _check_later_stage(
+    harness: PluginHarness,
+    inbound: InboundRequest | None,
+    request: bool,
+    where: str,
+) -> list[str]:
+    """Run a later stage from a snapshot, and list what failed.
+
+    Takes the snapshot of an accepted first stage, with a caller that has a
+    token, and runs the `forward` phase for a later stage from it (cf.
+    :py:meth:`PluginHarness.run_forward_stage`), as apps with stages do.
+
+    Args:
+        harness: Harness of the plugin.
+        inbound: Sample inbound request, if any.
+        request: Whether to run the `request` phase first.
+        where: Label of the check, for messages.
+
+    Returns:
+        Problems: states that can't be in a snapshot (e.g., no JSON data, or
+        the caller's token), and failed calls of the stage.
+    """
+    try:
+        harness.run_forward_stage(
+            _CONTRACT_STAGE,
+            inbound=_copy(inbound),
+            principal=make_principal(token=_CONTRACT_TOKEN),
+            request=request,
+        )
+    except (PipelineRejected, NoBackendAvailable):
+        # rejecting is fine; failures of the first stage are reported by the
+        # checks of its phases
+        return []
+    except ValueError as exc:  # from `forward_snapshot()`
+        return [f"forward ({where}): no snapshot for later stages: {exc}"]
+    except GatewayError as exc:  # e.g., `PipelineFailed`, with the stage's run
+        executions = exc.run.executions if exc.run is not None else []
+        failed = [
+            f"{execution.phase} ({where}): outcome {execution.outcome}"
+            f" ({execution.error})"
+            for execution in executions
+            if execution.outcome in FAILED_OUTCOMES
+        ]
+        return failed or [f"forward ({where}): {type(exc).__name__}: {exc}"]
+    except Exception as exc:  # e.g., errors of the harness's app checks
+        return [f"forward ({where}): {type(exc).__name__}: {exc}"]
+    return []
 
 
 def _check_threads(

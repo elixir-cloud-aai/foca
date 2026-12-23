@@ -30,6 +30,18 @@ MAX_SNAPSHOT_STATES_SIZE: Final = 64 * 1024
 """Maximum size of the plugins' states of a snapshot, as compact JSON, in
 bytes."""
 
+StepOrigin = Literal["pipeline", "prepend", "append", "preset", "client"]
+"""Where a step of a snapshot's pipeline comes from: the admin's default
+pipeline (`pipeline`), the admin's frame of chosen pipelines (`prepend`,
+`append`), a preset (`preset`) or the client's own steps (`client`)."""
+
+SOURCE_ORIGINS: Final[dict[str, frozenset[str]]] = {
+    "default": frozenset({"pipeline"}),
+    "preset": frozenset({"prepend", "preset", "append"}),
+    "client": frozenset({"prepend", "client", "append"}),
+}
+"""Origins of the steps that each source of a pipeline may have."""
+
 
 class _Model(BaseModel):
     """Base of the snapshot models: unknown fields are refused."""
@@ -54,14 +66,14 @@ class SnapshotStep(_Model):
 
     Attributes:
         id: Identifier of the step.
-        origin: Where the step comes from (e.g., `pipeline`).
+        origin: Where the step comes from (cf. :py:data:`StepOrigin`).
         alternatives: Alternatives, in order.
         timeout: Seconds per alternative and call.
         on_failure: What happens when all alternatives failed.
     """
 
     id: str
-    origin: str
+    origin: StepOrigin
     alternatives: list[SnapshotAlternative]
     timeout: float = Field(gt=0)
     on_failure: Literal["fail", "skip"]
@@ -79,6 +91,30 @@ class SnapshotPipeline(_Model):
     source: Literal["default", "preset", "client"]
     preset: str | None
     steps: list[SnapshotStep]
+
+    @model_validator(mode="after")
+    def _check_origins(self) -> "SnapshotPipeline":
+        """Check that the steps' origins fit the source of the pipeline.
+
+        The default pipeline has the admin's steps only; a preset or a
+        client's pipeline has its own steps and the admin's frame. Later
+        stages check roles and `client_selectable` by origin, so a stored
+        snapshot with steps of another origin is refused (fail closed).
+
+        Returns:
+            The model.
+
+        Raises:
+            ValueError: A step's origin does not fit the source.
+        """
+        allowed = SOURCE_ORIGINS[self.source]
+        for step in self.steps:
+            if step.origin not in allowed:
+                raise ValueError(
+                    f"Step {step.id!r} has origin {step.origin!r}, which a"
+                    f" pipeline of source {self.source!r} can't have"
+                )
+        return self
 
     @classmethod
     def from_pipeline(cls, pipeline: ResolvedPipeline) -> "SnapshotPipeline":
