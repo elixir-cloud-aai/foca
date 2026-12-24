@@ -1206,11 +1206,11 @@ def check_plugin_contract(
     web framework, and that its hooks succeed (or reject, or do not apply)
     on the sample inputs through the engine: once, and with one instance
     from several threads at once.
-    Each of these runs calls `forward` hooks three times: for an attempt,
-    for the retry of a refused attempt (`ctx.refusal_retry` set), and for a
-    later stage (`ctx.stage` set, cf.
-    :py:meth:`PluginHarness.run_forward_stage`) from a snapshot of an
-    accepted first stage whose caller has a token; states that can't be in
+    Each of these runs calls `forward` hooks several times: for an attempt
+    (also before the `response` phase), for the retry of a refused attempt
+    (`ctx.refusal_retry` set), and for an accepted first stage and a later
+    stage (`ctx.stage` set, cf. :py:meth:`PluginHarness.run_forward_stage`)
+    from its snapshot, whose caller has a token; states that can't be in
     the snapshot (cf. :py:meth:`foca.plugins.PipelineRun.forward_snapshot`)
     are problems. All runs share the harness, so they use the canned
     responses of `http` and the entries of `ctx.store` one after the other.

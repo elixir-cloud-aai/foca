@@ -1042,10 +1042,11 @@ def test_contract():
   without source is a problem too), and hook calls that fail (`error`,
   `invalid_output`, `timeout`) on the sample inputs (`inbound=`,
   `candidates=`, `response=`, `http=`), once and from 20 threads with
-  one instance; `forward` hooks run a second time in each, as in a retry
-  of a refused attempt (`ctx.refusal_retry` set), and a third time for a
-  later stage (`ctx.stage` set), from a snapshot taken after an accepted
-  first stage of a caller with a token: states that can't be in a snapshot
+  one instance; `forward` hooks run several times in each: for an
+  attempt (also before the `response` phase), as in a retry of a refused
+  attempt (`ctx.refusal_retry` set), and for an accepted first stage and
+  a later stage (`ctx.stage` set), from a snapshot of a caller with a
+  token: states that can't be in a snapshot
   (no JSON data, the caller's token, more than 64 KiB) and failed calls
   of the stage are problems too. These extra runs use the canned
   responses of `http=` and the entries of `ctx.store` as the others do, so
