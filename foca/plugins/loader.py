@@ -364,7 +364,7 @@ def load_plugins(
     """
     loaded: dict[str, LoadedPlugin] = {}
     try:
-        for plugin_id, available, entry_point, cls, distribution, version in _resolve(
+        for plugin_id, available, entry_point, cls, dist_name, version in _resolve(
             conf, api, find_entry_points
         ):
             try:
@@ -386,7 +386,7 @@ def load_plugins(
                 id=plugin_id,
                 cls=cls,
                 instance=cls(plugin_id, config),
-                distribution=distribution,
+                distribution=dist_name,
                 version=version,
                 entry_point=entry_point.value,
                 record_digest=_record_digest(entry_point),
@@ -395,7 +395,7 @@ def load_plugins(
             logger.info(
                 "Plugin %s loaded (%s %s)",
                 plugin_id,
-                distribution or "?",
+                dist_name or "?",
                 version or "?",
             )
     except BaseException:

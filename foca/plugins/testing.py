@@ -35,7 +35,14 @@ from foca.plugins.base import Plugin, check_plugin_class
 from foca.plugins.checks import default_outbound
 from foca.plugins.config import PluginsConfig
 from foca.plugins.engine import PipelineRun, PluginHost
-from foca.plugins.errors import NoBackendAvailable, PipelineRejected
+from foca.plugins.errors import (
+    GatewayError,
+    InvalidSelection,
+    InvalidVia,
+    LoopDetected,
+    NoBackendAvailable,
+    PipelineRejected,
+)
 from foca.plugins.loader import LoadedPlugin
 from foca.plugins.model import (
     Attachment,
@@ -1199,6 +1206,14 @@ def check_plugin_contract(
     web framework, and that its hooks succeed (or reject, or do not apply)
     on the sample inputs through the engine: once, and with one instance
     from several threads at once.
+    Each of these runs calls `forward` hooks several times: for an attempt
+    (also before the `response` phase), for the retry of a refused attempt
+    (`ctx.refusal_retry` set), and for an accepted first stage and a later
+    stage (`ctx.stage` set, cf. :py:meth:`PluginHarness.run_forward_stage`)
+    from its snapshot, whose caller has a token; states that can't be in
+    the snapshot (cf. :py:meth:`foca.plugins.PipelineRun.forward_snapshot`)
+    are problems. All runs share the harness, so they use the canned
+    responses of `http` and the entries of `ctx.store` one after the other.
     Phases after `request` run after the plugin's `request` hook, so that
     they get its `ctx.state`, or without it if it rejected the sample or
     failed, so that this does not hide them; rejections are fine, except in
@@ -1276,6 +1291,16 @@ def check_plugin_contract(
 
 _REFUSAL_RETRY = "refusal retry"
 """Name of the check of `forward` hooks in a retry of a refused attempt."""
+
+_LATER_STAGE = "later stage"
+"""Name of the check of a later stage, from a snapshot of the request."""
+
+_CONTRACT_STAGE = StageInfo(name="contract", number=1)
+"""Stage of the later-stage run of :py:func:`check_plugin_contract`."""
+
+_CONTRACT_TOKEN = "foca-contract-check-token"  # noqa: S105 (not a secret)
+"""Token of the caller of the later-stage run of
+:py:func:`check_plugin_contract`, which no snapshot may hold."""
 
 
 def _check_hooks(
@@ -1373,7 +1398,122 @@ def _check_hooks(
             or (execution.phase == "response" and execution.outcome == "rejected")
         ]
         problems.extend(failed or ([error] if error else []))
+    problems.extend(
+        _check_later_stage(
+            harness, inbound, after["request"], f"{_LATER_STAGE}, {label}"
+        )
+    )
     return problems
+
+
+def _check_later_stage(
+    harness: PluginHarness,
+    inbound: InboundRequest | None,
+    request: bool,
+    where: str,
+) -> list[str]:
+    """Run a later stage from a snapshot, and list what failed.
+
+    Takes the snapshot of an accepted first stage, with a caller that has a
+    token, and runs the `forward` phase for a later stage from it (cf.
+    :py:meth:`PluginHarness.run_forward_stage`), as apps with stages do.
+
+    Args:
+        harness: Harness of the plugin.
+        inbound: Sample inbound request, if any.
+        request: Whether to run the `request` phase first.
+        where: Label of the check, for messages.
+
+    Returns:
+        Problems: states that can't be in a snapshot (e.g., no JSON data, or
+        the caller's token), and failed calls of the stage.
+    """
+    backend = make_backend()
+    taken = _stage_snapshot(harness, inbound, request, backend, where)
+    if isinstance(taken, list):
+        return taken
+    snapshot, payload = taken
+    try:
+        harness.host.forward_stage(snapshot, backend, payload, _CONTRACT_STAGE)
+    except PipelineRejected:
+        return []
+    except GatewayError as exc:  # e.g., `PipelineFailed`, with the stage's run
+        return _failed_calls(exc, where)
+    except Exception as exc:  # e.g., errors of the harness's app checks
+        return [f"forward ({where}): {type(exc).__name__}: {exc}"]
+    return []
+
+
+def _stage_snapshot(
+    harness: PluginHarness,
+    inbound: InboundRequest | None,
+    request: bool,
+    backend: Backend,
+    where: str,
+) -> tuple[ForwardSnapshot, Any] | list[str]:
+    """Run an accepted first stage, and take its snapshot as stored.
+
+    Args:
+        harness: Harness of the plugin.
+        inbound: Sample inbound request, if any.
+        request: Whether to run the `request` phase first.
+        backend: Backend of the first stage.
+        where: Label of the check, for messages.
+
+    Returns:
+        The snapshot and the payload after the `request` phase; or the
+        problems if there is none (none for rejections, failures of the
+        first stage's `forward` step and errors of the sample inputs, which
+        the checks of the first stage's phases report).
+    """
+    try:
+        run = harness._started(
+            _copy(inbound), make_principal(token=_CONTRACT_TOKEN), request
+        )
+        for attempt in run.attempts([backend]):
+            attempt.succeeded(make_response(), remote_id="remote-1")
+            break
+    except (PipelineRejected, InvalidSelection, LoopDetected, InvalidVia):
+        return []
+    except NoBackendAvailable as exc:
+        # failed calls of this caller only (e.g., hooks that need a token);
+        # without any, the checks of the first stage's phases report it
+        return _failed_calls(exc, where, fallback=False)
+    except GatewayError as exc:  # e.g., `PipelineFailed` with this caller
+        return _failed_calls(exc, where)
+    try:
+        snapshot = ForwardSnapshot.model_validate_json(
+            run.forward_snapshot().model_dump_json()
+        )
+    except ValueError as exc:
+        return [f"forward ({where}): no snapshot for later stages: {exc}"]
+    return snapshot, copy.deepcopy(run.inbound.payload)
+
+
+def _failed_calls(
+    error: GatewayError, where: str, *, fallback: bool = True
+) -> list[str]:
+    """List the failed calls of a gateway error's run.
+
+    Args:
+        error: Gateway error, e.g., `PipelineFailed`.
+        where: Label of the check, for messages.
+        fallback: Whether to name the error itself if its run has no
+            failed call (or it has no run).
+
+    Returns:
+        Problems: the failed calls of the error's run, or the error itself
+        if it has no failed call and `fallback` is set.
+    """
+    executions = error.run.executions if error.run is not None else []
+    failed = [
+        f"{execution.phase} ({where}): outcome {execution.outcome} ({execution.error})"
+        for execution in executions
+        if execution.outcome in FAILED_OUTCOMES
+    ]
+    if failed or not fallback:
+        return failed
+    return [f"{where}: {type(error).__name__}: {error}"]
 
 
 def _check_threads(
