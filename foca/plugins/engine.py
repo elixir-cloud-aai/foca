@@ -958,13 +958,7 @@ class PluginHost:
             TypeError: `tags` is not given for an API other than those of
                 :py:data:`PAYLOAD_TAG_APIS`.
         """
-        own = len(f", 1.1 {self.gateway_id}") if self.gateway_id is not None else 0
-        if len(inbound.headers.get("Via", "")) > MAX_VIA_LENGTH - own:
-            raise InvalidVia(f"Via header longer than {MAX_VIA_LENGTH} characters")
-        if self.gateway_id is not None and self.gateway_id.lower() in _via_names(
-            inbound.headers
-        ):
-            raise LoopDetected(f"Request already passed gateway {self.gateway_id}")
+        self._check_via(inbound.headers)
         if tags is _FROM_PAYLOAD:
             if self.api not in PAYLOAD_TAG_APIS:
                 raise TypeError(f"Pass the tags of {self.api} requests: start(tags=)")
@@ -1189,9 +1183,16 @@ class PluginHost:
         (`ctx.request_id`, `ctx.task_id`), the caller without token and
         claims (`ctx.principal`), the payload as `ctx.original`, and their
         plugin's state from the snapshot (a copy per call: changes are not
-        kept beyond the stage). Plugins that are no longer loaded, or whose
-        parameters are no longer valid, are left out, as when pipelines
-        are resolved. The engine sets the `Via` header and the app's
+        kept beyond the stage). Alternatives whose plugin is no longer
+        loaded, whose parameters are no longer valid, or, in the steps of a
+        preset or the client's own steps, that the plugin's `roles` (for
+        the caller's roles at the time of the request) or, for the client's
+        own steps, `client_selectable` no longer allow, are dropped from
+        the stage (cf. :py:meth:`_restore_steps`): unlike at request time,
+        where such parameters raise and such a preset or client pipeline is
+        refused as a whole, only that alternative is left out, and a step
+        that may be skipped and has no alternative left is dropped with a
+        warning. The engine sets the `Via` header and the app's
         `validate_outbound` checks the result; the app adds the backend's
         credentials.
 
@@ -1260,16 +1261,30 @@ class PluginHost:
         )
         if choice is not None:
             raise InvalidSelection(choice, run=run)
-        own = len(f", 1.1 {self.gateway_id}") if self.gateway_id is not None else 0
-        if len(snapshot.via or "") > MAX_VIA_LENGTH - own:
-            raise InvalidVia(f"Via header longer than {MAX_VIA_LENGTH} characters")
-        if self.gateway_id is not None and self.gateway_id.lower() in _via_names(
-            run.inbound.headers
-        ):
-            raise LoopDetected(f"Request already passed gateway {self.gateway_id}")
+        self._check_via(run.inbound.headers)
         if failed is not None:
             raise PipelineFailed(failed, run=run)
         return run._forward_stage(backend, method, path)
+
+    def _check_via(self, headers: Mapping[str, str]) -> None:
+        """Check the `Via` header of a request for its length and loops.
+
+        Args:
+            headers: Headers of the inbound request.
+
+        Raises:
+            InvalidVia: The `Via` header is so long that the outbound one,
+                with this gateway's entry, would be longer than
+                :py:data:`MAX_VIA_LENGTH` characters.
+            LoopDetected: The `Via` header names this gateway.
+        """
+        own = len(f", 1.1 {self.gateway_id}") if self.gateway_id is not None else 0
+        if len(headers.get("Via", "")) > MAX_VIA_LENGTH - own:
+            raise InvalidVia(f"Via header longer than {MAX_VIA_LENGTH} characters")
+        if self.gateway_id is not None and self.gateway_id.lower() in _via_names(
+            headers
+        ):
+            raise LoopDetected(f"Request already passed gateway {self.gateway_id}")
 
     def _check_stage_choice(
         self, source: str, preset: str | None, principal: Principal
@@ -1308,16 +1323,18 @@ class PluginHost:
         """Resolve the steps of a snapshot with the loaded plugins.
 
         Unlike :py:meth:`resolve_steps`, which fails at startup or for the
-        client, invalid parameters (e.g., after a plugin's update) and
-        errors of `check_params` leave the alternative out, as a failing
-        alternative would be.
+        client, plugins that are no longer loaded, invalid parameters
+        (e.g., after a plugin's update) and errors of `check_params` leave
+        the alternative out, as a failing alternative would be.
 
         Plugins of the steps of a preset or of the client's own steps must
         still be allowed for the caller's roles (at the time of the
         request), and plugins of the client's own steps still be selectable
-        by clients, as when the request came; otherwise, they are left out
-        too. The admin's steps (`pipeline`, `prepend`, `append`) are not
-        checked for roles, as when pipelines are resolved.
+        by clients; otherwise, the alternative is left out too, unlike at
+        request time, where such a preset or client pipeline is refused as
+        a whole. A step that may be skipped and has no alternative left is
+        dropped with a warning. The admin's steps (`pipeline`, `prepend`,
+        `append`) are not checked for roles, as at request time.
 
         Args:
             steps: Steps of the snapshot.

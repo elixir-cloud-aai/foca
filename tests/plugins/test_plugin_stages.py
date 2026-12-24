@@ -40,7 +40,9 @@ from foca.plugins.engine import NoBackendAvailable, PipelineRun
 from foca.plugins.loader import load_plugins
 from foca.plugins.stages import MAX_SNAPSHOT_STATES_SIZE, json_state
 from foca.plugins.testing import (
+    ContractViolation,
     PluginHarness,
+    check_plugin_contract,
     fake_entry_points,
     make_inbound,
     make_response,
@@ -1056,6 +1058,7 @@ def test_forward_stage_rechecks_choice(
     data = snapshot_of(make_host(["test.stage"])).model_dump(mode="json")
     data["pipeline"]["source"] = source
     data["pipeline"]["preset"] = "p" if source == "preset" else None
+    data["pipeline"]["steps"][0]["origin"] = source
     snapshot = ForwardSnapshot.model_validate(data)
     host = make_host(["test.stage"], client_pipelines=client_pipelines, presets=PRESETS)
     with pytest.raises(InvalidSelection) as info:
@@ -1068,6 +1071,7 @@ def test_forward_stage_refuses_removed_preset() -> None:
     data = snapshot_of(make_host(["test.stage"])).model_dump(mode="json")
     data["pipeline"]["source"] = "preset"
     data["pipeline"]["preset"] = "gone"
+    data["pipeline"]["steps"][0]["origin"] = "preset"
     snapshot = ForwardSnapshot.model_validate(data)
     host = make_host(["test.stage"], client_pipelines=ENABLED, presets=PRESETS)
     with pytest.raises(InvalidSelection, match="Preset"):
@@ -1154,3 +1158,213 @@ def test_snapshot_refuses_params_that_change_type() -> None:
         pytest.raises(ValueError, match="change in JSON"),
     ):
         harness.run_forward_stage(STAGE)
+
+
+# Origins of the snapshot's steps (L1 of the 0.25.0 pre-release review)
+
+
+@pytest.mark.parametrize("origin", ["bogus", "Client", "PIPELINE", ""])
+def test_snapshot_model_refuses_unknown_origin(origin: str) -> None:
+    """Stored steps with an origin that FOCA never writes are refused."""
+    data = snapshot_of(make_host(["test.stage"])).model_dump(mode="json")
+    data["pipeline"]["steps"][0]["origin"] = origin
+    with pytest.raises(ValidationError, match="origin"):
+        ForwardSnapshot.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    ("source", "origin"),
+    [
+        ("default", "prepend"),
+        ("default", "append"),
+        ("default", "preset"),
+        ("default", "client"),
+        ("preset", "pipeline"),
+        ("preset", "client"),
+        ("client", "pipeline"),
+        ("client", "preset"),
+    ],
+)
+def test_snapshot_model_refuses_origin_of_other_source(
+    source: str, origin: str
+) -> None:
+    """Steps must come from the snapshot's source (or the admin's frame)."""
+    data = snapshot_of(make_host(["test.stage"])).model_dump(mode="json")
+    data["pipeline"]["source"] = source
+    data["pipeline"]["preset"] = "p" if source == "preset" else None
+    data["pipeline"]["steps"][0]["origin"] = origin
+    with pytest.raises(ValidationError, match="origin"):
+        ForwardSnapshot.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    ("source", "origins"),
+    [
+        ("default", ["pipeline"]),
+        ("preset", ["prepend", "preset", "append"]),
+        ("client", ["prepend", "client", "append"]),
+    ],
+)
+def test_snapshot_model_accepts_origins_of_source(
+    source: str, origins: list[str]
+) -> None:
+    """Steps of the snapshot's source and the admin's frame are accepted."""
+    data = snapshot_of(make_host(["test.stage"])).model_dump(mode="json")
+    step = data["pipeline"]["steps"][0]
+    data["pipeline"]["source"] = source
+    data["pipeline"]["preset"] = "p" if source == "preset" else None
+    data["pipeline"]["steps"] = [
+        {**step, "id": f"s{index}", "origin": origin}
+        for index, origin in enumerate(origins)
+    ]
+    snapshot = ForwardSnapshot.model_validate(data)
+    assert [s.origin for s in snapshot.pipeline.steps] == origins
+
+
+def test_forward_stage_drops_alternative_no_longer_allowed(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A preset's skippable step whose plugin roles no longer allow is dropped.
+
+    Unlike at request time, where the preset would be refused as a whole.
+    """
+    host = make_host(
+        ["test.stage", {"plugin": "test.first-only", "on_failure": "skip"}]
+    )
+    data = snapshot_of(host).model_dump(mode="json")
+    data["pipeline"]["source"] = "preset"
+    data["pipeline"]["preset"] = "p"
+    for step in data["pipeline"]["steps"]:
+        step["origin"] = "preset"
+    preset = ForwardSnapshot.model_validate(data)
+    others = make_host(
+        ["test.stage"],
+        client_pipelines=ENABLED,
+        presets=PRESETS,
+        settings={"test.first-only": {"roles": ["others"]}},
+    )
+    outbound = others.forward_stage(preset, BACKEND, {}, STAGE)
+    assert outbound.payload == {"resolved": "default"}
+    assert "no longer allowed" in caplog.text
+    assert "has no plugin left; dropped" in caplog.text
+
+
+# Contract check of later stages (L7 of the 0.25.0 pre-release review)
+
+
+@pytest.mark.parametrize("plugin", [StagePlugin, FirstStageOnly, LaterRejecter])
+def test_contract_runs_later_stage(plugin: type[Plugin[Any, Any]]) -> None:
+    """Plugins that work in later stages, or reject them, meet the contract."""
+    check_plugin_contract(plugin, threads=2)
+
+
+@pytest.mark.parametrize(
+    ("plugin", "problem"),
+    [
+        (TupleKeeper, "State of plugin test.plugin is no JSON data"),
+        (TokenKeeper, "holds the caller's token"),
+        (BigKeeper, "exceed"),
+        (LaterFailer, "forward (later stage, once): outcome error"),
+        (LaterFailer, "forward (later stage, threads): outcome error"),
+    ],
+)
+def test_contract_reports_later_stage_problems(
+    plugin: type[Plugin[Any, Any]], problem: str
+) -> None:
+    """States that can't be in a snapshot and failing stages break the contract.
+
+    Regression test: a plugin keeping a tuple in `ctx.state` passed the
+    contract check, but no app could take a snapshot for later stages.
+    """
+    with pytest.raises(ContractViolation) as info:
+        check_plugin_contract(plugin, threads=2)
+    assert any(problem in item for item in info.value.problems), info.value.problems
+    later = [item for item in info.value.problems if "later stage" in item]
+    assert later, info.value.problems
+
+
+def test_contract_reports_other_stage_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Errors of a later stage that are no gateway errors are problems too."""
+
+    def fail(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("validate_outbound refused")
+
+    monkeypatch.setattr(PluginHost, "forward_stage", fail)
+    with pytest.raises(ContractViolation) as info:
+        check_plugin_contract(StagePlugin, threads=1)
+    assert info.value.problems == [
+        "forward (later stage, once): RuntimeError: validate_outbound refused",
+        "forward (later stage, threads): RuntimeError: validate_outbound refused",
+    ]
+
+
+class TokenOnlyFailer(Plugin[EmptyModel, EmptyModel]):
+    """Fail in the request phase for callers with a token."""
+
+    def on_request(self, request: InboundRequest, ctx: Context) -> None:
+        """Fail for callers with a token.
+
+        Args:
+            request: Inbound request.
+            ctx: Context.
+
+        Raises:
+            RuntimeError: The caller has a token.
+        """
+        if ctx.principal.token is not None:
+            raise RuntimeError("fails with a token")
+
+
+def test_contract_reports_first_stage_failure_of_later_stage_run() -> None:
+    """A required step failing before the snapshot is a problem, not a crash.
+
+    Regression test: `PipelineFailed` of the first stage of the later-stage
+    run escaped `check_plugin_contract`.
+    """
+    with pytest.raises(ContractViolation) as info:
+        check_plugin_contract(TokenOnlyFailer, threads=1)
+    assert any(
+        item.startswith("request (later stage, once): outcome error")
+        for item in info.value.problems
+    ), info.value.problems
+
+
+class TokenOnlyForwardFailer(Plugin[EmptyModel, EmptyModel]):
+    """Fail in the forward phase for callers with a token."""
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Fail for callers with a token.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+
+        Raises:
+            RuntimeError: The caller has a token.
+        """
+        if ctx.principal.token is not None:
+            raise RuntimeError("fails with a token")
+
+
+def test_contract_reports_first_stage_forward_failure_of_later_stage_run() -> None:
+    """A forward hook failing only in the later-stage run's first stage counts."""
+    with pytest.raises(ContractViolation) as info:
+        check_plugin_contract(TokenOnlyForwardFailer, threads=1)
+    assert info.value.problems == [
+        "forward (later stage, once): outcome error (RuntimeError)",
+        "forward (later stage, threads): outcome error (RuntimeError)",
+    ]
+
+
+def test_contract_names_gateway_errors_without_failed_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Gateway errors of a stage without failed calls are named as such."""
+
+    def fail(*args: Any, **kwargs: Any) -> None:
+        raise PipelineFailed("s")
+
+    monkeypatch.setattr(PluginHost, "forward_stage", fail)
+    with pytest.raises(ContractViolation) as info:
+        check_plugin_contract(StagePlugin, threads=1)
+    assert info.value.problems[0].startswith("later stage, once: PipelineFailed")
