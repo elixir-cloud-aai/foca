@@ -1428,13 +1428,14 @@ def _check_later_stage(
         Problems: states that can't be in a snapshot (e.g., no JSON data, or
         the caller's token), and failed calls of the stage.
     """
+    backend = make_backend()
     try:
-        harness.run_forward_stage(
-            _CONTRACT_STAGE,
-            inbound=_copy(inbound),
-            principal=make_principal(token=_CONTRACT_TOKEN),
-            request=request,
+        run = harness._started(
+            _copy(inbound), make_principal(token=_CONTRACT_TOKEN), request
         )
+        for attempt in run.attempts([backend]):
+            attempt.succeeded(make_response(), remote_id="remote-1")
+            break
     except (
         PipelineRejected,
         NoBackendAvailable,
@@ -1446,8 +1447,17 @@ def _check_later_stage(
         # sample inputs (e.g., invalid tags) are reported by the checks of
         # the first stage's phases
         return []
-    except ValueError as exc:  # from `forward_snapshot()`
+    try:
+        snapshot = ForwardSnapshot.model_validate_json(
+            run.forward_snapshot().model_dump_json()
+        )  # as stored
+    except ValueError as exc:
         return [f"forward ({where}): no snapshot for later stages: {exc}"]
+    payload = copy.deepcopy(run.inbound.payload)
+    try:
+        harness.host.forward_stage(snapshot, backend, payload, _CONTRACT_STAGE)
+    except PipelineRejected:
+        return []
     except GatewayError as exc:  # e.g., `PipelineFailed`, with the stage's run
         executions = exc.run.executions if exc.run is not None else []
         failed = [

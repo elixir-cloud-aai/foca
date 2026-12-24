@@ -1266,8 +1266,9 @@ send(outbound)  # with the backend's credentials, as for an attempt
   `client_selectable` by the steps' origins (not for the admin's steps:
   `pipeline`, `prepend`, `append`), and use the caller's roles and the
   plugins' states as stored. The check of the origins refuses snapshots
-  that FOCA never writes, but it is no protection against changes. Keeping stored snapshots from being changed
-  is the app's job (storage that users can't write to). Apps that store
+  that FOCA never writes, but it is no protection against changes.
+  Keeping stored snapshots from being changed is the app's job (storage
+  that users can't write to). Apps that store
   them where that is not certain should sign them, for example with an
   HMAC over the snapshot's canonical JSON with a key of the app, and refuse
   snapshots whose signature doesn't match.

@@ -1281,3 +1281,18 @@ def test_contract_reports_later_stage_problems(
     assert any(problem in item for item in info.value.problems), info.value.problems
     later = [item for item in info.value.problems if "later stage" in item]
     assert later, info.value.problems
+
+
+def test_contract_reports_other_stage_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Errors of a later stage that are no gateway errors are problems too."""
+
+    def fail(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("validate_outbound refused")
+
+    monkeypatch.setattr(PluginHost, "forward_stage", fail)
+    with pytest.raises(ContractViolation) as info:
+        check_plugin_contract(StagePlugin, threads=1)
+    assert info.value.problems == [
+        "forward (later stage, once): RuntimeError: validate_outbound refused",
+        "forward (later stage, threads): RuntimeError: validate_outbound refused",
+    ]
