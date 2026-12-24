@@ -1429,6 +1429,43 @@ def _check_later_stage(
         the caller's token), and failed calls of the stage.
     """
     backend = make_backend()
+    taken = _stage_snapshot(harness, inbound, request, backend, where)
+    if isinstance(taken, list):
+        return taken
+    snapshot, payload = taken
+    try:
+        harness.host.forward_stage(snapshot, backend, payload, _CONTRACT_STAGE)
+    except PipelineRejected:
+        return []
+    except GatewayError as exc:  # e.g., `PipelineFailed`, with the stage's run
+        return _failed_calls(exc, where)
+    except Exception as exc:  # e.g., errors of the harness's app checks
+        return [f"forward ({where}): {type(exc).__name__}: {exc}"]
+    return []
+
+
+def _stage_snapshot(
+    harness: PluginHarness,
+    inbound: InboundRequest | None,
+    request: bool,
+    backend: Backend,
+    where: str,
+) -> tuple[ForwardSnapshot, Any] | list[str]:
+    """Run an accepted first stage, and take its snapshot as stored.
+
+    Args:
+        harness: Harness of the plugin.
+        inbound: Sample inbound request, if any.
+        request: Whether to run the `request` phase first.
+        backend: Backend of the first stage.
+        where: Label of the check, for messages.
+
+    Returns:
+        The snapshot and the payload after the `request` phase; or the
+        problems if there is none (none for rejections, failures of the
+        first stage's `forward` step and errors of the sample inputs, which
+        the checks of the first stage's phases report).
+    """
     try:
         run = harness._started(
             _copy(inbound), make_principal(token=_CONTRACT_TOKEN), request
@@ -1443,33 +1480,36 @@ def _check_later_stage(
         LoopDetected,
         InvalidVia,
     ):
-        # rejecting is fine; failures of the first stage and errors of the
-        # sample inputs (e.g., invalid tags) are reported by the checks of
-        # the first stage's phases
         return []
+    except GatewayError as exc:  # e.g., `PipelineFailed` with this caller
+        return _failed_calls(exc, where)
     try:
         snapshot = ForwardSnapshot.model_validate_json(
             run.forward_snapshot().model_dump_json()
-        )  # as stored
+        )
     except ValueError as exc:
         return [f"forward ({where}): no snapshot for later stages: {exc}"]
-    payload = copy.deepcopy(run.inbound.payload)
-    try:
-        harness.host.forward_stage(snapshot, backend, payload, _CONTRACT_STAGE)
-    except PipelineRejected:
-        return []
-    except GatewayError as exc:  # e.g., `PipelineFailed`, with the stage's run
-        executions = exc.run.executions if exc.run is not None else []
-        failed = [
-            f"{execution.phase} ({where}): outcome {execution.outcome}"
-            f" ({execution.error})"
-            for execution in executions
-            if execution.outcome in FAILED_OUTCOMES
-        ]
-        return failed or [f"forward ({where}): {type(exc).__name__}: {exc}"]
-    except Exception as exc:  # e.g., errors of the harness's app checks
-        return [f"forward ({where}): {type(exc).__name__}: {exc}"]
-    return []
+    return snapshot, copy.deepcopy(run.inbound.payload)
+
+
+def _failed_calls(error: GatewayError, where: str) -> list[str]:
+    """List the failed calls of a gateway error's run.
+
+    Args:
+        error: Gateway error, e.g., `PipelineFailed`.
+        where: Label of the check, for messages.
+
+    Returns:
+        Problems: the failed calls of the error's run, or the error itself
+        if it has no run or no failed call.
+    """
+    executions = error.run.executions if error.run is not None else []
+    failed = [
+        f"{execution.phase} ({where}): outcome {execution.outcome} ({execution.error})"
+        for execution in executions
+        if execution.outcome in FAILED_OUTCOMES
+    ]
+    return failed or [f"forward ({where}): {type(error).__name__}: {error}"]
 
 
 def _check_threads(

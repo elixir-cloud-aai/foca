@@ -1296,3 +1296,34 @@ def test_contract_reports_other_stage_errors(monkeypatch: pytest.MonkeyPatch) ->
         "forward (later stage, once): RuntimeError: validate_outbound refused",
         "forward (later stage, threads): RuntimeError: validate_outbound refused",
     ]
+
+
+class TokenOnlyFailer(Plugin[EmptyModel, EmptyModel]):
+    """Fail in the request phase for callers with a token."""
+
+    def on_request(self, request: InboundRequest, ctx: Context) -> None:
+        """Fail for callers with a token.
+
+        Args:
+            request: Inbound request.
+            ctx: Context.
+
+        Raises:
+            RuntimeError: The caller has a token.
+        """
+        if ctx.principal.token is not None:
+            raise RuntimeError("fails with a token")
+
+
+def test_contract_reports_first_stage_failure_of_later_stage_run() -> None:
+    """A required step failing before the snapshot is a problem, not a crash.
+
+    Regression test: `PipelineFailed` of the first stage of the later-stage
+    run escaped `check_plugin_contract`.
+    """
+    with pytest.raises(ContractViolation) as info:
+        check_plugin_contract(TokenOnlyFailer, threads=1)
+    assert any(
+        item.startswith("request (later stage, once): outcome error")
+        for item in info.value.problems
+    ), info.value.problems
