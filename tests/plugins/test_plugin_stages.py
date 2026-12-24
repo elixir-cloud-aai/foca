@@ -1327,3 +1327,44 @@ def test_contract_reports_first_stage_failure_of_later_stage_run() -> None:
         item.startswith("request (later stage, once): outcome error")
         for item in info.value.problems
     ), info.value.problems
+
+
+class TokenOnlyForwardFailer(Plugin[EmptyModel, EmptyModel]):
+    """Fail in the forward phase for callers with a token."""
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Fail for callers with a token.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+
+        Raises:
+            RuntimeError: The caller has a token.
+        """
+        if ctx.principal.token is not None:
+            raise RuntimeError("fails with a token")
+
+
+def test_contract_reports_first_stage_forward_failure_of_later_stage_run() -> None:
+    """A forward hook failing only in the later-stage run's first stage counts."""
+    with pytest.raises(ContractViolation) as info:
+        check_plugin_contract(TokenOnlyForwardFailer, threads=1)
+    assert info.value.problems == [
+        "forward (later stage, once): outcome error (RuntimeError)",
+        "forward (later stage, threads): outcome error (RuntimeError)",
+    ]
+
+
+def test_contract_names_gateway_errors_without_failed_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Gateway errors of a stage without failed calls are named as such."""
+
+    def fail(*args: Any, **kwargs: Any) -> None:
+        raise PipelineFailed("s")
+
+    monkeypatch.setattr(PluginHost, "forward_stage", fail)
+    with pytest.raises(ContractViolation) as info:
+        check_plugin_contract(StagePlugin, threads=1)
+    assert info.value.problems[0].startswith("later stage, once: PipelineFailed")

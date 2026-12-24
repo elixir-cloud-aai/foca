@@ -1473,14 +1473,12 @@ def _stage_snapshot(
         for attempt in run.attempts([backend]):
             attempt.succeeded(make_response(), remote_id="remote-1")
             break
-    except (
-        PipelineRejected,
-        NoBackendAvailable,
-        InvalidSelection,
-        LoopDetected,
-        InvalidVia,
-    ):
+    except (PipelineRejected, InvalidSelection, LoopDetected, InvalidVia):
         return []
+    except NoBackendAvailable as exc:
+        # failed calls of this caller only (e.g., hooks that need a token);
+        # without any, the checks of the first stage's phases report it
+        return _failed_calls(exc, where, fallback=False)
     except GatewayError as exc:  # e.g., `PipelineFailed` with this caller
         return _failed_calls(exc, where)
     try:
@@ -1492,16 +1490,20 @@ def _stage_snapshot(
     return snapshot, copy.deepcopy(run.inbound.payload)
 
 
-def _failed_calls(error: GatewayError, where: str) -> list[str]:
+def _failed_calls(
+    error: GatewayError, where: str, *, fallback: bool = True
+) -> list[str]:
     """List the failed calls of a gateway error's run.
 
     Args:
         error: Gateway error, e.g., `PipelineFailed`.
         where: Label of the check, for messages.
+        fallback: Whether to name the error itself if its run has no
+            failed call (or it has no run).
 
     Returns:
         Problems: the failed calls of the error's run, or the error itself
-        if it has no run or no failed call.
+        if it has no failed call and `fallback` is set.
     """
     executions = error.run.executions if error.run is not None else []
     failed = [
@@ -1509,7 +1511,9 @@ def _failed_calls(error: GatewayError, where: str) -> list[str]:
         for execution in executions
         if execution.outcome in FAILED_OUTCOMES
     ]
-    return failed or [f"forward ({where}): {type(error).__name__}: {error}"]
+    if failed or not fallback:
+        return failed
+    return [f"{where}: {type(error).__name__}: {error}"]
 
 
 def _check_threads(
