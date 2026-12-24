@@ -1263,8 +1263,10 @@ send(outbound)  # with the backend's credentials, as for an attempt
   `client`, and the admin's `prepend` and `append` steps), with
   `pydantic.ValidationError`: apps treat it as missing.
 - FOCA trusts a valid snapshot: later stages check roles and
-  `client_selectable` by the steps' origins, and use the caller's roles and
-  the plugins' states as stored. Keeping stored snapshots from being changed
+  `client_selectable` by the steps' origins (not for the admin's steps:
+  `pipeline`, `prepend`, `append`), and use the caller's roles and the
+  plugins' states as stored. The check of the origins refuses snapshots
+  that FOCA never writes, but it is no protection against changes. Keeping stored snapshots from being changed
   is the app's job (storage that users can't write to). Apps that store
   them where that is not certain should sign them, for example with an
   HMAC over the snapshot's canonical JSON with a key of the app, and refuse
@@ -1290,11 +1292,13 @@ send(outbound)  # with the backend's credentials, as for an attempt
   is not retried at another backend, and the app decides what a failed
   stage means for the resource.
 - A stage that succeeds returns only the outbound request, not its run:
-  the executions and annotations of a later stage are available only on
-  failure (`error.run`), and `run.provenance()` of the request doesn't
-  include them. Apps that need the provenance of later stages (for
-  example, which hooks changed a stage's inputs) record it themselves for
-  now ([foca#883](https://github.com/elixir-cloud-aai/foca/issues/883)).
+  FOCA keeps no record of the hooks of a successful later stage. Their
+  executions and annotations are available only on failure (`error.run`),
+  and `run.provenance()` of the request doesn't include them. Apps that
+  need the provenance of later stages record what they can themselves for
+  now, for example the stage's payload as passed and the outbound
+  request's payload, with the snapshot's resolved pipeline
+  ([foca#883](https://github.com/elixir-cloud-aai/foca/issues/883)).
 
 ## Provenance
 
