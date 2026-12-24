@@ -388,7 +388,7 @@ jobs:
           fi
           echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
       - name: Scan image
-        uses: elixir-cloud-aai/.github/actions/scan-image@bf3840c9c072aaf37d6cafe199aaa1994087d1ef # v1.2.0
+        uses: elixir-cloud-aai/.github/actions/scan-image@dcd7fa1486ed33b3d7f680d00510de71bfbfb82e # v1.3.0
         with:
           image: ${{ env.IMAGE_NAME }}@${{ steps.digest.outputs.digest }}
           category: release-py${{ matrix.python-version }}
@@ -489,7 +489,7 @@ jobs:
           # No artifact metadata storage record (needs another permission)
           create-storage-record: false
       - name: Install cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       # The signature covers the digest, and so every tag of it
       - name: Sign image
         env:
