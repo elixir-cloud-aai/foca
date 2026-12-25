@@ -1366,8 +1366,8 @@ data for the app to store with its resource (e.g., the task):
   alternatives left out of the stage (`step`, `plugin` and `reason`:
   `not_loaded`, `not_allowed`, `invalid_params` or `check_failed`) and the
   steps without alternatives left (`step` and `reason`:
-  `no_alternative_left`), in order; the first stage's record has no
-  `stage`.
+  `no_alternative_left`), in order, for all steps also when the stage
+  fails; the first stage's record has no `stage`.
 
 Records hold no IP addresses, tokens, header values or claims, and hashes
 leave out credentials, client addresses (`Forwarded`, `X-Forwarded-For`,

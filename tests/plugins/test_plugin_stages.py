@@ -823,8 +823,8 @@ def test_forward_stage_result_provenance_dropped_steps() -> None:
     ]
 
 
-def test_forward_stage_result_dropped_reasons() -> None:
-    """Alternatives no longer allowed or with invalid params are named."""
+def test_forward_stage_result_dropped_invalid_params() -> None:
+    """Alternatives whose params are no longer valid are named."""
     host = make_host(
         [{"id": "s", "plugin": "test.stage", "params": {"label": "x"}}],
     )
@@ -844,6 +844,37 @@ def test_forward_stage_result_dropped_reasons() -> None:
     record = host.forward_stage_result(changed, BACKEND, {}, STAGE).run.provenance()
     assert record["stage"]["dropped"] == [
         {"step": "s", "plugin": "test.stage", "reason": "invalid_params"}
+    ]
+
+
+def test_forward_stage_result_dropped_after_failed_step() -> None:
+    """A failed required step doesn't hide what later steps left out."""
+    old = make_host(["test.stage", "test.stage-recorder"])
+    snapshot = snapshot_of(old)
+    new = make_host(["test.stage-recorder"], available=["test.stage-recorder"])
+    later = snapshot.pipeline.steps[1]
+    gone = later.model_copy(
+        update={
+            "alternatives": [
+                later.alternatives[0].model_copy(update={"plugin": "test.gone"})
+            ]
+        }
+    )
+    changed = snapshot.model_copy(
+        update={
+            "pipeline": snapshot.pipeline.model_copy(
+                update={"steps": [snapshot.pipeline.steps[0], gone]}
+            )
+        }
+    )
+    with pytest.raises(PipelineFailed) as info:
+        new.forward_stage_result(changed, BACKEND, {}, STAGE)
+    assert info.value.step == "test.stage"
+    assert info.value.run.provenance()["stage"]["dropped"] == [
+        {"step": "test.stage", "plugin": "test.stage", "reason": "not_loaded"},
+        {"step": "test.stage", "reason": "no_alternative_left"},
+        {"step": "test.stage-recorder", "plugin": "test.gone", "reason": "not_loaded"},
+        {"step": "test.stage-recorder", "reason": "no_alternative_left"},
     ]
 
 
@@ -1079,7 +1110,10 @@ def test_forward_stage_check_params_bug() -> None:
         harness.plugin.instance.fail = True  # type: ignore[attr-defined]
         result = harness.host.forward_stage_result(snapshot, BACKEND, {}, STAGE)
     assert "buggy" not in result.outbound.payload
-    assert result.run.provenance()["stage"]["dropped"][0]["reason"] == "check_failed"
+    assert result.run.provenance()["stage"]["dropped"] == [
+        {"step": "test", "plugin": "test.plugin", "reason": "check_failed"},
+        {"step": "test", "reason": "no_alternative_left"},
+    ]
 
 
 class SecretParams(BaseModel):

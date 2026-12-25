@@ -1436,9 +1436,11 @@ class PluginHost:
 
         Raises:
             _StepFailedError: A step that may not be skipped has no
-                alternative left.
+                alternative left (the first such step, once all steps were
+                checked).
         """
         resolved = []
+        failed: str | None = None
         for step in steps:
             alternatives = []
             for alternative in step.alternatives:
@@ -1498,7 +1500,9 @@ class PluginHost:
                 if step.on_failure == "skip":
                     logger.warning("Step %s has no plugin left; dropped", step.id)
                     continue
-                raise _StepFailedError(step.id)
+                # the other steps still go into `dropped`
+                failed = failed or step.id
+                continue
             resolved.append(
                 ResolvedStep(
                     id=step.id,
@@ -1508,6 +1512,8 @@ class PluginHost:
                     origin=step.origin,
                 )
             )
+        if failed is not None:
+            raise _StepFailedError(failed)
         return tuple(resolved)
 
     def check_payload(self, payload: Any) -> Any:
@@ -1857,8 +1863,9 @@ class PipelineRun:
             the snapshot's pipeline, and `dropped`: what was left out of
             it for the stage); the first stage's record has no `stage`.
             URLs have no user info or query. Never raises for data that is
-            no I-JSON: `resolved` and `resolved_hash` (and the stage's
-            `snapshot_hash`) are then `None`, with `error: not_json`.
+            no I-JSON: `resolved` and `resolved_hash` are then `None`,
+            with `error: not_json` (the stage's `snapshot_hash` is `None`
+            if the snapshot's steps are no I-JSON, without `error`).
             Records larger than
             :py:data:`foca.plugins.provenance.MAX_RECORD_SIZE` are cut
             (cf. :py:func:`foca.plugins.provenance.limit_record`).
