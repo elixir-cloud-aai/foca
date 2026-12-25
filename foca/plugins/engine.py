@@ -1319,10 +1319,9 @@ class PluginHost:
         failed = None
         dropped: list[dict[str, str]] = []
         if choice is None:
-            try:
-                steps = self._restore_steps(snapshot.pipeline.steps, principal, dropped)
-            except _StepFailedError as exc:
-                failed = exc.step
+            steps, failed = self._restore_steps(
+                snapshot.pipeline.steps, principal, dropped
+            )
         run = PipelineRun(
             self,
             pipeline=ResolvedPipeline(
@@ -1403,7 +1402,7 @@ class PluginHost:
         steps: Sequence[SnapshotStep],
         principal: Principal,
         dropped: list[dict[str, str]],
-    ) -> tuple[ResolvedStep, ...]:
+    ) -> tuple[tuple[ResolvedStep, ...], str | None]:
         """Resolve the steps of a snapshot with the loaded plugins.
 
         Unlike :py:meth:`resolve_steps`, which fails at startup or for the
@@ -1431,13 +1430,9 @@ class PluginHost:
 
         Returns:
             Steps with the alternatives of loaded plugins whose parameters
-            are still valid; steps without any are dropped if they may be
-            skipped.
-
-        Raises:
-            _StepFailedError: A step that may not be skipped has no
-                alternative left (the first such step, once all steps were
-                checked).
+            are still valid (steps without any are left out), and the first
+            step that may not be skipped and has no alternative left, if
+            any (all steps are checked, also after it).
         """
         resolved = []
         failed: str | None = None
@@ -1512,9 +1507,7 @@ class PluginHost:
                     origin=step.origin,
                 )
             )
-        if failed is not None:
-            raise _StepFailedError(failed)
-        return tuple(resolved)
+        return tuple(resolved), failed
 
     def check_payload(self, payload: Any) -> Any:
         """Sanitize and validate a payload, as after each `request` hook.
@@ -1897,6 +1890,11 @@ class PipelineRun:
                     "requested": (
                         f"tags[{prefix}pipeline]"
                         if self.selection.pipeline is not None
+                        # a later stage's preset or client pipeline (the
+                        # snapshot keeps no selection)
+                        or (
+                            self.stage is not None and self.pipeline.source != "default"
+                        )
                         else None
                     ),
                     "resolved": resolved,

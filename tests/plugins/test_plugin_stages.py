@@ -816,6 +816,8 @@ def test_forward_stage_result_provenance_dropped_steps() -> None:
     failing = snapshot_of(required)
     with pytest.raises(PipelineFailed) as info:
         new.forward_stage_result(failing, BACKEND, {}, STAGE)
+    resolved = info.value.run.provenance()["pipeline"]["resolved"]
+    assert [step["id"] for step in resolved] == ["test.stage-recorder"]
     failed = info.value.run.provenance()["stage"]
     assert failed["dropped"] == [
         {"step": "test.stage", "plugin": "test.stage", "reason": "not_loaded"},
@@ -1468,6 +1470,9 @@ def test_forward_stage_drops_alternative_no_longer_allowed(
     )
     result = others.forward_stage_result(preset, BACKEND, {}, STAGE)
     assert result.outbound.payload == {"resolved": "default"}
+    assert result.run.provenance()["pipeline"]["requested"] == "tags[gateway.pipeline]"
+    default = others.forward_stage_result(snapshot_of(others), BACKEND, {}, STAGE)
+    assert default.run.provenance()["pipeline"]["requested"] is None
     assert result.run.provenance()["stage"]["dropped"] == [
         {
             "step": "test.first-only",

@@ -1314,7 +1314,10 @@ task["stage_provenance"].append(store.save(result.run))  # cf. "Provenance"
   `stage.snapshot_hash` is the hash of the snapshot's pipeline (equal to
   `pipeline.resolved_hash` of the request's record), and `stage.dropped`
   lists what was left out, so that a record shows when a step of the
-  request's pipeline did not run in the stage. FOCA
+  request's pipeline did not run in the stage (also in the record of a
+  failed stage, whose `pipeline` holds the steps that could be restored).
+  For a preset or a client's pipeline, `pipeline.requested` refers to the
+  tag, as in the request's record. FOCA
   doesn't add it to the request's record (`run.provenance()` of the first
   stage): apps that keep the provenance of a resource store it with the
   resource's other records, for example as a list of stage records next to
