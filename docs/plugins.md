@@ -859,8 +859,10 @@ What hooks get in a later stage:
   refused change to every later stage again.
 
 Test a hook's behavior in later stages with
-`PluginHarness.run_forward_stage(StageInfo(name="normal", number=1))` (see
-[testing plugins](#testing-plugins)).
+`PluginHarness.run_forward_stage(StageInfo(name="normal", number=1))`, and
+what it records there (`ctx.record()`) with
+`PluginHarness.run_forward_stage_result(...)` (see [testing
+plugins](#testing-plugins)).
 
 ### Plugin store
 
@@ -1011,7 +1013,10 @@ def test_contract():
   retry; `run_forward_stage(StageInfo(name=..., number=1), payload=...)`
   runs the first stage, takes its snapshot (as JSON, as an app stores it)
   and returns the outbound request of the `forward` phase for the later
-  stage (see [Later stages](#later-stages)); `executions` holds the hook calls
+  stage (see [Later stages](#later-stages)), and
+  `run_forward_stage_result(...)` returns it with the stage's run
+  (`result.run.executions`, `result.run.provenance()`; the harness's `run`
+  stays the first stage's); `executions` holds the hook calls
   (outcome, error type, annotations, changes) and `run` the whole run
   (e.g., `run.provenance()`). Other arguments of `PluginHost` pass through
   (e.g., the app's `validate`).
@@ -1241,7 +1246,7 @@ result = get_host().forward_stage_result(
     snapshot, backend, payload=next_task, stage=StageInfo(name="normal", number=1)
 )
 send(result.outbound)  # with the backend's credentials, as for an attempt
-stage_provenance = result.run.provenance()  # for example, stored with the task
+task["stage_provenance"].append(store.save(result.run))  # cf. "Provenance"
 ```
 
 - `run.forward_snapshot()` raises `RuntimeError` before an attempt was
@@ -1274,9 +1279,10 @@ stage_provenance = result.run.provenance()  # for example, stored with the task
   them where that is not certain should sign them, for example with an
   HMAC over the snapshot's canonical JSON with a key of the app, and refuse
   snapshots whose signature doesn't match.
-- `host.forward_stage_result(snapshot, backend, payload, stage)` builds the
-  outbound request for `backend` with a copy of `payload`, with the request's method
-  and path (or `method=` and `path=`), and no query or headers; runs the
+- `host.forward_stage_result(snapshot, backend, payload, stage)` builds
+  the outbound request for `backend` with a copy of `payload`, with the
+  request's method and path (or `method=` and `path=`), and no query or
+  headers; runs the
   `forward` steps of the snapshot's pipeline, with `ctx.stage` set and each
   plugin's state restored; sets the `Via` header; runs the app's
   `validate_outbound`; and returns a `StageResult` with the outbound request
@@ -1292,21 +1298,28 @@ stage_provenance = result.run.provenance()  # for example, stored with the task
   path, and the exception of `validate_outbound`. The gateway errors
   (`PipelineRejected`, `PipelineFailed`, `InvalidSelection`,
   `NoBackendAvailable`) carry the stage's run (`error.run`, with its
-  `executions`); the stage
-  is not retried at another backend, and the app decides what a failed
-  stage means for the resource.
+  `executions`, and `stage` in its provenance record, also in failure
+  records of `store.save_failure(error.run, error)`); the stage is not
+  retried at another backend, and the app decides what a failed stage
+  means for the resource.
 - The stage's run (`result.run`) records what the `forward` hooks did in
   the stage: `result.run.executions` holds their calls, with their
   annotations (`ctx.record()`) and changes (for example, which hook
   rewrote inputs or added executors), and `result.run.provenance()`
   returns the stage's provenance record (see [Provenance](#provenance)),
-  with the resolved pipeline, the plugins that ran, their executions and
-  the `stage` (`name` and `number`); its `route` and `attempts` are empty
-  and its `selection` is `null`, as the app chose the backend. FOCA
+  with the plugins that ran, their executions and the `stage`; its `route`
+  and `attempts` are empty and its `selection` is `null`, as the app chose
+  the backend. Its `pipeline` is the pipeline as restored for the stage,
+  without the alternatives and steps that were left out (see above);
+  `stage.snapshot_hash` is the hash of the snapshot's pipeline (equal to
+  `pipeline.resolved_hash` of the request's record), and `stage.dropped`
+  lists what was left out, so that a record shows when a step of the
+  request's pipeline did not run in the stage. FOCA
   doesn't add it to the request's record (`run.provenance()` of the first
   stage): apps that keep the provenance of a resource store it with the
   resource's other records, for example as a list of stage records next to
-  the request's.
+  the request's, through `ProvenanceStore.save(result.run)` as for the
+  request (the pipeline and builds are then stored once).
 - `host.forward_stage(...)` takes the same arguments and returns only the
   outbound request (`forward_stage_result(...).outbound`), as in FOCA
   0.25.0; its stage's run is then available on failure only, as
@@ -1347,8 +1360,14 @@ data for the app to store with its resource (e.g., the task):
   forwarding failed. Backend URLs
   appear without user info, query and fragment;
 - `stage`: for the run of a later stage only (see [Later stages in
-  apps](#later-stages-in-apps)), its `name` and `number`; the first
-  stage's record has no `stage`.
+  apps](#later-stages-in-apps)): its `name` and `number`, the
+  `snapshot_hash` of the snapshot's pipeline (as `resolved_hash` of the
+  request's record; `null` if it is no I-JSON), and `dropped`: the
+  alternatives left out of the stage (`step`, `plugin` and `reason`:
+  `not_loaded`, `not_allowed`, `invalid_params` or `check_failed`) and the
+  steps without alternatives left (`step` and `reason`:
+  `no_alternative_left`), in order; the first stage's record has no
+  `stage`.
 
 Records hold no IP addresses, tokens, header values or claims, and hashes
 leave out credentials, client addresses (`Forwarded`, `X-Forwarded-For`,

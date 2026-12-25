@@ -380,6 +380,38 @@ def _mongo_store_backend(
     return MongoStoreBackend(database[STORE_COLLECTION])
 
 
+def _dropped(step: str, plugin: str, reason: str) -> dict[str, str]:
+    """Describe an alternative left out of a later stage.
+
+    Args:
+        step: Identifier of the step.
+        plugin: Identifier of the alternative's plugin.
+        reason: Why it was left out.
+
+    Returns:
+        Record for the stage's provenance.
+    """
+    return {"step": step, "plugin": plugin, "reason": reason}
+
+
+def _snapshot_hash(snapshot: ForwardSnapshot) -> str | None:
+    """Hash the resolved pipeline of a snapshot, as provenance does.
+
+    Args:
+        snapshot: Snapshot.
+
+    Returns:
+        Hash of the steps as JSON data (equal to `resolved_hash` of the
+        request's record); `None` if they are no I-JSON.
+    """
+    try:
+        return content_hash(
+            [step.model_dump(mode="json") for step in snapshot.pipeline.steps]
+        )
+    except (TypeError, ValueError, ArithmeticError, RecursionError):
+        return None
+
+
 class _Default(Enum):
     """Sentinels of default arguments."""
 
@@ -1285,9 +1317,10 @@ class PluginHost:
         )
         steps: tuple[ResolvedStep, ...] = ()
         failed = None
+        dropped: list[dict[str, str]] = []
         if choice is None:
             try:
-                steps = self._restore_steps(snapshot.pipeline.steps, principal)
+                steps = self._restore_steps(snapshot.pipeline.steps, principal, dropped)
             except _StepFailedError as exc:
                 failed = exc.step
         run = PipelineRun(
@@ -1307,6 +1340,8 @@ class PluginHost:
             stage=stage,
             states=snapshot.states,
         )
+        run.stage_snapshot_hash = _snapshot_hash(snapshot)
+        run.stage_dropped = dropped
         if choice is not None:
             raise InvalidSelection(choice, run=run)
         self._check_via(run.inbound.headers)
@@ -1367,6 +1402,7 @@ class PluginHost:
         self,
         steps: Sequence[SnapshotStep],
         principal: Principal,
+        dropped: list[dict[str, str]],
     ) -> tuple[ResolvedStep, ...]:
         """Resolve the steps of a snapshot with the loaded plugins.
 
@@ -1387,6 +1423,11 @@ class PluginHost:
         Args:
             steps: Steps of the snapshot.
             principal: Caller, without token and claims.
+            dropped: List to append what was left out to: per
+                alternative, `step`, `plugin` and `reason` (`not_loaded`,
+                `not_allowed`, `invalid_params` or `check_failed`), and per
+                step without alternatives left, `step` and `reason`
+                (`no_alternative_left`).
 
         Returns:
             Steps with the alternatives of loaded plugins whose parameters
@@ -1403,6 +1444,7 @@ class PluginHost:
             for alternative in step.alternatives:
                 loaded = self.plugins.get(alternative.plugin)
                 if loaded is None:
+                    dropped.append(_dropped(step.id, alternative.plugin, "not_loaded"))
                     logger.warning(
                         "Plugin %s of step %s not loaded: left out of the stage",
                         alternative.plugin,
@@ -1414,6 +1456,7 @@ class PluginHost:
                 if (chosen and not _has_role(available.roles, principal)) or (
                     step.origin == "client" and not available.client_selectable
                 ):
+                    dropped.append(_dropped(step.id, alternative.plugin, "not_allowed"))
                     logger.warning(
                         "Plugin %s of step %s no longer allowed for the caller:"
                         " left out of the stage",
@@ -1425,6 +1468,9 @@ class PluginHost:
                     params = loaded.cls.Params.model_validate(alternative.params)
                     loaded.instance.check_params(params)
                 except (ValidationError, InvalidParams) as exc:  # plugin updated
+                    dropped.append(
+                        _dropped(step.id, alternative.plugin, "invalid_params")
+                    )
                     logger.warning(
                         "Params of plugin %s in step %s invalid: left out of"
                         " the stage: %s",
@@ -1434,6 +1480,9 @@ class PluginHost:
                     )
                     continue
                 except Exception:  # bugs of validators or `check_params`
+                    dropped.append(
+                        _dropped(step.id, alternative.plugin, "check_failed")
+                    )
                     logger.exception(
                         "Plugin %s failed to check params of step %s: left out"
                         " of the stage",
@@ -1445,6 +1494,7 @@ class PluginHost:
                     ResolvedAlternative(plugin=alternative.plugin, params=params)
                 )
             if not alternatives:
+                dropped.append({"step": step.id, "reason": "no_alternative_left"})
                 if step.on_failure == "skip":
                     logger.warning("Step %s has no plugin left; dropped", step.id)
                     continue
@@ -1721,6 +1771,13 @@ class PipelineRun:
             backend may have accepted), if it did.
         stage: Later stage that the run's `forward` phase is for (cf.
             :py:meth:`PluginHost.forward_stage`); `None` for the first.
+        stage_snapshot_hash: For a later stage, the hash of the snapshot's
+            resolved pipeline (as `resolved_hash` of the request's record),
+            if it is I-JSON; `pipeline` of the stage's record is the
+            pipeline as restored for the stage.
+        stage_dropped: For a later stage, the alternatives and steps of
+            the snapshot's pipeline that were left out of the stage (cf.
+            :py:meth:`PluginHost._restore_steps`).
     """
 
     def __init__(
@@ -1769,6 +1826,8 @@ class PipelineRun:
         self.backends_discarded: list[str] = []
         self.final_reason: str | None = None
         self.stage = stage
+        self.stage_snapshot_hash: str | None = None
+        self.stage_dropped: list[dict[str, str]] = []
         self._states: dict[str, dict[str, Any]] = copy.deepcopy(dict(states or {}))
         # the states after the accepted attempt's forward phase, if any
         self._accepted_states: dict[str, dict[str, Any]] | None = None
@@ -1794,10 +1853,12 @@ class PipelineRun:
             the client's backend `selection`, the forwarding `attempts` and
             the `final_reason`, if forwarding failed, and, for the run of a
             later stage (cf. :py:meth:`PluginHost.forward_stage_result`),
-            the `stage` (`name` and `number`); the first stage's record has
-            no `stage`. URLs have no user info
-            or query. Never raises for data that is no I-JSON: `resolved`
-            and `resolved_hash` are then `None`, with `error: not_json`.
+            the `stage` (`name`, `number`, `snapshot_hash`: the hash of
+            the snapshot's pipeline, and `dropped`: what was left out of
+            it for the stage); the first stage's record has no `stage`.
+            URLs have no user info or query. Never raises for data that is
+            no I-JSON: `resolved` and `resolved_hash` (and the stage's
+            `snapshot_hash`) are then `None`, with `error: not_json`.
             Records larger than
             :py:data:`foca.plugins.provenance.MAX_RECORD_SIZE` are cut
             (cf. :py:func:`foca.plugins.provenance.limit_record`).
@@ -1870,7 +1931,14 @@ class PipelineRun:
                 ],
                 "final_reason": self.final_reason,
                 **(
-                    {"stage": {"name": self.stage.name, "number": self.stage.number}}
+                    {
+                        "stage": {
+                            "name": self.stage.name,
+                            "number": self.stage.number,
+                            "snapshot_hash": self.stage_snapshot_hash,
+                            "dropped": list(self.stage_dropped),
+                        }
+                    }
                     if self.stage is not None
                     else {}
                 ),

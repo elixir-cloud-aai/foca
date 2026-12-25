@@ -452,7 +452,8 @@ class StageInfo:
     Some apps send a resource to its backend in several stages (e.g.,
     proTES sends a task again, changed, when a plugin asks for it after its
     first stage finished); they run the `forward` phase for each later
-    stage (cf. :py:meth:`foca.plugins.PluginHost.forward_stage`), with the
+    stage (cf. :py:meth:`foca.plugins.PluginHost.forward_stage` and
+    :py:meth:`foca.plugins.PluginHost.forward_stage_result`), with the
     stage in `ctx.stage`. The first stage has no `StageInfo` (`ctx.stage`
     is `None`).
 

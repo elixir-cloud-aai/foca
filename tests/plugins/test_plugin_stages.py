@@ -37,7 +37,7 @@ from foca.plugins import (
 )
 from foca.plugins.base import EmptyModel
 from foca.plugins.config import PluginsConfig
-from foca.plugins.engine import NoBackendAvailable, PipelineRun
+from foca.plugins.engine import NoBackendAvailable, PipelineRun, _snapshot_hash
 from foca.plugins.loader import load_plugins
 from foca.plugins.stages import MAX_SNAPSHOT_STATES_SIZE, json_state
 from foca.plugins.testing import (
@@ -769,7 +769,12 @@ def test_forward_stage_result_provenance() -> None:
     assert "stage" not in run.provenance()  # the first stage has none
     result = host.forward_stage_result(run.forward_snapshot(), BACKEND, {"n": 2}, STAGE)
     record = result.run.provenance()
-    assert record["stage"] == {"name": "normal", "number": 1}
+    assert record["stage"] == {
+        "name": "normal",
+        "number": 1,
+        "snapshot_hash": run.provenance()["pipeline"]["resolved_hash"],
+        "dropped": [],
+    }
     assert record["request_id"] == "r1"
     assert record["pipeline"]["resolved"] == run.provenance()["pipeline"]["resolved"]
     assert sorted(record["plugins"].values()) == ["test.stage", "test.stage-recorder"]
@@ -785,6 +790,81 @@ def test_forward_stage_result_provenance() -> None:
     assert "stage" not in run.provenance()  # the request's record is unchanged
 
 
+def test_forward_stage_result_provenance_dropped_steps() -> None:
+    """The stage's record names the snapshot's pipeline and what was dropped."""
+    old = make_host(
+        [
+            {"id": "s1", "plugin": "test.stage", "on_failure": "skip"},
+            "test.stage-recorder",
+        ]
+    )
+    run, _ = accepted_run(old)
+    snapshot = run.forward_snapshot()
+    requested = run.provenance()["pipeline"]["resolved_hash"]
+    same = old.forward_stage_result(snapshot, BACKEND, {}, STAGE).run.provenance()
+    assert same["stage"]["snapshot_hash"] == requested
+    assert same["stage"]["dropped"] == []
+    new = make_host(["test.stage-recorder"], available=["test.stage-recorder"])
+    record = new.forward_stage_result(snapshot, BACKEND, {}, STAGE).run.provenance()
+    assert record["stage"]["snapshot_hash"] == requested
+    assert record["pipeline"]["resolved_hash"] != requested  # restored
+    assert record["stage"]["dropped"] == [
+        {"step": "s1", "plugin": "test.stage", "reason": "not_loaded"},
+        {"step": "s1", "reason": "no_alternative_left"},
+    ]
+    required = make_host(["test.stage", "test.stage-recorder"])
+    failing = snapshot_of(required)
+    with pytest.raises(PipelineFailed) as info:
+        new.forward_stage_result(failing, BACKEND, {}, STAGE)
+    failed = info.value.run.provenance()["stage"]
+    assert failed["dropped"] == [
+        {"step": "test.stage", "plugin": "test.stage", "reason": "not_loaded"},
+        {"step": "test.stage", "reason": "no_alternative_left"},
+    ]
+
+
+def test_forward_stage_result_dropped_reasons() -> None:
+    """Alternatives no longer allowed or with invalid params are named."""
+    host = make_host(
+        [{"id": "s", "plugin": "test.stage", "params": {"label": "x"}}],
+    )
+    snapshot = snapshot_of(host)
+    step = snapshot.pipeline.steps[0]
+    bad = step.model_copy(
+        update={
+            "alternatives": [
+                step.alternatives[0].model_copy(update={"params": {"label": 1}}),
+                step.alternatives[0],
+            ]
+        }
+    )
+    changed = snapshot.model_copy(
+        update={"pipeline": snapshot.pipeline.model_copy(update={"steps": [bad]})}
+    )
+    record = host.forward_stage_result(changed, BACKEND, {}, STAGE).run.provenance()
+    assert record["stage"]["dropped"] == [
+        {"step": "s", "plugin": "test.stage", "reason": "invalid_params"}
+    ]
+
+
+def test_snapshot_hash_not_json() -> None:
+    """Steps that are no I-JSON have no snapshot hash."""
+    snapshot = snapshot_of(make_host(["test.stage"]))
+    step = snapshot.pipeline.steps[0]
+    big = step.model_copy(
+        update={
+            "alternatives": [
+                step.alternatives[0].model_copy(update={"params": {"n": 2**60}})
+            ]
+        }
+    )
+    changed = snapshot.model_copy(
+        update={"pipeline": snapshot.pipeline.model_copy(update={"steps": [big]})}
+    )
+    assert _snapshot_hash(snapshot) is not None
+    assert _snapshot_hash(changed) is None
+
+
 def test_forward_stage_result_errors_carry_run() -> None:
     """A failing stage raises as `forward_stage()` does, with the run."""
     host = make_host(["test.stage-recorder", "test.later-rejecter"])
@@ -792,6 +872,7 @@ def test_forward_stage_result_errors_carry_run() -> None:
     with pytest.raises(PipelineRejected) as info:
         host.forward_stage_result(snapshot, BACKEND, {}, STAGE)
     assert info.value.run.executions[0].annotations == {"stage": "normal:1"}
+    assert info.value.run.provenance()["stage"]["number"] == 1
     with pytest.raises(TypeError):
         host.forward_stage_result(snapshot, BACKEND, {}, None)  # type: ignore[arg-type]
 
@@ -817,6 +898,19 @@ def test_harness_run_forward_stage_default_payload() -> None:
         )
     assert outbound.payload == {"n": 5, "resolved": "default"}
     assert json.loads(outbound.headers["X-Original"]) == {"n": 5}
+
+
+def test_harness_run_forward_stage_result() -> None:
+    """Plugin authors test what their hooks record in later stages."""
+    with PluginHarness(StageRecorder) as harness:
+        result = harness.run_forward_stage_result(STAGE, payload={"n": 3})
+        assert harness.run is not result.run  # the first stage's run
+        assert [e.annotations for e in harness.executions if e.phase == "forward"] == [
+            {"stage": "first"}
+        ]
+    assert result.outbound.payload == {"n": 3, "executors": [{"image": "hash"}]}
+    assert [e.annotations for e in result.run.executions] == [{"stage": "normal:1"}]
+    assert result.run.provenance()["stage"]["name"] == "normal"
 
 
 # json_state()
@@ -983,8 +1077,9 @@ def test_forward_stage_check_params_bug() -> None:
             attempt.succeeded(make_response())
         snapshot = run.forward_snapshot()
         harness.plugin.instance.fail = True  # type: ignore[attr-defined]
-        outbound = harness.host.forward_stage(snapshot, BACKEND, {}, STAGE)
-    assert "buggy" not in outbound.payload
+        result = harness.host.forward_stage_result(snapshot, BACKEND, {}, STAGE)
+    assert "buggy" not in result.outbound.payload
+    assert result.run.provenance()["stage"]["dropped"][0]["reason"] == "check_failed"
 
 
 class SecretParams(BaseModel):
@@ -1337,8 +1432,16 @@ def test_forward_stage_drops_alternative_no_longer_allowed(
         presets=PRESETS,
         settings={"test.first-only": {"roles": ["others"]}},
     )
-    outbound = others.forward_stage(preset, BACKEND, {}, STAGE)
-    assert outbound.payload == {"resolved": "default"}
+    result = others.forward_stage_result(preset, BACKEND, {}, STAGE)
+    assert result.outbound.payload == {"resolved": "default"}
+    assert result.run.provenance()["stage"]["dropped"] == [
+        {
+            "step": "test.first-only",
+            "plugin": "test.first-only",
+            "reason": "not_allowed",
+        },
+        {"step": "test.first-only", "reason": "no_alternative_left"},
+    ]
     assert "no longer allowed" in caplog.text
     assert "has no plugin left; dropped" in caplog.text
 
