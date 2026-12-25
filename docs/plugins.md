@@ -1237,10 +1237,11 @@ stored = run.forward_snapshot().model_dump(mode="json")  # for example, with the
 
 # later, for example in a worker, when the next stage is due
 snapshot = ForwardSnapshot.model_validate(stored)
-outbound = get_host().forward_stage(
+result = get_host().forward_stage_result(
     snapshot, backend, payload=next_task, stage=StageInfo(name="normal", number=1)
 )
-send(outbound)  # with the backend's credentials, as for an attempt
+send(result.outbound)  # with the backend's credentials, as for an attempt
+stage_provenance = result.run.provenance()  # for example, stored with the task
 ```
 
 - `run.forward_snapshot()` raises `RuntimeError` before an attempt was
@@ -1273,12 +1274,13 @@ send(outbound)  # with the backend's credentials, as for an attempt
   them where that is not certain should sign them, for example with an
   HMAC over the snapshot's canonical JSON with a key of the app, and refuse
   snapshots whose signature doesn't match.
-- `host.forward_stage(snapshot, backend, payload, stage)` builds the outbound
-  request for `backend` with a copy of `payload`, with the request's method
+- `host.forward_stage_result(snapshot, backend, payload, stage)` builds the
+  outbound request for `backend` with a copy of `payload`, with the request's method
   and path (or `method=` and `path=`), and no query or headers; runs the
   `forward` steps of the snapshot's pipeline, with `ctx.stage` set and each
   plugin's state restored; sets the `Via` header; runs the app's
-  `validate_outbound`; and returns the outbound request. It raises as the
+  `validate_outbound`; and returns a `StageResult` with the outbound request
+  (`result.outbound`) and the stage's run (`result.run`). It raises as the
   `forward` phase of an attempt would stop: `PipelineRejected` if a plugin
   rejected the stage, `PipelineFailed` if all alternatives of a required
   step failed (or none is left), `InvalidSelection` if the snapshot's
@@ -1293,14 +1295,24 @@ send(outbound)  # with the backend's credentials, as for an attempt
   `executions`); the stage
   is not retried at another backend, and the app decides what a failed
   stage means for the resource.
-- A stage that succeeds returns only the outbound request, not its run:
-  FOCA keeps no record of the hooks of a successful later stage. Their
-  executions and annotations are available only on failure (`error.run`),
-  and `run.provenance()` of the request doesn't include them. Apps that
-  need the provenance of later stages record what they can themselves for
-  now, for example the stage's payload as passed and the outbound
-  request's payload, with the snapshot's resolved pipeline
-  ([foca#883](https://github.com/elixir-cloud-aai/foca/issues/883)).
+- The stage's run (`result.run`) records what the `forward` hooks did in
+  the stage: `result.run.executions` holds their calls, with their
+  annotations (`ctx.record()`) and changes (for example, which hook
+  rewrote inputs or added executors), and `result.run.provenance()`
+  returns the stage's provenance record (see [Provenance](#provenance)),
+  with the resolved pipeline, the plugins that ran, their executions and
+  the `stage` (`name` and `number`); its `route` and `attempts` are empty
+  and its `selection` is `null`, as the app chose the backend. FOCA
+  doesn't add it to the request's record (`run.provenance()` of the first
+  stage): apps that keep the provenance of a resource store it with the
+  resource's other records, for example as a list of stage records next to
+  the request's.
+- `host.forward_stage(...)` takes the same arguments and returns only the
+  outbound request (`forward_stage_result(...).outbound`), as in FOCA
+  0.25.0; its stage's run is then available on failure only, as
+  `error.run`. `forward_stage_result()`, `StageResult` and the record's
+  `stage` exist from FOCA 0.26.0 on: apps that use them require
+  `foca>=0.26`.
 
 ## Provenance
 
@@ -1333,7 +1345,10 @@ data for the app to store with its resource (e.g., the task):
   that an attempt retries, if any, see [Forwarding](#forwarding)) and the
   `final_reason` (`forward_timeout`, `no_backend`, `outcome_unknown`) if
   forwarding failed. Backend URLs
-  appear without user info, query and fragment.
+  appear without user info, query and fragment;
+- `stage`: for the run of a later stage only (see [Later stages in
+  apps](#later-stages-in-apps)), its `name` and `number`; the first
+  stage's record has no `stage`.
 
 Records hold no IP addresses, tokens, header values or claims, and hashes
 leave out credentials, client addresses (`Forwarded`, `X-Forwarded-For`,
