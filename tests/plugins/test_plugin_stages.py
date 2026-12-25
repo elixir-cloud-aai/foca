@@ -33,6 +33,7 @@ from foca.plugins import (
     Principal,
     Rejected,
     StageInfo,
+    StageResult,
 )
 from foca.plugins.base import EmptyModel
 from foca.plugins.config import PluginsConfig
@@ -212,6 +213,23 @@ class LaterFailer(Plugin[EmptyModel, EmptyModel]):
             raise RuntimeError("needs the caller's token")
 
 
+class StageRecorder(Plugin[EmptyModel, EmptyModel]):
+    """Annotate the call and add an executor in later stages."""
+
+    def on_forward(self, outbound: OutboundRequest, ctx: Context) -> None:
+        """Annotate the call; add an executor in a later stage.
+
+        Args:
+            outbound: Outbound request.
+            ctx: Context.
+        """
+        if ctx.stage is None:
+            ctx.record("stage", "first")
+            return
+        ctx.record("stage", f"{ctx.stage.name}:{ctx.stage.number}")
+        outbound.payload.setdefault("executors", []).append({"image": "hash"})
+
+
 PLUGINS: dict[str, type[Plugin[Any, Any]]] = {
     **FAKES,
     "test.stage": StagePlugin,
@@ -221,6 +239,7 @@ PLUGINS: dict[str, type[Plugin[Any, Any]]] = {
     "test.big-keeper": BigKeeper,
     "test.later-rejecter": LaterRejecter,
     "test.later-failer": LaterFailer,
+    "test.stage-recorder": StageRecorder,
 }
 
 
@@ -700,6 +719,81 @@ def test_forward_stage_subject_type_without_subject() -> None:
     data["principal"]["subject"] = None
     with pytest.raises(ValidationError):
         ForwardSnapshot.model_validate(data)
+
+
+# PluginHost.forward_stage_result()
+
+
+def test_forward_stage_result_returns_run() -> None:
+    """A successful stage returns the outbound request and the stage's run."""
+    host = make_host(["test.stage", "test.stage-recorder"])
+    snapshot = snapshot_of(host)
+    result = host.forward_stage_result(snapshot, BACKEND, {"n": 2}, STAGE)
+    assert isinstance(result, StageResult)
+    assert result.outbound.payload == {
+        "n": 2,
+        "resolved": "default",
+        "executors": [{"image": "hash"}],
+    }
+    assert result.outbound.headers["X-Stage"] == "normal:1"
+    run = result.run
+    assert isinstance(run, PipelineRun)
+    assert run.stage == STAGE
+    assert (run.request_id, run.task_id) == ("r1", "task-1")
+    assert run.original == {"n": 2}
+    assert [(e.step, e.phase, e.outcome) for e in run.executions] == [
+        ("test.stage", "forward", "ok"),
+        ("test.stage-recorder", "forward", "ok"),
+    ]
+    assert run.executions[0].annotations == {}
+    assert run.executions[1].annotations == {"stage": "normal:1"}
+    assert run.executions[1].changes is not None
+    assert run.executions[1].changes["paths"] == ["/payload/executors"]
+    assert not run.attempt_records
+
+
+def test_forward_stage_result_same_outbound_as_forward_stage() -> None:
+    """`forward_stage()` returns the outbound request of the result."""
+    host = make_host(["test.stage", "test.stage-recorder"], gateway_id="gw.x")
+    snapshot = snapshot_of(host)
+    outbound = host.forward_stage(snapshot, BACKEND, {"n": 2}, STAGE)
+    result = host.forward_stage_result(snapshot, BACKEND, {"n": 2}, STAGE)
+    assert isinstance(outbound, OutboundRequest)
+    assert result.outbound == outbound
+
+
+def test_forward_stage_result_provenance() -> None:
+    """The stage's provenance names the stage, its plugins and executions."""
+    host = make_host(["test.stage", "test.stage-recorder"])
+    run, _ = accepted_run(host)
+    assert "stage" not in run.provenance()  # the first stage has none
+    result = host.forward_stage_result(run.forward_snapshot(), BACKEND, {"n": 2}, STAGE)
+    record = result.run.provenance()
+    assert record["stage"] == {"name": "normal", "number": 1}
+    assert record["request_id"] == "r1"
+    assert record["pipeline"]["resolved"] == run.provenance()["pipeline"]["resolved"]
+    assert sorted(record["plugins"].values()) == ["test.stage", "test.stage-recorder"]
+    assert [e["annotations"] for e in record["executions"]] == [
+        {},
+        {"stage": "normal:1"},
+    ]
+    assert all("attempt" not in e for e in record["executions"])
+    assert record["attempts"] == []
+    assert record["selection"] is None
+    assert record["route"]["candidates_in"] == record["route"]["candidates_out"] == []
+    assert record["final_reason"] is None
+    assert "stage" not in run.provenance()  # the request's record is unchanged
+
+
+def test_forward_stage_result_errors_carry_run() -> None:
+    """A failing stage raises as `forward_stage()` does, with the run."""
+    host = make_host(["test.stage-recorder", "test.later-rejecter"])
+    snapshot = snapshot_of(host)
+    with pytest.raises(PipelineRejected) as info:
+        host.forward_stage_result(snapshot, BACKEND, {}, STAGE)
+    assert info.value.run.executions[0].annotations == {"stage": "normal:1"}
+    with pytest.raises(TypeError):
+        host.forward_stage_result(snapshot, BACKEND, {}, None)  # type: ignore[arg-type]
 
 
 # PluginHarness.run_forward_stage()

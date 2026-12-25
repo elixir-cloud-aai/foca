@@ -59,7 +59,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Final
@@ -1177,6 +1177,51 @@ class PluginHost:
     ) -> OutboundRequest:
         """Run the `forward` phase for a later stage of a resource.
 
+        As :py:meth:`forward_stage_result`, but returns only the outbound
+        request; the stage's run is available on failure only (as
+        `error.run`).
+
+        Args:
+            snapshot: Snapshot of the request (cf.
+                :py:meth:`PipelineRun.forward_snapshot`).
+            backend: Backend of the stage.
+            payload: Payload of the stage, e.g., the task.
+            stage: Name and number of the stage.
+            method: HTTP method; defaults to the request's.
+            path: Path below the backend's URL; defaults to the request's.
+
+        Returns:
+            The outbound request after the phase.
+
+        Raises:
+            TypeError: The stage is no :py:class:`foca.plugins.StageInfo`.
+            InvalidSelection: As for :py:meth:`forward_stage_result`.
+            LoopDetected: The request's `Via` header names this gateway.
+            InvalidVia: The request's `Via` header would get too long.
+            ValueError: The method or path is invalid.
+            NoBackendAvailable: The backend is at or below the gateway's
+                public URL.
+            PipelineRejected: A plugin rejected the stage.
+            PipelineFailed: As for :py:meth:`forward_stage_result`.
+            Exception: The app's `validate_outbound` refused the outbound
+                request (its exception).
+        """
+        return self.forward_stage_result(
+            snapshot, backend, payload, stage, method=method, path=path
+        ).outbound
+
+    def forward_stage_result(
+        self,
+        snapshot: ForwardSnapshot,
+        backend: Backend,
+        payload: Any,
+        stage: StageInfo,
+        *,
+        method: str | None = None,
+        path: str | None = None,
+    ) -> "StageResult":
+        """Run the `forward` phase for a later stage, and return its run.
+
         Builds the outbound request for `backend` with `payload` (a copy),
         and runs the `forward` steps of the snapshot's pipeline, as for an
         attempt: hooks get `ctx.stage`, the snapshot's identifiers
@@ -1206,7 +1251,10 @@ class PluginHost:
             path: Path below the backend's URL; defaults to the request's.
 
         Returns:
-            The outbound request after the phase.
+            The outbound request after the phase, and the stage's run, with
+            the `executions` of the `forward` hooks (their annotations and
+            changes) and the stage's provenance (`run.provenance()`, with
+            `stage`), which apps add to the resource's provenance.
 
         Raises:
             TypeError: The stage is no :py:class:`foca.plugins.StageInfo`.
@@ -1264,7 +1312,7 @@ class PluginHost:
         self._check_via(run.inbound.headers)
         if failed is not None:
             raise PipelineFailed(failed, run=run)
-        return run._forward_stage(backend, method, path)
+        return StageResult(outbound=run._forward_stage(backend, method, path), run=run)
 
     def _check_via(self, headers: Mapping[str, str]) -> None:
         """Check the `Via` header of a request for its length and loops.
@@ -1625,6 +1673,24 @@ class Attempt:
         return self._run.respond(response, attempt=self.number)
 
 
+@dataclass(frozen=True)
+class StageResult:
+    """Result of the `forward` phase of a later stage.
+
+    Cf. :py:meth:`PluginHost.forward_stage_result`.
+
+    Attributes:
+        outbound: Outbound request after the phase, for the app to send
+            with the backend's credentials.
+        run: Run of the stage: its `executions` (with the hooks'
+            annotations and changes) and its provenance
+            (`run.provenance()`, with `stage`).
+    """
+
+    outbound: OutboundRequest
+    run: "PipelineRun"
+
+
 class PipelineRun:
     """Run of the pipeline of one gateway request.
 
@@ -1726,7 +1792,10 @@ class PipelineRun:
             `resolved_hash`), the `plugins` that ran (names by build key),
             the `executions` of hooks, the `route` (candidates in and out),
             the client's backend `selection`, the forwarding `attempts` and
-            the `final_reason`, if forwarding failed. URLs have no user info
+            the `final_reason`, if forwarding failed, and, for the run of a
+            later stage (cf. :py:meth:`PluginHost.forward_stage_result`),
+            the `stage` (`name` and `number`); the first stage's record has
+            no `stage`. URLs have no user info
             or query. Never raises for data that is no I-JSON: `resolved`
             and `resolved_hash` are then `None`, with `error: not_json`.
             Records larger than
@@ -1800,6 +1869,11 @@ class PipelineRun:
                     for record in self.attempt_records
                 ],
                 "final_reason": self.final_reason,
+                **(
+                    {"stage": {"name": self.stage.name, "number": self.stage.number}}
+                    if self.stage is not None
+                    else {}
+                ),
             }
         )
 
