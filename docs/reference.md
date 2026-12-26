@@ -153,6 +153,7 @@ configuration models, see [Configuration](configuration/index.md).
       members:
         - PluginHost
         - PipelineRun
+        - StageResult
         - Attempt
 
 ::: foca.plugins.outcomes
