@@ -1064,15 +1064,22 @@ broker's NetworkPolicy admits Flower through `<app>-broker-from-flower`.
     `app-values.schema.json` again (see [Values](#values)) to use them.
 - **Rollouts on changes of Secrets:** Pods restart when the config overlay
   changes, but not when a Secret that they read changes. With the names of
-  Secrets in `<valuesKey>.rolloutOnSecrets`, a checksum of their data becomes
-  an annotation of the pods of the app, the worker and Flower (`checksum/secrets`), so an
-  upgrade after a change rolls them. Helm's `lookup` reads the Secrets at that
-  time, so the user running Helm must be allowed to read them, nothing happens
-  until the next upgrade, and Secrets not found are ignored (deleting one rolls
-  the pods as well). As `lookup` reads them before Helm applies anything, a change
-  of a Secret in the same release only counts on the next upgrade. The annotation is an unsalted hash of the data, which those
-  who can read Deployments can test guesses against, so use it for Secrets with
-  long random values, not for weak passwords. `helm template` and
+  Secrets in `<valuesKey>.rolloutOnSecrets`, Helm adds a `checksum/secrets`
+  annotation to the pod templates of the app, the worker and Flower. The
+  checksum covers only the names and Kubernetes `resourceVersion` values of
+  the Secrets. A metadata-only update, such as a label change, can also
+  trigger a rollout on upgrade.
+
+  Upgrading from an earlier version to 0.8.1 rolls the pods once if a listed
+  Secret exists. Old ReplicaSets and Helm release history can
+  retain the previous annotation. Rotate any weak credentials that were
+  exposed through that annotation.
+
+  Helm's `lookup` reads the Secrets at install or upgrade, so the user running
+  Helm must be allowed to read them. Missing Secrets are ignored. Adding or
+  deleting a listed Secret changes the annotation on the next upgrade. As
+  `lookup` runs before Helm applies anything, a change to a Secret in the same
+  release only counts on the following upgrade. `helm template` and
   Argo CD don't read from the cluster, so they render no annotation, without an
   error. There, and to roll pods right on changes, use a controller such as
   [Stakater Reloader](https://github.com/stakater/Reloader), for which the chart
@@ -1318,8 +1325,9 @@ checked. A second installation (`ci/celery-values.yaml`) adds the Celery
 worker and the bundled broker; CI checks that the worker logs that it is
 ready, i.e., connected to the broker, and that a task queued while no
 worker runs survives a restart of the broker and then reaches it; this one also
-has `rolloutOnSecrets`, and CI checks that the app and the worker have the
-annotation. A third one
+has `rolloutOnSecrets`. CI checks the annotation against the Secret's resource
+version and verifies that the app and worker roll on upgrade after the
+Secret changes. A third one
 (`ci/access-control-values.yaml`) enables access control with configured
 policies, which FOCA stores on startup, so that the app user's access to the
 access-control database is checked. A fourth one (`ci/gateway-values.yaml`)
