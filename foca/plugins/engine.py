@@ -2691,7 +2691,9 @@ class PipelineRun:
             if phase != "response":
                 self._finish(execution, started, ctx)
                 self.executions.append(execution)
-                raise PipelineRejected(exc, step=step.id, run=self) from exc
+                # Without the cause, whose message (cf. `GatewayError`) and own
+                # causes may quote URLs with secrets, in tracebacks
+                raise PipelineRejected(exc, step=step.id, run=self) from None
         except NotApplicable:
             execution.outcome = "not_applicable"
         except _DeadlineExceededError as exc:

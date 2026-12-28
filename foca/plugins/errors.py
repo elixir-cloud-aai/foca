@@ -3,6 +3,7 @@
 from typing import Any
 
 from foca.plugins.base import Rejected
+from foca.utils.misc import redact_urls
 
 PROBLEM_TYPE_BASE = "https://foca.readthedocs.io/en/latest/plugins/#"
 """Base of the problem types of gateway errors."""
@@ -14,7 +15,9 @@ class GatewayError(Exception):
     Attributes:
         code: HTTP status of the response to the client.
         title: Title of the problem.
-        detail: Description of the problem, for the client.
+        detail: Description of the problem, for the client; without user info
+            and queries of URLs, which may hold secrets (cf.
+            :py:func:`foca.utils.misc.redact_urls`).
         problem_type: URI of the problem type.
         run: Run of the request (:py:class:`foca.plugins.engine.PipelineRun`),
             e.g., for provenance; `None` before it started.
@@ -31,6 +34,8 @@ class GatewayError(Exception):
             detail: Description of the problem, for the client.
             run: Run of the request, if started.
         """
+        # messages of plugins, which may have raised an exception as detail
+        detail = redact_urls(str(detail))
         super().__init__(detail)
         self.detail = detail
         self.run = run
@@ -52,7 +57,7 @@ class PipelineRejected(GatewayError):
         """
         super().__init__(rejection.detail, run=run)
         self.code = rejection.status
-        self.title = rejection.title or _phrase(rejection.status)
+        self.title = redact_urls(str(rejection.title or _phrase(rejection.status)))
         self.step = step
 
 

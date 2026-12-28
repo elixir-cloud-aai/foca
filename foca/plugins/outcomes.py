@@ -2,15 +2,13 @@
 
 import re
 
+from foca.utils.misc import redact_urls
+
 MAX_ERROR_LENGTH = 500
 """Maximum length of error messages in records."""
 
 
 _REASON = re.compile(r"[a-z0-9_]{1,64}")
-
-
-# User info of URLs in error messages, which may hold credentials
-_USER_INFO = re.compile(r"(//)[^/@\s]*@")
 
 
 class NotAccepted(Exception):
@@ -47,16 +45,17 @@ class OutcomeUnknown(NotAccepted):
 
 
 def describe_error(exc: BaseException) -> str:
-    """Describe an exception for logs, without credentials in URLs.
+    """Describe an exception for logs, without secrets in URLs.
 
     Args:
         exc: Exception.
 
     Returns:
-        Type and message, with user info removed from URLs, at most
-        `MAX_ERROR_LENGTH` characters.
+        Type and message, without user info and queries of URLs (cf.
+        :py:func:`foca.utils.misc.redact_urls`), at most `MAX_ERROR_LENGTH`
+        characters.
     """
-    message = _USER_INFO.sub(r"\1", f"{type(exc).__name__}: {exc}")
+    message = redact_urls(f"{type(exc).__name__}: {exc}")
     return message[:MAX_ERROR_LENGTH]
 
 
