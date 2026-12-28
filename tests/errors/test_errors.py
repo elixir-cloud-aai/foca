@@ -55,7 +55,7 @@ from foca.errors.exceptions import (
 )
 from foca.errors.fields import INVALID_REQUEST_TYPE, FieldError
 from foca.models.config import ExceptionConfig, ExceptionLoggingEnum
-from foca.testing import Client
+from foca.testing import Client, request_context
 
 THIS_MODULE = __name__
 
@@ -405,8 +405,7 @@ def test_validation_reason_redacted(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda msg, *args: messages.append(msg % args),
     )
     url = "https://bucket.example.org/in?X-Amz-Signature=5ec2e7"
-    app = App(__name__).app
-    with app.test_request_context():
+    with request_context():
         exceptions_module._validation_handler_json(
             BadRequestProblem(detail=f"'{url}' is too long - 'url'"),
             ExceptionConfig(validation_details=True),

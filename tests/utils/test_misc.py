@@ -318,7 +318,11 @@ def test_describe_validation_error_redacts_urls() -> None:
         ("https://u:pw@h.example.org/o", "https://h.example.org/o"),
         ("https://token@h.example.org/o", "https://h.example.org/o"),
         ("ftp://u:p@w@h.example.org/o", "ftp://h.example.org/o"),
-        ("mongodb://u:p#w?x@h.example.org/db", "mongodb://h.example.org/db"),
+        # a raw `?` or `#` before an `@`: user info can't be told from the query
+        ("mongodb://u:p#w?x@h/db: no", f"mongodb://{REDACTED}: no"),
+        ("https://u:p?w@x@h/o", f"https://{REDACTED}"),
+        ("https://h/a//b:c?u=a@b&token=1", f"https://h/a//{REDACTED}"),
+        ("https://h:?u=a@b&token=1", f"https://{REDACTED}"),
         ("https://u:p'w@h.example.org/o", "https://h.example.org/o"),
         ("//u:pw@h.example.org/o", "//h.example.org/o"),
         ("https://u:pw@h.example.org?a=b@c", f"https://h.example.org?{REDACTED}"),
@@ -327,7 +331,7 @@ def test_describe_validation_error_redacts_urls() -> None:
             r'{"u":"https:\/\/u:pw@h\/o","m":"a@b"}',
             r'{"u":"https:\/\/h\/o","m":"a@b"}',
         ),
-        ("https://u:p?w@h?u=a@b&token=1", f"https://h?{REDACTED}"),
+        ("https://u:p?w@h?u=a@b&token=1", f"https://{REDACTED}"),
         ("https://[::1]:80?u=a@b&token=1", f"https://[::1]:80?{REDACTED}"),
         # an `@` after the host, and digests of images, are no user info
         ("https://h.example.org?a=b@c.d", f"https://h.example.org?{REDACTED}"),

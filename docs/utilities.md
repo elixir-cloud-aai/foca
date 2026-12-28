@@ -453,7 +453,8 @@ except requests.RequestException as exc:
 Input not read: 403 Client Error: Forbidden for url: https://bucket.example.org/in?<redacted>
 ```
 
-- URLs lose their user info, whatever their scheme.
+- URLs lose their user info, whatever their scheme. If a raw `?` or `#` in it
+  makes unclear where it ends, all that follows the scheme is removed.
 - HTTP(S) and WebSocket URLs lose their queries, with any fragment after them, and so do the
   targets without scheme and host that `requests` and `urllib3` quote
   (`with url: /in?...`).

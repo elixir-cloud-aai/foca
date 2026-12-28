@@ -49,14 +49,15 @@ REDACTED = "<redacted>"
 # at a fixed prefix, and a failed one goes no further than the next prefix
 
 # User info of URLs (also with slashes escaped as in JSON), up to the last `@`
-# of the authority; also passwords with raw quotes, angle brackets, `?` or `#`
-# (then up to the next `@`, as later ones may be in the query), unless what
-# follows the colon is a port or the host is an IPv6 address. Digests of images
+# of the authority; also passwords with raw quotes or angle brackets, unless
+# what follows the colon is a port or the host is an IPv6 address. With a raw
+# `?` or `#` before the `@`, it isn't clear where a password ends, and whether it
+# is one, so the second group has the rest of the URL. Digests of images
 # (`docker://image@sha256:...`) follow no user info
 _USER_INFO = re.compile(
-    r"(\\?/\\?/)(?:[^\s/?#\"<>]*"
-    r"|[^\s/?#:\"<>\[]*:(?!\d+(?:[?#\"'<>,]|$))[^\s/?#]*(?:[?#][^\s/@]*)?)"
-    r"@(?!sha\d{3}:)",
+    r"(\\?/\\?/)(?:[^\s/?#\"<>]*@(?!sha\d{3}:)"
+    r"|[^\s/?#:\"<>\[]*:(?!\d+(?:[?#\"'<>,]|$))[^\s/?#]*"
+    r"(?:@(?!sha\d{3}:)|([?#][^\s/@]*@[^\s\"<>]*)))",
     re.IGNORECASE,
 )
 # HTTP(S) and WebSocket URLs, wherever they occur (also with escaped slashes), and
@@ -87,9 +88,11 @@ def redact_urls(text: str) -> str:
 
     URLs are found anywhere in the text. They lose
 
-    - user info, whatever their scheme;
+    - user info, whatever their scheme; if a raw `?` or `#` makes unclear where
+      it ends, all that follows the scheme;
     - queries, with any fragment after them, in HTTP(S) and WebSocket URLs and
-      in the targets that messages of `urllib3` and `requests` quote (`with url: /path?query`);
+      in the targets that messages of `urllib3` and `requests` quote (`with
+      url: /path?query`);
     - in other forms (e.g., `s3://` URLs, or paths), only the values of the
       parameters that sign URLs: `Signature`, `sig`, and `Signature`,
       `Credential` and `Security-Token` with the prefix `X-Amz-` or `X-Goog-`.
@@ -112,6 +115,12 @@ def redact_urls(text: str) -> str:
         'GET https://example.org/in?<redacted>: 403'
     """
 
+    def without_user_info(match: re.Match[str]) -> str:
+        rest = match[2]
+        if rest is None:
+            return match[1]
+        return f"{match[1]}{REDACTED}{rest[len(rest.rstrip(_AFTER_URL)) :]}"
+
     def without_query(match: re.Match[str]) -> str:
         query = match[2] or ""
         secret = query.rstrip(_AFTER_URL)
@@ -119,7 +128,7 @@ def redact_urls(text: str) -> str:
             return match[0]
         return f"{match[1]}?{REDACTED}{query[len(secret) :]}"
 
-    text = _HTTP_URL.sub(without_query, _USER_INFO.sub(r"\1", text))
+    text = _HTTP_URL.sub(without_query, _USER_INFO.sub(without_user_info, text))
     return _SIGNATURE.sub(rf"\g<1>{REDACTED}", text)
 
 
