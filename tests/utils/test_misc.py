@@ -1,6 +1,7 @@
 """Tests for miscellaneous utility functions."""
 
 import string
+import time
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -18,7 +19,12 @@ from pydantic import (
 )
 from pydantic_core import InitErrorDetails, PydanticCustomError
 
-from foca.utils.misc import describe_validation_error, generate_id
+from foca.utils.misc import (
+    REDACTED,
+    describe_validation_error,
+    generate_id,
+    redact_urls,
+)
 
 
 class _Settings(BaseModel):
@@ -234,3 +240,175 @@ class TestGenerateId:
         length = -1
         with pytest.raises(TypeError):
             generate_id(length=length)
+
+
+def test_describe_validation_error_redacts_urls() -> None:
+    """URLs that validators quote lose their queries."""
+
+    def refuse(value: str) -> str:
+        raise ValueError(f"not readable: {value}/o?sig=s3cr3t")
+
+    class Refusing(BaseModel):
+        url: Annotated[str, BeforeValidator(refuse)]
+
+    with pytest.raises(ValidationError) as info:
+        Refusing(url="https://h.example.org")
+    # the input as a whole is in the message: left out with it
+    assert "h.example.org" not in describe_validation_error(info.value)
+
+    def refuse_other(value: str) -> str:
+        raise ValueError("not readable: https://h.example.org/o?sig=s3cr3t")
+
+    class RefusingOther(BaseModel):
+        url: Annotated[str, BeforeValidator(refuse_other)]
+
+    with pytest.raises(ValidationError) as info:
+        RefusingOther(url="input")
+    assert describe_validation_error(info.value) == (
+        f"url: Value error, not readable: https://h.example.org/o?{REDACTED}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # nothing to redact
+        ("", ""),
+        ("no URL here", "no URL here"),
+        ("What? a@b.example.org, 1 // 2", "What? a@b.example.org, 1 // 2"),
+        ("https://h.example.org:8080/a/b#c", "https://h.example.org:8080/a/b#c"),
+        ("Is it https://h.example.org/o?", "Is it https://h.example.org/o?"),
+        ("(see https://h.example.org/o?).", "(see https://h.example.org/o?)."),
+        # queries, with any fragment
+        ("https://h.example.org/o?a=1", f"https://h.example.org/o?{REDACTED}"),
+        ("HTTP://h.example.org?a=1 x", f"HTTP://h.example.org?{REDACTED} x"),
+        ("https://h.example.org/o?a=1#b c", f"https://h.example.org/o?{REDACTED} c"),
+        ("https://h.example.org/o#a?b=1", f"https://h.example.org/o#a?{REDACTED}"),
+        (
+            "http://h1.example.org/?a=1\nhttp://h2.example.org/?b=2",
+            f"http://h1.example.org/?{REDACTED}\nhttp://h2.example.org/?{REDACTED}",
+        ),
+        # the text around URLs is kept
+        (
+            "GET https://h.example.org/o?a=1: 403",
+            f"GET https://h.example.org/o?{REDACTED}: 403",
+        ),
+        (
+            "Not allowed: 'https://h.example.org/o?a=1'.",
+            f"Not allowed: 'https://h.example.org/o?{REDACTED}'.",
+        ),
+        (
+            '<a href="https://h.example.org/o?a=1">',
+            f'<a href="https://h.example.org/o?{REDACTED}">',
+        ),
+        (
+            "{'url': 'https://h.example.org/o?a=1', 'n': 1}",
+            f"{{'url': 'https://h.example.org/o?{REDACTED}', 'n': 1}}",
+        ),
+        (
+            r'"{\"url\": \"https://h.example.org/o?a=1\"}"',
+            rf'"{{\"url\": \"https://h.example.org/o?{REDACTED}\"}}"',
+        ),
+        # quotes in URLs
+        (
+            "https://h.example.org/o'b?name=o'b&sig=1 x",
+            f"https://h.example.org/o'b?{REDACTED} x",
+        ),
+        # directly after other text, and in other URLs
+        ("\x1b[31mhttps://h/o?a=1", f"\x1b[31mhttps://h/o?{REDACTED}"),
+        ("s3://b/k?u=https://h/o?a=1", f"s3://b/k?u=https://h/o?{REDACTED}"),
+        # escaped slashes
+        (r"https:\/\/h\/o?token=1", rf"https:\/\/h\/o?{REDACTED}"),
+        # targets without scheme and host, as urllib3 quotes them
+        (
+            "Max retries exceeded with url: /b/in?token=1 (Caused by X)",
+            f"Max retries exceeded with url: /b/in?{REDACTED} (Caused by X)",
+        ),
+        # user info
+        ("https://u:pw@h.example.org/o", "https://h.example.org/o"),
+        ("https://token@h.example.org/o", "https://h.example.org/o"),
+        ("ftp://u:p@w@h.example.org/o", "ftp://h.example.org/o"),
+        ("mongodb://u:p#w?x@h.example.org/db", "mongodb://h.example.org/db"),
+        ("https://u:p'w@h.example.org/o", "https://h.example.org/o"),
+        ("//u:pw@h.example.org/o", "//h.example.org/o"),
+        ("https://u:pw@h.example.org?a=b@c", f"https://h.example.org?{REDACTED}"),
+        # an `@` after the host, and digests of images, are no user info
+        ("https://h.example.org?a=b@c.d", f"https://h.example.org?{REDACTED}"),
+        ("https://h.example.org:80?a=b@c", f"https://h.example.org:80?{REDACTED}"),
+        ("https://h.example.org/@me", "https://h.example.org/@me"),
+        (
+            '{"url":"https://h.example.org:80","mail":"a@b"}',
+            '{"url":"https://h.example.org:80","mail":"a@b"}',
+        ),
+        ("docker://image@sha256:abc", "docker://image@sha256:abc"),
+        ("docker://u:pw@image@sha256:abc", "docker://image@sha256:abc"),
+        # signatures in other forms of URLs, whose other queries are kept
+        ("s3://b/k?versionId=1", "s3://b/k?versionId=1"),
+        (
+            "s3://b/k?v=1&X-Amz-Signature=ab%2B&X-Amz-Date=2",
+            f"s3://b/k?v=1&X-Amz-Signature={REDACTED}&X-Amz-Date=2",
+        ),
+        (
+            "/o?x-goog-credential=a%2Fb&X-Goog-Signature=1f",
+            f"/o?x-goog-credential={REDACTED}&X-Goog-Signature={REDACTED}",
+        ),
+        (
+            "Invalid URL 'h/o?X-Amz-Security-Token=ab': No scheme",
+            f"Invalid URL 'h/o?X-Amz-Security-Token={REDACTED}': No scheme",
+        ),
+        ("/o?se=1&sig=a%2Bb%3D", f"/o?se=1&sig={REDACTED}"),
+        ("/o?Expires=1&Signature=ab", f"/o?Expires=1&Signature={REDACTED}"),
+        (r"/o?a=1\u0026sig=ab\u0026b=2", rf"/o?a=1\u0026sig={REDACTED}\u0026b=2"),
+        ("/o?a=1&amp;sig=ab&amp;b=2", f"/o?a=1&amp;sig={REDACTED}&amp;b=2"),
+        (
+            "u=s3%3A%2F%2Fb%2Fk%3FX-Amz-Signature%3Dab%26sig%3Dcd",
+            f"u=s3%3A%2F%2Fb%2Fk%3FX-Amz-Signature%3D{REDACTED}",
+        ),
+        ("/o%3Fsig%3Dcd", f"/o%3Fsig%3D{REDACTED}"),
+        # no parameters of URLs
+        ("killed by signal, sig=9", "killed by signal, sig=9"),
+        ("s3://b/run/sig=1/x.txt", "s3://b/run/sig=1/x.txt"),
+    ],
+)
+def test_redact_urls(text: str, expected: str) -> None:
+    """Queries, user info and signatures go, the rest stays; also if repeated."""
+    assert redact_urls(text) == expected
+    assert redact_urls(expected) == expected
+
+
+@pytest.mark.parametrize(
+    "unit",
+    [
+        "a",
+        "/",
+        "@",
+        "?",
+        "'",
+        "://",
+        "//a:",
+        "//a:1",
+        "//a@sha256:",
+        "a:@",
+        "https:",
+        "https://",
+        "https://h",
+        "https://h/?'",
+        "https://u:p@h/?a=1,",
+        "with url: ",
+        "with url: /?",
+        "&sig=",
+        "&sig",
+        "X-Amz-",
+        "%26",
+    ],
+)
+@pytest.mark.parametrize("prefix", ["", "//", "//a:", "https://h?"])
+def test_redact_urls_linear(prefix: str, unit: str) -> None:
+    """Long messages are redacted in linear time.
+
+    Quadratic time would take minutes for messages of this length.
+    """
+    text = prefix + unit * (400_000 // len(unit)) + "\n"
+    started = time.monotonic()
+    redact_urls(text)
+    assert time.monotonic() - started < 5
