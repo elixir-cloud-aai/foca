@@ -70,6 +70,28 @@ work on copies, abandoned hooks cannot change the request, but side effects
 they cause later are their own. When all workers are busy, further calls
 fail at once, as timed out.
 
+### Secrets in messages
+
+Messages of plugin errors may quote URLs whose queries hold secrets, such as
+the signature of a presigned URL; connection errors of `requests` do so by
+themselves. FOCA removes user info and queries of URLs (as
+[`redact_urls()`](utilities.md#removing-secrets-in-urls-from-messages) does)
+from
+
+- the messages of errors of hooks that it logs,
+- the detail and title of rejections and other gateway errors, which go to the
+  client, the logs and the [provenance](#provenance); a message such as
+  `Input not allowed: https://bucket.example.org/in?<redacted>` stays readable,
+- the exceptions, with tracebacks, that the app's [exception
+  handler](configuration/exceptions.md) logs.
+
+It doesn't remove other secrets, so leave tokens and passwords out of messages.
+Tracebacks in three cases show messages as they are: those logged when a
+plugin's `check_params()` fails with an error other than `InvalidParams`, or its
+`close()` fails, and those of errors that stop the app at startup. Don't quote
+presigned URLs there, or pass messages through `redact_urls()` and raise your
+own error `from None`.
+
 ## Per-request pipelines and backends
 
 !!! warning "Experimental: per-request pipelines and backends"
@@ -1348,7 +1370,8 @@ data for the app to store with its resource (e.g., the task):
 - `executions`: per hook call, in order: step, phase, alternative, plugin,
   outcome, start time, duration, attempt number, error (the type only,
   as messages of plugins may hold secrets; logs get the message; FOCA's
-  gateway errors and rejections keep theirs), annotations
+  gateway errors and rejections keep theirs; see [Secrets in
+  messages](#secrets-in-messages)), annotations
   (`ctx.record()`) and the changes: keyed hashes before and after
   (`hmac-sha256:`, with a random key per process, so that they can be
   compared within a record, but not guessed offline) and the changed JSON

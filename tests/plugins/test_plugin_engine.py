@@ -2,11 +2,13 @@
 
 import contextlib
 import json
+import socket
 import threading
 import time
 from typing import Any
 
 import pytest
+import requests
 
 from foca.plugins import (
     Backend,
@@ -542,12 +544,94 @@ def test_sanitize_error() -> None:
     error = ValueError("see http://u:p@example.org/?token=abc " + "a" * 600)
     assert sanitize_error(error) == "ValueError"
     message = describe_error(error)
-    assert message.startswith("ValueError: see http://example.org/?token")
+    assert message.startswith("ValueError: see http://example.org/?<redacted> aaa")
     assert len(message) == 500
     assert sanitize_error(GatewayError("bad http://u:p@x.example.org/")) == (
         "GatewayError: bad http://x.example.org/"
     )
     assert sanitize_error(Rejected("no", 403)).startswith("Rejected")
+
+
+SIGNED = "https://bucket.example.org/in?X-Amz-Date=1&X-Amz-Signature=5ec2e7"
+"""Presigned URL, whose signature is a secret."""
+REDACTED_URL = "https://bucket.example.org/in?<redacted>"
+"""The presigned URL, as messages show it."""
+
+
+def raise_in_hook(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    """Have the hook `on_request` of the plugin `test.tag` raise an error.
+
+    Args:
+        monkeypatch: Pytest fixture.
+        error: Error.
+    """
+
+    def on_request(self: Any, request: Any, ctx: Any) -> None:
+        raise error
+
+    monkeypatch.setattr(TagPlugin, "on_request", on_request)
+
+
+def test_signature_not_logged(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Presigned URLs in messages of plugin errors are logged without query."""
+    raise_in_hook(monkeypatch, RuntimeError(f"GET {SIGNED}: 403"))
+    host = make_host([{"plugin": "test.tag", "on_failure": "skip"}])
+    host.start(inbound(), PRINCIPAL).request()
+    assert f"RuntimeError: GET {REDACTED_URL}: 403" in caplog.text
+    assert "5ec2e7" not in caplog.text
+
+
+def test_signature_of_requests_not_logged(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Errors of `requests`, which quote URLs, are logged without queries."""
+
+    def on_request(self: Any, request: Any, ctx: Any) -> None:
+        with requests.Session() as session:
+            session.trust_env = False  # no proxies
+            session.get(url, timeout=5)
+
+    monkeypatch.setattr(TagPlugin, "on_request", on_request)
+    host = make_host([{"plugin": "test.tag", "on_failure": "skip"}])
+    # a port that is taken, but not listened on, so connections are refused
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        address = f"127.0.0.1:{sock.getsockname()[1]}"
+        url = f"http://{address}/in?X-Amz-Signature=5ec2e7&token=70cen"
+        with pytest.raises(requests.ConnectionError, match="5ec2e7"):
+            on_request(None, None, None)
+        host.start(inbound(), PRINCIPAL).request()
+    assert "ConnectionError: " in caplog.text
+    assert "with url: /in?<redacted> (Caused by" in caplog.text
+    assert "5ec2e7" not in caplog.text
+    assert "70cen" not in caplog.text
+
+
+def test_signature_of_rejection_removed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Clients and records get messages of rejections without queries of URLs."""
+    raise_in_hook(
+        monkeypatch, Rejected(f"Input not allowed: {SIGNED}", 403, f"No {SIGNED}")
+    )
+    run = make_host([{"plugin": "test.tag"}]).start(inbound(), PRINCIPAL)
+    with pytest.raises(PipelineRejected) as exc_info:
+        run.request()
+    error = exc_info.value
+    assert error.detail == str(error) == f"Input not allowed: {REDACTED_URL}"
+    assert error.title == f"No {REDACTED_URL}"
+    assert run.executions[0].error == f"Rejected: Input not allowed: {REDACTED_URL}"
+    assert "5ec2e7" not in json.dumps(run.provenance())
+    assert sanitize_error(error) == (
+        f"PipelineRejected: Input not allowed: {REDACTED_URL}"
+    )
+
+
+def test_rejection_with_exception_as_detail() -> None:
+    """Details that are no strings are converted, as before for clients."""
+    detail: Any = ValueError(f"bad {SIGNED}")
+    error = PipelineRejected(Rejected(detail), step="s")
+    assert error.detail == f"bad {REDACTED_URL}"
 
 
 def test_plugin_messages_not_recorded(
