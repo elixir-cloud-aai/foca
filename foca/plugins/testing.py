@@ -34,7 +34,7 @@ import requests
 from foca.plugins.base import Plugin, check_plugin_class
 from foca.plugins.checks import default_outbound
 from foca.plugins.config import PluginsConfig
-from foca.plugins.engine import PipelineRun, PluginHost
+from foca.plugins.engine import PipelineRun, PluginHost, StageResult
 from foca.plugins.errors import (
     GatewayError,
     InvalidSelection,
@@ -940,11 +940,8 @@ class PluginHarness:
     ) -> OutboundRequest:
         """Run the `forward` phase for a later stage.
 
-        Runs the `request` phase, the `forward` phase of an attempt that is
-        then accepted (and its `response` phase), takes the run's snapshot,
-        and runs the `forward` phase for the stage from it (cf.
-        :py:meth:`foca.plugins.PluginHost.forward_stage`), as an app that
-        stored the snapshot would, with `ctx.stage` set.
+        As :py:meth:`run_forward_stage_result`, but returns only the
+        outbound request.
 
         Args:
             stage: Name and number of the stage.
@@ -966,6 +963,51 @@ class PluginHarness:
             ValueError: The plugin's state can't be in a snapshot (cf.
                 :py:meth:`foca.plugins.PipelineRun.forward_snapshot`).
         """
+        return self.run_forward_stage_result(
+            stage, payload, backend, inbound, principal, request=request
+        ).outbound
+
+    def run_forward_stage_result(
+        self,
+        stage: StageInfo,
+        payload: Any = UNSET,
+        backend: Backend | None = None,
+        inbound: InboundRequest | None = None,
+        principal: Principal | None = None,
+        *,
+        request: bool = True,
+    ) -> StageResult:
+        """Run the `forward` phase for a later stage, and return its run.
+
+        Runs the `request` phase, the `forward` phase of an attempt that is
+        then accepted (and its `response` phase), takes the run's snapshot,
+        and runs the `forward` phase for the stage from it (cf.
+        :py:meth:`foca.plugins.PluginHost.forward_stage_result`), as an app
+        that stored the snapshot would, with `ctx.stage` set. `run` (and
+        `executions`) of the harness stay those of the first stage.
+
+        Args:
+            stage: Name and number of the stage.
+            payload: Payload of the stage; defaults to the payload of the
+                inbound request after the `request` phase.
+            backend: Backend of both stages; defaults to `make_backend()`.
+            inbound: Inbound request; defaults to `make_inbound()` of the
+                harness's API.
+            principal: Caller; defaults to `make_principal()`.
+            request: Whether to run the `request` phase first.
+
+        Returns:
+            The outbound request of the stage after the phase, and the
+            stage's run (its `executions`, with the hook's annotations and
+            changes, and its provenance).
+
+        Raises:
+            NoBackendAvailable: The first stage's `forward` step failed.
+            PipelineRejected: The plugin rejected the stage.
+            PipelineFailed: The plugin failed in the stage.
+            ValueError: The plugin's state can't be in a snapshot (cf.
+                :py:meth:`foca.plugins.PipelineRun.forward_snapshot`).
+        """
         backend = backend or make_backend()
         run = self._started(inbound, principal, request)
         for attempt in run.attempts([backend]):
@@ -976,7 +1018,7 @@ class PluginHarness:
         snapshot = ForwardSnapshot.model_validate_json(
             run.forward_snapshot().model_dump_json()
         )  # as stored
-        return self.host.forward_stage(snapshot, backend, payload, stage)
+        return self.host.forward_stage_result(snapshot, backend, payload, stage)
 
     def run_response(
         self,

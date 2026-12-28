@@ -6,7 +6,8 @@ runs for each later stage, long after the request, in another process and
 without the caller's token: :py:meth:`foca.plugins.PipelineRun.forward_snapshot`
 takes what it needs once a backend accepted the first stage, the app stores
 it with the resource, and
-:py:meth:`foca.plugins.PluginHost.forward_stage` runs the phase from it.
+:py:meth:`foca.plugins.PluginHost.forward_stage_result` (or
+:py:meth:`foca.plugins.PluginHost.forward_stage`) runs the phase from it.
 
 Snapshots are JSON data. They hold the resolved pipeline, the caller without
 token or claims, each plugin's state (`ctx.state`) after the accepted
@@ -206,7 +207,8 @@ class ForwardSnapshot(_Model):
     """What the `forward` phase of a later stage needs, as JSON data.
 
     Taken by :py:meth:`foca.plugins.PipelineRun.forward_snapshot`, used by
-    :py:meth:`foca.plugins.PluginHost.forward_stage`. Store it with
+    :py:meth:`foca.plugins.PluginHost.forward_stage_result` (or
+    :py:meth:`foca.plugins.PluginHost.forward_stage`). Store it with
     `model_dump(mode="json")` and read it with `model_validate()`; it holds
     no token or claims of the caller, but it does hold its identity and the
     plugins' states, so apps keep it from other users (e.g., from the owner

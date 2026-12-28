@@ -660,7 +660,13 @@ class ProvenanceStore:
             for document in documents:
                 _insert_once(self.plugin_builds, document)
             pipeline = record["pipeline"]
-            if pipeline["source"] != "client" and pipeline["resolved_hash"]:
+            # not a pipeline that `limit_record()` cut: its hash would point
+            # to no pipeline
+            if (
+                pipeline["source"] != "client"
+                and pipeline["resolved_hash"]
+                and pipeline["resolved"] is not None
+            ):
                 _insert_once(
                     self.pipelines,
                     {

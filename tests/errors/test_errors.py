@@ -55,7 +55,7 @@ from foca.errors.exceptions import (
 )
 from foca.errors.fields import INVALID_REQUEST_TYPE, FieldError
 from foca.models.config import ExceptionConfig, ExceptionLoggingEnum
-from foca.testing import Client
+from foca.testing import Client, request_context
 
 THIS_MODULE = __name__
 
@@ -367,6 +367,66 @@ def test__log_exception_escaped(
     _log_exception(exc=UnknownException("x\nforged\x1b"), format=format)
     assert "\n" not in logged[0]
     assert "x\\nforged\\x1b" in logged[0]
+
+
+@pytest.mark.parametrize(
+    "format",
+    [
+        ExceptionLoggingEnum.oneline,
+        ExceptionLoggingEnum.minimal,
+        ExceptionLoggingEnum.regular,
+    ],
+)
+def test__log_exception_redacted(
+    logged: list[str], format: ExceptionLoggingEnum
+) -> None:
+    """Queries of URLs aren't logged, also not those of chained exceptions."""
+    url = "https://bucket.example.org/in?X-Amz-Signature=5ec2e7"
+    try:
+        try:
+            raise ValueError(f"403 for {url}")
+        except ValueError as cause:
+            raise UnknownException(f"no input: {url}\nnext line") from cause
+    except UnknownException as raised:
+        _log_exception(exc=raised, format=format)
+    assert "no input: https://bucket.example.org/in?<redacted>" in logged[0]
+    assert "next line" in logged[0]
+    assert "5ec2e7" not in logged[0]
+    if format is not ExceptionLoggingEnum.minimal:
+        assert "403 for https://bucket.example.org/in?<redacted>" in logged[0]
+
+
+def test__log_exception_problem_redacted(logged: list[str]) -> None:
+    """Queries of URLs in the problem details aren't logged either."""
+    problem = {
+        "detail": "no input: https://bucket.example.org/in?X-Amz-Signature=5ec2e7",
+        "status": 500,
+    }
+    _log_exception(exc=UnknownException("x"), problem=problem)
+    logged_problem, _ = json.JSONDecoder().raw_decode(logged[0])
+    assert logged_problem == {
+        "detail": "no input: https://bucket.example.org/in?<redacted>",
+        "status": 500,
+    }
+
+
+def test_validation_reason_redacted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Logged reasons of rejected requests have no queries of URLs."""
+    messages: list[str] = []
+    monkeypatch.setattr(
+        exceptions_module.logger,
+        "debug",
+        lambda msg, *args: messages.append(msg % args),
+    )
+    url = "https://bucket.example.org/in?X-Amz-Signature=5ec2e7"
+    with request_context():
+        exceptions_module._validation_handler_json(
+            BadRequestProblem(detail=f"'{url}' is too long - 'url'"),
+            ExceptionConfig(validation_details=True),
+        )
+    assert messages == [
+        f"{REASON_PREFIX}'https://bucket.example.org/in?<redacted>' is too long - 'url'"
+    ]
 
 
 def test__log_exception_none(logged: list[str]) -> None:

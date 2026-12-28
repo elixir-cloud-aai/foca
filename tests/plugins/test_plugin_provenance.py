@@ -358,6 +358,19 @@ def test_store(monkeypatch: pytest.MonkeyPatch) -> None:
     assert build_document(host.plugins["test.tag"]) == build
 
 
+def test_store_cut_pipeline_not_stored(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A pipeline that the size limit cut is not stored under its hash."""
+    store, db = stores()
+    host = make_host([{"plugin": "test.tag"}])
+    run = host.start(inbound(), PRINCIPAL)
+    run.request()
+    monkeypatch.setattr(provenance, "MAX_RECORD_SIZE", 10)
+    record = store.save(run)
+    assert record["pipeline"]["resolved"] is None
+    assert record["pipeline"]["resolved_hash"]
+    assert db.pipelines.count_documents({}) == 0
+
+
 def test_builds_per_image(monkeypatch: pytest.MonkeyPatch) -> None:
     """New images give new build documents."""
     store, db = stores()

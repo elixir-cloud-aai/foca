@@ -98,6 +98,26 @@ def _connexion_add_api_kwargs(options: ConnexionOptions | None) -> dict[str, Any
     return kwargs
 
 
+def _get_served_paths(api: Any) -> tuple[str | None, str | None]:
+    """Get the paths at which Connexion serves an API's specification and UI.
+
+    Args:
+        api: Connexion API.
+
+    Returns:
+        Paths of the specification and of the Swagger UI, relative to the
+        base path of the API, as Connexion 2 routes them; `None` for what
+        isn't served.
+    """
+    options = api.options
+    spec_path = f"/{options.openapi_spec_path.lstrip('/')}"
+    ui_path = f"/{options.openapi_console_ui_path.strip('/')}/"
+    return (
+        spec_path if options.openapi_spec_available else None,
+        ui_path if options.openapi_console_ui_available else None,
+    )
+
+
 def _iter_routes(spec: dict[str, Any]) -> Iterator[tuple[str, str, dict[str, Any]]]:
     """Iterate over the Operation Objects of an OpenAPI specification.
 
@@ -671,6 +691,7 @@ def register_openapi(
                     label,
                 )
             raise
+        spec_path, ui_path = _get_served_paths(api)
         _register_api(
             app.app,
             api.base_path,
@@ -678,6 +699,8 @@ def register_openapi(
             name=spec.name,
             # What Connexion serves
             specification=api.specification.with_base_path(api.base_path).raw,
+            spec_path=spec_path,
+            ui_path=ui_path,
         )
         logger.info("API endpoints added from spec: %s", label)
 

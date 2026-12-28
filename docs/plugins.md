@@ -70,6 +70,30 @@ work on copies, abandoned hooks cannot change the request, but side effects
 they cause later are their own. When all workers are busy, further calls
 fail at once, as timed out.
 
+### Secrets in messages
+
+Messages of plugin errors may quote URLs whose queries hold secrets, such as
+the signature of a presigned URL; connection errors of `requests` do so by
+themselves. FOCA removes user info and queries of URLs (as
+[`redact_urls()`](utilities.md#removing-secrets-in-urls-from-messages) does)
+from
+
+- the messages of errors of hooks that it logs,
+- the detail and title of rejections and other gateway errors, which go to the
+  client, the logs and the [provenance](#provenance); a message such as
+  `Input not allowed: https://bucket.example.org/in?<redacted>` stays readable,
+- the exceptions, with tracebacks, that the app's [exception
+  handler](configuration/exceptions.md) logs.
+
+It doesn't remove other secrets, so leave tokens and passwords out of messages.
+Tracebacks in three cases show messages as they are: those logged when a
+plugin's `check_params()` fails with an error other than `InvalidParams`, or its
+`close()` fails, and those of errors that stop the app at startup. Don't quote
+presigned URLs there, or pass messages through `redact_urls()` and raise your
+own error `from None`. The same goes for tracebacks of other errors that your
+app logs itself. Those of a rejection (`PipelineRejected`) don't show the
+plugin's own error, as its message may quote such a URL.
+
 ## Per-request pipelines and backends
 
 !!! warning "Experimental: per-request pipelines and backends"
@@ -152,7 +176,8 @@ step 1` or `Preset not available`. Errors of the JSON parser itself
 pipeline: JSON cannot be parsed`, unless
 [`exceptions.validation_reasons`](configuration/exceptions.md#request-specific-details)
 is on. Messages of a plugin's own checks of
-its params (`InvalidParams`) are passed on as they are: plugins should name
+its params (`InvalidParams`) are passed on without user info and queries of
+URLs (see [Secrets in messages](#secrets-in-messages)): plugins should name
 params and settings in them, not values. The tags are those of the
 payload: of the TES task, or of the WES run (cf. [WES
 requests](#wes-requests)); apps of other APIs pass them explicitly
@@ -859,8 +884,10 @@ What hooks get in a later stage:
   refused change to every later stage again.
 
 Test a hook's behavior in later stages with
-`PluginHarness.run_forward_stage(StageInfo(name="normal", number=1))` (see
-[testing plugins](#testing-plugins)).
+`PluginHarness.run_forward_stage(StageInfo(name="normal", number=1))`, and
+what it records there (`ctx.record()`) with
+`PluginHarness.run_forward_stage_result(...)` (see [testing
+plugins](#testing-plugins)).
 
 ### Plugin store
 
@@ -1011,7 +1038,10 @@ def test_contract():
   retry; `run_forward_stage(StageInfo(name=..., number=1), payload=...)`
   runs the first stage, takes its snapshot (as JSON, as an app stores it)
   and returns the outbound request of the `forward` phase for the later
-  stage (see [Later stages](#later-stages)); `executions` holds the hook calls
+  stage (see [Later stages](#later-stages)), and
+  `run_forward_stage_result(...)` returns it with the stage's run
+  (`result.run.executions`, `result.run.provenance()`; the harness's `run`
+  stays the first stage's); `executions` holds the hook calls
   (outcome, error type, annotations, changes) and `run` the whole run
   (e.g., `run.provenance()`). Other arguments of `PluginHost` pass through
   (e.g., the app's `validate`).
@@ -1237,10 +1267,11 @@ stored = run.forward_snapshot().model_dump(mode="json")  # for example, with the
 
 # later, for example in a worker, when the next stage is due
 snapshot = ForwardSnapshot.model_validate(stored)
-outbound = get_host().forward_stage(
+result = get_host().forward_stage_result(
     snapshot, backend, payload=next_task, stage=StageInfo(name="normal", number=1)
 )
-send(outbound)  # with the backend's credentials, as for an attempt
+send(result.outbound)  # with the backend's credentials, as for an attempt
+task["stage_provenance"].append(store.save(result.run))  # cf. "Provenance"
 ```
 
 - `run.forward_snapshot()` raises `RuntimeError` before an attempt was
@@ -1273,12 +1304,14 @@ send(outbound)  # with the backend's credentials, as for an attempt
   them where that is not certain should sign them, for example with an
   HMAC over the snapshot's canonical JSON with a key of the app, and refuse
   snapshots whose signature doesn't match.
-- `host.forward_stage(snapshot, backend, payload, stage)` builds the outbound
-  request for `backend` with a copy of `payload`, with the request's method
-  and path (or `method=` and `path=`), and no query or headers; runs the
+- `host.forward_stage_result(snapshot, backend, payload, stage)` builds
+  the outbound request for `backend` with a copy of `payload`, with the
+  request's method and path (or `method=` and `path=`), and no query or
+  headers; runs the
   `forward` steps of the snapshot's pipeline, with `ctx.stage` set and each
   plugin's state restored; sets the `Via` header; runs the app's
-  `validate_outbound`; and returns the outbound request. It raises as the
+  `validate_outbound`; and returns a `StageResult` with the outbound request
+  (`result.outbound`) and the stage's run (`result.run`). It raises as the
   `forward` phase of an attempt would stop: `PipelineRejected` if a plugin
   rejected the stage, `PipelineFailed` if all alternatives of a required
   step failed (or none is left), `InvalidSelection` if the snapshot's
@@ -1290,17 +1323,37 @@ send(outbound)  # with the backend's credentials, as for an attempt
   path, and the exception of `validate_outbound`. The gateway errors
   (`PipelineRejected`, `PipelineFailed`, `InvalidSelection`,
   `NoBackendAvailable`) carry the stage's run (`error.run`, with its
-  `executions`); the stage
-  is not retried at another backend, and the app decides what a failed
-  stage means for the resource.
-- A stage that succeeds returns only the outbound request, not its run:
-  FOCA keeps no record of the hooks of a successful later stage. Their
-  executions and annotations are available only on failure (`error.run`),
-  and `run.provenance()` of the request doesn't include them. Apps that
-  need the provenance of later stages record what they can themselves for
-  now, for example the stage's payload as passed and the outbound
-  request's payload, with the snapshot's resolved pipeline
-  ([foca#883](https://github.com/elixir-cloud-aai/foca/issues/883)).
+  `executions`, and `stage` in its provenance record, also in failure
+  records of `store.save_failure(error.run, error)`); the stage is not
+  retried at another backend, and the app decides what a failed stage
+  means for the resource.
+- The stage's run (`result.run`) records what the `forward` hooks did in
+  the stage: `result.run.executions` holds their calls, with their
+  annotations (`ctx.record()`) and changes (for example, which hook
+  rewrote inputs or added executors), and `result.run.provenance()`
+  returns the stage's provenance record (see [Provenance](#provenance)),
+  with the plugins that ran, their executions and the `stage`; its `route`
+  and `attempts` are empty and its `selection` is `null`, as the app chose
+  the backend. Its `pipeline` is the pipeline as restored for the stage,
+  without the alternatives and steps that were left out (see above);
+  `stage.snapshot_hash` is the hash of the snapshot's pipeline (equal to
+  `pipeline.resolved_hash` of the request's record), and `stage.dropped`
+  lists what was left out, so that a record shows when a step of the
+  request's pipeline did not run in the stage (also in the record of a
+  failed stage, whose `pipeline` holds the steps that could be restored).
+  For a preset or a client's pipeline, `pipeline.requested` refers to the
+  tag, as in the request's record. FOCA
+  doesn't add it to the request's record (`run.provenance()` of the first
+  stage): apps that keep the provenance of a resource store it with the
+  resource's other records, for example as a list of stage records next to
+  the request's, through `ProvenanceStore.save(result.run)` as for the
+  request (the pipeline and builds are then stored once).
+- `host.forward_stage(...)` takes the same arguments and returns only the
+  outbound request (`forward_stage_result(...).outbound`), as in FOCA
+  0.25.0; its stage's run is then available on failure only, as
+  `error.run`. `forward_stage_result()`, `StageResult` and the record's
+  `stage` exist from FOCA 0.26.0 on: apps that use them require
+  `foca>=0.26`.
 
 ## Provenance
 
@@ -1320,7 +1373,8 @@ data for the app to store with its resource (e.g., the task):
 - `executions`: per hook call, in order: step, phase, alternative, plugin,
   outcome, start time, duration, attempt number, error (the type only,
   as messages of plugins may hold secrets; logs get the message; FOCA's
-  gateway errors and rejections keep theirs), annotations
+  gateway errors and rejections keep theirs; see [Secrets in
+  messages](#secrets-in-messages)), annotations
   (`ctx.record()`) and the changes: keyed hashes before and after
   (`hmac-sha256:`, with a random key per process, so that they can be
   compared within a record, but not guessed offline) and the changed JSON
@@ -1333,7 +1387,16 @@ data for the app to store with its resource (e.g., the task):
   that an attempt retries, if any, see [Forwarding](#forwarding)) and the
   `final_reason` (`forward_timeout`, `no_backend`, `outcome_unknown`) if
   forwarding failed. Backend URLs
-  appear without user info, query and fragment.
+  appear without user info, query and fragment;
+- `stage`: for the run of a later stage only (see [Later stages in
+  apps](#later-stages-in-apps)): its `name` and `number`, the
+  `snapshot_hash` of the snapshot's pipeline (as `resolved_hash` of the
+  request's record; `null` if it is no I-JSON), and `dropped`: the
+  alternatives left out of the stage (`step`, `plugin` and `reason`:
+  `not_loaded`, `not_allowed`, `invalid_params` or `check_failed`) and the
+  steps without alternatives left (`step` and `reason`:
+  `no_alternative_left`), in order, for all steps also when the stage
+  fails; the first stage's record has no `stage`.
 
 Records hold no IP addresses, tokens, header values or claims, and hashes
 leave out credentials, client addresses (`Forwarded`, `X-Forwarded-For`,

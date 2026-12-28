@@ -166,6 +166,8 @@ The service info must also be serializable as JSON (e.g., no dates as
 values: quote date-times in YAML, and return them as strings from the
 function).
 
+The [service page](service-page.md), if enabled, shows some of these fields to people.
+
 Use `foca.api.service_info.get_service_info()` to get the service info of the
 current app in your own code.
 

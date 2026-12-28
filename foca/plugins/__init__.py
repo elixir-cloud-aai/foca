@@ -22,6 +22,7 @@ from foca.plugins.engine import (
     OutcomeUnknown,
     PipelineRun,
     PluginHost,
+    StageResult,
 )
 from foca.plugins.errors import (
     ForwardTimeout,
@@ -83,6 +84,7 @@ __all__ = [
     "ProvenanceStore",
     "Rejected",
     "StageInfo",
+    "StageResult",
     "Store",
     "StoreError",
     "StoreFullError",

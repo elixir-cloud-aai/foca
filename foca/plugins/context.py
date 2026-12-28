@@ -69,7 +69,7 @@ class Context:
         refusal_retry: Whether the call is in the `forward` phase of a
             retry of a refused attempt (cf. `retry_on_refusal()`); read-only.
         stage: Later stage of the resource that the `forward` phase runs
-            for (cf. :py:meth:`foca.plugins.PluginHost.forward_stage`);
+            for (cf. :py:meth:`foca.plugins.PluginHost.forward_stage_result`);
             `None` for the first stage and in other phases; read-only.
     """
 
@@ -159,7 +159,7 @@ class Context:
 
         Apps that send a resource in several stages run the `forward` phase
         for each later stage (cf.
-        :py:meth:`foca.plugins.PluginHost.forward_stage`), without the
+        :py:meth:`foca.plugins.PluginHost.forward_stage_result`), without the
         caller's token. Hooks whose change applies to the first stage only,
         or that need the token, check it and leave later stages alone.
 

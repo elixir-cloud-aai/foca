@@ -12,6 +12,7 @@ top-level sections are interpreted by FOCA; all of them are optional:
 | [`jobs`](jobs.md) | Background tasks with Celery |
 | [`log`](log.md) | Logging |
 | [`service_info`](service-info.md) | GA4GH service info |
+| [`service_page`](service-page.md) | Static page describing the service to people |
 | [`security.auth`](auth.md) | Bearer token validation |
 | [`security.access_control`](access-control.md) | Access control |
 | [`security.cors`](cors.md) | Cross-origin resource sharing |

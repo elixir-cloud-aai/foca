@@ -353,6 +353,31 @@ def _match_rule(
     ), method == "OPTIONS" and route.method != "OPTIONS"
 
 
+def _is_served(app: Any, path: str) -> bool:
+    """Check whether an app serves `GET` or `HEAD` requests for a path.
+
+    Unlike :py:func:`match`, it covers all routes of the framework, also those
+    that aren't operations, e.g., the Swagger UI.
+
+    Args:
+        app: Flask app.
+        path: Request path (cf. :py:func:`match`).
+
+    Returns:
+        Whether a route serves the path, or redirects it.
+    """
+    adapter = app.url_map.bind("localhost")
+    for method in ("GET", "HEAD"):
+        try:
+            adapter.match(path, method=method)
+        except RoutingException:  # redirects, which are HTTP exceptions, too
+            return True
+        except HTTPException:
+            continue
+        return True
+    return False
+
+
 def _get_table(app: Any = None) -> _RouteTable | None:
     """Get the route table of an app.
 
