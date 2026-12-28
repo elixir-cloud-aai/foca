@@ -43,6 +43,7 @@ from foca.errors.problems import (
 )
 from foca.models.config import ExceptionConfig, ExceptionLoggingEnum
 from foca.utils.logging import escape_log_value
+from foca.utils.misc import redact_urls
 
 # Get logger instance
 logger = logging.getLogger(__name__)
@@ -471,9 +472,14 @@ def _exc_to_str(
             stack.
 
     Returns:
-        String representation of exception.
+        String representation of exception, without user info and queries of
+        URLs (cf. :py:func:`foca.utils.misc.redact_urls`).
     """
-    exc_lines = format_exception(exc.__class__, exc, exc.__traceback__)
+    # Redacted before lines are joined, as line breaks end URLs
+    exc_lines = [
+        redact_urls(item)
+        for item in format_exception(exc.__class__, exc, exc.__traceback__)
+    ]
     exc_stripped = [e.rstrip("\n") for e in exc_lines]
     exc_split = []
     for item in exc_stripped:
@@ -488,7 +494,8 @@ def _log_exception(
 ) -> None:
     """Log exception with indicated format.
 
-    Requires a `logging` logger to be set up and configured.
+    Requires a `logging` logger to be set up and configured. URLs in messages
+    lose their user info and queries, which may hold secrets (e.g., signatures).
 
     Args:
         exc: The exception to log.
@@ -503,7 +510,7 @@ def _log_exception(
     if format is ExceptionLoggingEnum.oneline:
         exc_str = escape_log_value(_exc_to_str(exc=exc))
     elif format is ExceptionLoggingEnum.minimal:
-        exc_str = escape_log_value(f"{type(exc).__name__}: {exc!s}")
+        exc_str = escape_log_value(redact_urls(f"{type(exc).__name__}: {exc!s}"))
     else:
         exc_str = _exc_to_str(exc=exc, delimiter="\n")
     if problem is not None:

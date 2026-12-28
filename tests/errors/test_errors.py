@@ -369,6 +369,33 @@ def test__log_exception_escaped(
     assert "x\\nforged\\x1b" in logged[0]
 
 
+@pytest.mark.parametrize(
+    "format",
+    [
+        ExceptionLoggingEnum.oneline,
+        ExceptionLoggingEnum.minimal,
+        ExceptionLoggingEnum.regular,
+    ],
+)
+def test__log_exception_redacted(
+    logged: list[str], format: ExceptionLoggingEnum
+) -> None:
+    """Queries of URLs aren't logged, also not those of chained exceptions."""
+    url = "https://bucket.example.org/in?X-Amz-Signature=5ec2e7"
+    try:
+        try:
+            raise ValueError(f"403 for {url}")
+        except ValueError as cause:
+            raise UnknownException(f"no input: {url}\nnext line") from cause
+    except UnknownException as raised:
+        _log_exception(exc=raised, format=format)
+    assert "no input: https://bucket.example.org/in?<redacted>" in logged[0]
+    assert "next line" in logged[0]
+    assert "5ec2e7" not in logged[0]
+    if format is not ExceptionLoggingEnum.minimal:
+        assert "403 for https://bucket.example.org/in?<redacted>" in logged[0]
+
+
 def test__log_exception_none(logged: list[str]) -> None:
     """Test disabled logging of exceptions."""
     _log_exception(exc=UnknownException(), format=ExceptionLoggingEnum.none)

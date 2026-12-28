@@ -56,7 +56,9 @@ listed members are returned to clients (by default, all are).
 
 Exceptions are logged with their full problem details, here on a single line,
 including any traceback (`logging`: `oneline`, `minimal`, `regular` or
-`none`).
+`none`). URLs in the logged messages and tracebacks lose their user info and
+queries, which may hold secrets such as the signatures of presigned URLs (see
+[`redact_urls()`](../utilities.md#removing-secrets-in-urls-from-messages)).
 
 Declare the media type of error responses (by default
 `application/problem+json`) and a problem details schema for error responses
