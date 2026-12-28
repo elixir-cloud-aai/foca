@@ -119,7 +119,7 @@ browsers against the address of the page.
 - paragraphs, separated by blank lines;
 - bulleted lists, with items starting with `- ` or `* `;
 - links: `[label](https://example.org)`; parentheses in the address must come in
-  pairs;
+  pairs and not be nested, so write others as `%28` and `%29`;
 - bold text: `**text**`;
 - code: text between backticks.
 
