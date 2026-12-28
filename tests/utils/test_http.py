@@ -48,8 +48,13 @@ REDIRECTS = {
 }
 
 
-def fake_lookup(monkeypatch: pytest.MonkeyPatch, lookup: Callable[..., Any]) -> None:
-    """Replace the system lookup for FOCA's resolver threads only.
+def fake_lookup(
+    monkeypatch: pytest.MonkeyPatch,
+    lookup: Callable[..., Any],
+    *,
+    thread: threading.Thread | None = None,
+) -> None:
+    """Replace the system lookup for FOCA's resolver threads or a single thread.
 
     Other threads, e.g. monitors of MongoDB clients of earlier tests, look up
     hosts at any time. They keep the real lookup, so tests can count calls.
@@ -57,11 +62,18 @@ def fake_lookup(monkeypatch: pytest.MonkeyPatch, lookup: Callable[..., Any]) -> 
     Args:
         monkeypatch: Fixture of the calling test.
         lookup: Replacement of `socket.getaddrinfo`.
+        thread: Thread whose lookups use `lookup`; if `None`, threads named
+            `foca-http-resolve`.
     """
     real = socket.getaddrinfo
 
     def route(*args: Any, **kwargs: Any) -> Any:
-        own = threading.current_thread().name == "foca-http-resolve"
+        current = threading.current_thread()
+        own = (
+            current is thread
+            if thread is not None
+            else current.name == "foca-http-resolve"
+        )
         return (lookup if own else real)(*args, **kwargs)
 
     monkeypatch.setattr(socket, "getaddrinfo", route)
@@ -657,6 +669,34 @@ def test_fake_lookup_other_threads(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_lookup(monkeypatch, lookup)
     assert socket.getaddrinfo("127.0.0.1", 80)[0][4][0] == "127.0.0.1"
     check_public_host("https://own.example.org/")
+    assert hosts == ["own.example.org"]
+
+
+def test_fake_lookup_specific_thread(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A per-thread replacement ignores lookups of other threads."""
+    hosts: list[str] = []
+    other_results: list[str] = []
+    other_errors: list[BaseException] = []
+
+    def lookup(host: str, *args: Any, **kwargs: Any) -> list[Any]:
+        hosts.append(host)
+        return [(None, None, None, "", ("8.8.8.8", 443))]
+
+    def resolve_in_other_thread() -> None:
+        try:
+            other_results.append(str(socket.getaddrinfo("127.0.0.1", 80)[0][4][0]))
+        except BaseException as exc:  # pragma: no cover - test diagnostic
+            other_errors.append(exc)
+
+    fake_lookup(monkeypatch, lookup, thread=threading.current_thread())
+    other = threading.Thread(target=resolve_in_other_thread)
+    other.start()
+    other.join(timeout=2.0)
+    assert not other.is_alive()
+    assert not other_errors
+    assert other_results == ["127.0.0.1"]
+    assert not hosts
+    assert socket.getaddrinfo("own.example.org", 443)[0][4][0] == "8.8.8.8"
     assert hosts == ["own.example.org"]
 
 
@@ -1578,8 +1618,10 @@ def test_resolver_cancelled_target(monkeypatch: pytest.MonkeyPatch) -> None:
     cancelled = http._ResolveJob(start_failed=True)
     retry = http._ResolveJob()
     pool._jobs["service"] = retry
-    monkeypatch.setattr(
-        socket, "getaddrinfo", lambda *a, **kw: pytest.fail("cancelled lookup ran")
+    fake_lookup(
+        monkeypatch,
+        lambda *a, **kw: pytest.fail("cancelled lookup ran"),
+        thread=threading.current_thread(),
     )
     pool._run("service", "service", 443, cancelled)
     assert pool._jobs["service"] is retry
