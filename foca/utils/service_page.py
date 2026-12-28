@@ -43,7 +43,9 @@ _LIST_ITEM = re.compile(r"[-*][ \t]+(?P<text>.*)")
 _INLINE = re.compile(
     r"`(?P<code>[^`]+)`"
     r"|\*\*(?P<strong>[^*]+)\*\*"
-    r"|(?P<image>!?)\[(?P<label>[^\[\]]+)\]\((?P<url>[^)]*)\)"
+    r"|(?P<image>!?)\[(?P<label>[^\[\]]+)\]"
+    # With parentheses in pairs, not nested, as in `https://example.org/Foo_(bar)`
+    r"\((?P<url>[^()]*(?:\([^()]*\)[^()]*)*)\)"
 )
 
 

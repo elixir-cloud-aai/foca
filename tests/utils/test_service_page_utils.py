@@ -63,7 +63,17 @@ def test_parse_markdown(text: str, blocks: list[Block]) -> None:
     assert parse_markdown(text) == blocks
 
 
-@pytest.mark.parametrize("url", ["mailto:help@example.org", "/help", "#top", "a/b"])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "mailto:help@example.org",
+        "/help",
+        "#top",
+        "a/b",
+        "https://example.org/Foo_(bar)",
+        "/(a)/b(c)d",
+    ],
+)
 def test_parse_markdown_links(url: str) -> None:
     """Links may be relative or to email addresses."""
     assert parse_markdown(f"[x]({url})")[0].lines == [[Span("x", "link", url)]]
@@ -87,6 +97,13 @@ def test_parse_markdown_invalid_link(link: str) -> None:
     """Other targets of links are refused, naming the text."""
     with pytest.raises(ValueError, match="Link targets in 'my_text'"):
         parse_markdown(link, name="'my_text'")
+
+
+def test_parse_markdown_link_in_parentheses() -> None:
+    """A link in parentheses ends before the closing one."""
+    assert parse_markdown("([x](/a))")[0].lines == [
+        [Span("("), Span("x", "link", "/a"), Span(")")]
+    ]
 
 
 def test_parse_markdown_image() -> None:
