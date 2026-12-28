@@ -396,6 +396,20 @@ def test__log_exception_redacted(
         assert "403 for https://bucket.example.org/in?<redacted>" in logged[0]
 
 
+def test__log_exception_problem_redacted(logged: list[str]) -> None:
+    """Queries of URLs in the problem details aren't logged either."""
+    problem = {
+        "detail": "no input: https://bucket.example.org/in?X-Amz-Signature=5ec2e7",
+        "status": 500,
+    }
+    _log_exception(exc=UnknownException("x"), problem=problem)
+    logged_problem, _ = json.JSONDecoder().raw_decode(logged[0])
+    assert logged_problem == {
+        "detail": "no input: https://bucket.example.org/in?<redacted>",
+        "status": 500,
+    }
+
+
 def test_validation_reason_redacted(monkeypatch: pytest.MonkeyPatch) -> None:
     """Logged reasons of rejected requests have no queries of URLs."""
     messages: list[str] = []

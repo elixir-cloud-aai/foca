@@ -514,7 +514,7 @@ def _log_exception(
     else:
         exc_str = _exc_to_str(exc=exc, delimiter="\n")
     if problem is not None:
-        exc_str = f"{dumps(problem)} {exc_str}"
+        exc_str = f"{redact_urls(dumps(problem))} {exc_str}"
     logger.error(exc_str)
 
 
