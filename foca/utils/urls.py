@@ -240,6 +240,46 @@ def check_url_fields(
             check_url(value, schemes=allowed, name=f"URLs in '{field}'")
 
 
+def _check_link(
+    url: object,
+    schemes: Collection[str] = frozenset({"https"}),
+    *,
+    name: str = "URLs",
+) -> None:
+    """Check the target of a link: a URL, or a reference relative to the page.
+
+    Relative references are paths with an optional query and fragment, or
+    either alone (e.g., `/privacy`, `docs/index.html` or `#access`). They must
+    lead to the host of the page, also as browsers read them, so they must not
+    start with `//`, and have the characters of URLs only (e.g., no backslash,
+    which browsers take as a slash). What may be read as a scheme (a colon
+    before the first `/`, `?` or `#`) is checked as a URL, so that, e.g.,
+    `javascript:` is rejected in any spelling.
+
+    Args:
+        url: URL or relative reference.
+        schemes: Allowed schemes of URLs (cf. :py:func:`check_url`).
+        name: Name of the URLs in messages.
+
+    Raises:
+        InvalidURL: The URL is not a string, is empty or invalid, or uses a
+            scheme that is not allowed.
+    """
+    url = _check_string(url, name=name)
+    if not url:
+        raise InvalidURL(f"{name} must not be empty.")
+    if ":" in re.split(r"[/?#]", url, maxsplit=1)[0]:
+        check_url(url, schemes=schemes, name=name)
+        return
+    if url.startswith("//"):
+        raise InvalidURL(f"{name} must not start with '//'.")
+    path, _, fragment = url.partition("#")
+    for part in (path, fragment):
+        _check_characters(part, name=name)
+        _check_uri_characters(part, name=name)
+        _check_percent_encodings(part, name=name)
+
+
 def get_public_url(path: str = "") -> str:
     """Get the public URL of a path of the current app.
 
@@ -317,6 +357,10 @@ class _RegisteredApi(NamedTuple):
             API).
         name: Name of the specification in `api.specs`, if it has one.
         specification: Specification, as served; only known for the app's.
+        spec_path: Path of the served specification, with the base path;
+            `None` if it isn't served or isn't one of the app's.
+        ui_path: Path of the Swagger UI, with the base path; `None` if it
+            isn't served or isn't that of one of the app's specifications.
     """
 
     base_path: str
@@ -325,6 +369,8 @@ class _RegisteredApi(NamedTuple):
     paths: tuple[str, ...] = ()
     name: str | None = None
     specification: Any = None
+    spec_path: str | None = None
+    ui_path: str | None = None
 
 
 # Key of the app's extensions holding the APIs registered with it
@@ -352,6 +398,8 @@ def _register_api(
     paths: Iterable[str] = (),
     name: str | None = None,
     specification: Any = None,
+    spec_path: str | None = None,
+    ui_path: str | None = None,
 ) -> None:
     """Remember an API of an app, for the helpers for paths.
 
@@ -363,10 +411,15 @@ def _register_api(
         paths: Paths of the API, relative to its base path.
         name: Name of the specification in `api.specs`, if it has one.
         specification: Specification, as served.
+        spec_path: Path of the served specification, relative to the base
+            path, if it is served.
+        ui_path: Path of the Swagger UI, relative to the base path, if it is
+            served.
     """
+    prefix = base_path.rstrip("/")
     app.extensions.setdefault(_APIS_EXTENSION, []).append(
         _RegisteredApi(
-            base_path=base_path.rstrip("/"),
+            base_path=prefix,
             operation_ids=frozenset(
                 operation["operationId"]
                 for operation in operations
@@ -376,6 +429,8 @@ def _register_api(
             paths=tuple(paths),
             name=name,
             specification=specification,
+            spec_path=None if spec_path is None else f"{prefix}{spec_path}",
+            ui_path=None if ui_path is None else f"{prefix}{ui_path}",
         )
     )
 
