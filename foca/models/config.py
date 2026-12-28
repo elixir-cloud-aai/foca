@@ -3607,14 +3607,14 @@ class ServicePageLinkConfig(FOCABaseConfig):
         url: Target of the link.
 
     Raises:
-        pydantic.ValidationError: The label is empty or the URL is refused.
+        pydantic.ValidationError: The label is blank or the URL is refused.
 
     Examples:
         >>> ServicePageLinkConfig(label="Portal", url="https://example.org").label
         'Portal'
     """
 
-    label: str = Field(min_length=1)
+    label: str = Field(pattern=r"\S")
     url: str
 
     @field_validator("url")
@@ -3700,7 +3700,7 @@ class ServicePageConfig(FOCABaseConfig):
 
     enabled: bool = False
     path: str = "/"
-    title: str | None = Field(default=None, min_length=1)
+    title: str | None = Field(default=None, pattern=r"\S")
     description: str | None = None
     operation: str | None = None
     source_code_url: str | None = None

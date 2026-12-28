@@ -1492,6 +1492,13 @@ def test_service_page_urls(field: str) -> None:
             ServicePageConfig.model_validate({field: url})
 
 
+@pytest.mark.parametrize("title", ["", " ", "\t\n"])
+def test_service_page_blank_title(title: str) -> None:
+    """A title has a visible character."""
+    with pytest.raises(ValidationError, match="title"):
+        ServicePageConfig(title=title)
+
+
 def test_service_page_mailto() -> None:
     """Only the contact may be an email address."""
     url = "mailto:support@example.org"
@@ -1518,8 +1525,8 @@ def test_service_page_logo_dark() -> None:
 def test_service_page_extra_links() -> None:
     """Further links need a label and an accepted URL."""
     assert ServicePageLinkConfig(label="Portal", url="/portal").url == "/portal"
-    with pytest.raises(ValidationError, match="at least 1 character"):
-        ServicePageLinkConfig(label="", url="/portal")
+    with pytest.raises(ValidationError, match="label"):
+        ServicePageLinkConfig(label=" ", url="/portal")
     with pytest.raises(ValidationError, match=r"'service_page\.extra_links'"):
         ServicePageLinkConfig(label="Portal", url="javascript:alert(1)")
 
