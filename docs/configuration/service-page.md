@@ -6,6 +6,9 @@ address of an API in a browser learn nothing about it. Once enabled, FOCA serves
 the page itself, from the configuration, without code of your own. It is **off by
 default**; leave it off for apps that have a frontend at the same address.
 
+If your app has a `service_page` section of its own, rename it (see [Migrating to
+0.26.0](../migration-0.26.md)).
+
 ## Enabling the page
 
 If your app [serves its service info](service-info.md#serving-the-service-info)
@@ -115,7 +118,8 @@ browsers against the address of the page.
 
 - paragraphs, separated by blank lines;
 - bulleted lists, with items starting with `- ` or `* `;
-- links: `[label](https://example.org)`;
+- links: `[label](https://example.org)`; parentheses in the address must come in
+  pairs;
 - bold text: `**text**`;
 - code: text between backticks.
 
@@ -135,10 +139,13 @@ read (level AA of
 
 `title`, `description`, `documentation_url`, `contact_url` and the operator
 (`organization`) come from the [service info](service-info.md) only if the app
-serves that with FOCA's controller and without authentication. Otherwise, the page
-would publish what the API protects, so FOCA leaves them out, and refuses to start
-if `title` isn't set. The operator can't be set in `service_page`; name it in
-`footer` in that case.
+serves that with FOCA's controller and without authentication, and if no decorator
+of yours is around the controller, as that could refuse requests. Otherwise, the
+page could publish what the API protects, so FOCA leaves them out, and refuses to
+start if `title` isn't set. The operator can't be set in `service_page`; name it in
+`footer` in that case. FOCA can't see restrictions elsewhere, such as in a reverse
+proxy or a `before_request` function of your app: if one of them protects the
+service info, don't enable the page, or serve it where they apply, too.
 
 URLs of the service info that the page can't link to (for example, `http:` URLs)
 are left out, with a warning in the logs; set `documentation_url` or `contact_url`
@@ -155,9 +162,10 @@ runtime](service-info.md#fields-computed-at-runtime) have the values of that tim
 - The page answers `GET` and `HEAD` requests. The APIs of the app, their
   specifications and Swagger UIs, and all other paths work as before.
 - Links to the APIs are relative, so they also work if a reverse proxy serves the
-  app below a path prefix. The address of the page must then end with a slash
-  (for example, `https://api.example.org/my-app/`), so configure the proxy to
-  redirect to it.
+  app below a path prefix. With the default `path`, the address of the page must
+  then end with a slash (for example, `https://api.example.org/my-app/`), so
+  configure the proxy to redirect to it. The address with any other `path` must not
+  end with one.
 - If the Swagger UI or the specification of an API is turned off (see
   [`connexion`](api.md)), the page doesn't link to it. If both are, it doesn't name
   the API either. The API for managing permissions is never linked.
@@ -166,8 +174,8 @@ runtime](service-info.md#fields-computed-at-runtime) have the values of that tim
 
 - **The page is public.** It needs no token, also with [access
   control](access-control.md) enforced. Put nothing into `service_page` that isn't
-  meant for everyone, such as internal addresses. FOCA adds only what the app
-  serves to everyone anyway (see
+  meant for everyone, such as internal addresses. FOCA adds only what the
+  app itself serves to everyone anyway (see
   [above](#values-from-the-service-info)).
 - **No value is interpreted as HTML.** All values are escaped, and the supported
   Markdown is turned into elements by FOCA's own template, so there is no HTML to

@@ -203,7 +203,7 @@ service_page:
   path: /
   # How to use this deployment, in a subset of Markdown; other content, links,
   # legal texts, logo and colors: cf. docs
-  operation: Request access at the [help desk](mailto:help@example.org).
+  # operation: Request access at the [help desk](mailto:help@example.org).
 
 # CUSTOM APP CONFIGURATION
 # Available in apps via `foca.get_config()`
