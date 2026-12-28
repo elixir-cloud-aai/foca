@@ -20,6 +20,7 @@ from foca.utils.urls import (
     get_public_url,
     normalize_url,
 )
+from foca.utils.urls import _check_link as check_link
 from foca.utils.urls import _normalize_host as normalize_host
 
 
@@ -687,3 +688,60 @@ def test_get_public_url_surrogates() -> None:
         pytest.raises(InvalidURL, match="surrogates"),
     ):
         get_public_url("/services/\ud800")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.org",
+        "HTTPS://example.org/a:b?c=//d#e",
+        "/",
+        "/privacy",
+        "docs/index.html?a=b:c#d",
+        "../up",
+        "./a:b",
+        "?page=1",
+        "#access",
+        "/é",
+    ],
+)
+def test_check_link(url: str) -> None:
+    """HTTPS URLs and references to the same host are accepted."""
+    check_link(url)
+
+
+@pytest.mark.parametrize(
+    ("url", "detail"),
+    [
+        (None, "must be strings"),
+        ("", "must not be empty"),
+        ("http://example.org", "must use one of these schemes: 'https'"),
+        ("mailto:a@example.org", "must use one of these schemes"),
+        ("javascript:alert(1)", "must use one of these schemes"),
+        ("JAVASCRIPT:alert(1)", "must use one of these schemes"),
+        ("java\nscript:alert(1)", "whitespace"),
+        ("\x01javascript:alert(1)", "whitespace, control"),
+        ("data:text/html,x", "must use one of these schemes"),
+        ("https:example.org", "need a scheme and a host"),
+        ("https:/example.org", "need a scheme and a host"),
+        ("https://user@example.org", "user info"),
+        ("//example.org", "must not start with '//'"),
+        ("///example.org", "must not start with '//'"),
+        ("/\\example.org", "do not allow unencoded"),
+        ("\\\\example.org", "do not allow unencoded"),
+        ("/\t/example.org", "whitespace"),
+        (" /privacy", "whitespace"),
+        ("/%zz", "malformed percent-encodings"),
+        ("/a#b#c", "do not allow unencoded"),
+        ('/"onclick="x', "do not allow unencoded"),
+    ],
+)
+def test_check_link_invalid(url: object, detail: str) -> None:
+    """Other schemes and hosts are refused, also as browsers read them."""
+    with pytest.raises(InvalidURL, match=detail):
+        check_link(url)
+
+
+def test_check_link_schemes() -> None:
+    """Further schemes can be allowed."""
+    check_link("mailto:a@example.org", schemes={"https", "mailto"})
