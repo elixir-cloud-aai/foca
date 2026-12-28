@@ -40,6 +40,8 @@ the logic of your app. It provides:
   [RabbitMQ](https://www.rabbitmq.com/);
 - CORS and a [GA4GH service
   info](https://github.com/ga4gh-discovery/ga4gh-service-info) endpoint;
+- an optional static page that tells people who open the address of an app what
+  the service is;
 - a plugin engine for gateway apps (e.g., proTES): installed, versioned
   plugins that check, change and route requests to backends, in pipelines
   set by operators;

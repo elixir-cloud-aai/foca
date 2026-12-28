@@ -114,6 +114,7 @@ nav:
       - jobs: configuration/jobs.md
       - log: configuration/log.md
       - service_info: configuration/service-info.md
+      - service_page: configuration/service-page.md
       - security.auth: configuration/auth.md
       - security.access_control: configuration/access-control.md
       - security.cors: configuration/cors.md

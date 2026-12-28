@@ -210,6 +210,9 @@ config:
               description: Deployment of My App at Example Org
 ```
 
+To show people who open the app's address in a browser what the service is, enable
+the [service page](configuration/service-page.md#helm-charts) in `config.service_page`.
+
 The library's schema of these values is
 [`app-values.schema.json`][library]: copy it to the app chart as
 `values.schema.json` and add the app's key, e.g., `"myApp": {"$ref":
