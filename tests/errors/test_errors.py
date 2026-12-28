@@ -396,6 +396,26 @@ def test__log_exception_redacted(
         assert "403 for https://bucket.example.org/in?<redacted>" in logged[0]
 
 
+def test_validation_reason_redacted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Logged reasons of rejected requests have no queries of URLs."""
+    messages: list[str] = []
+    monkeypatch.setattr(
+        exceptions_module.logger,
+        "debug",
+        lambda msg, *args: messages.append(msg % args),
+    )
+    url = "https://bucket.example.org/in?X-Amz-Signature=5ec2e7"
+    app = App(__name__).app
+    with app.test_request_context():
+        exceptions_module._validation_handler_json(
+            BadRequestProblem(detail=f"'{url}' is too long - 'url'"),
+            ExceptionConfig(validation_details=True),
+        )
+    assert messages == [
+        f"{REASON_PREFIX}'https://bucket.example.org/in?<redacted>' is too long - 'url'"
+    ]
+
+
 def test__log_exception_none(logged: list[str]) -> None:
     """Test disabled logging of exceptions."""
     _log_exception(exc=UnknownException(), format=ExceptionLoggingEnum.none)

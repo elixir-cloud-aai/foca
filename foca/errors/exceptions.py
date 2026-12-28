@@ -362,7 +362,7 @@ def _validation_handler_json(
         if reason is not None:
             logger.debug(
                 "Reason for rejecting the request: %s",
-                _shorten(escape_log_value(reason), conf.max_detail_length),
+                _shorten(escape_log_value(redact_urls(reason)), conf.max_detail_length),
             )
     return _response(exc=exception, problem=problem, conf=conf)
 

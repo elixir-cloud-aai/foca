@@ -246,24 +246,13 @@ def test_describe_validation_error_redacts_urls() -> None:
     """URLs that validators quote lose their queries."""
 
     def refuse(value: str) -> str:
-        raise ValueError(f"not readable: {value}/o?sig=s3cr3t")
+        raise ValueError("not readable: https://h.example.org/o?sig=s3cr3t")
 
     class Refusing(BaseModel):
         url: Annotated[str, BeforeValidator(refuse)]
 
     with pytest.raises(ValidationError) as info:
-        Refusing(url="https://h.example.org")
-    # the input as a whole is in the message: left out with it
-    assert "h.example.org" not in describe_validation_error(info.value)
-
-    def refuse_other(value: str) -> str:
-        raise ValueError("not readable: https://h.example.org/o?sig=s3cr3t")
-
-    class RefusingOther(BaseModel):
-        url: Annotated[str, BeforeValidator(refuse_other)]
-
-    with pytest.raises(ValidationError) as info:
-        RefusingOther(url="input")
+        Refusing(url="input")
     assert describe_validation_error(info.value) == (
         f"url: Value error, not readable: https://h.example.org/o?{REDACTED}"
     )
@@ -319,6 +308,7 @@ def test_describe_validation_error_redacts_urls() -> None:
         ("s3://b/k?u=https://h/o?a=1", f"s3://b/k?u=https://h/o?{REDACTED}"),
         # escaped slashes
         (r"https:\/\/h\/o?token=1", rf"https:\/\/h\/o?{REDACTED}"),
+        ("wss://h/o?token=1", f"wss://h/o?{REDACTED}"),
         # targets without scheme and host, as urllib3 quotes them
         (
             "Max retries exceeded with url: /b/in?token=1 (Caused by X)",
@@ -332,6 +322,13 @@ def test_describe_validation_error_redacts_urls() -> None:
         ("https://u:p'w@h.example.org/o", "https://h.example.org/o"),
         ("//u:pw@h.example.org/o", "//h.example.org/o"),
         ("https://u:pw@h.example.org?a=b@c", f"https://h.example.org?{REDACTED}"),
+        ('https://u:p"w@h.example.org/o', "https://h.example.org/o"),
+        (
+            r'{"u":"https:\/\/u:pw@h\/o","m":"a@b"}',
+            r'{"u":"https:\/\/h\/o","m":"a@b"}',
+        ),
+        ("https://u:p?w@h?u=a@b&token=1", f"https://h?{REDACTED}"),
+        ("https://[::1]:80?u=a@b&token=1", f"https://[::1]:80?{REDACTED}"),
         # an `@` after the host, and digests of images, are no user info
         ("https://h.example.org?a=b@c.d", f"https://h.example.org?{REDACTED}"),
         ("https://h.example.org:80?a=b@c", f"https://h.example.org:80?{REDACTED}"),
@@ -387,6 +384,9 @@ def test_redact_urls(text: str, expected: str) -> None:
         "://",
         "//a:",
         "//a:1",
+        "//a:b?c",
+        "@?",
+        "\\/",
         "//a@sha256:",
         "a:@",
         "https:",

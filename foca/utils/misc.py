@@ -48,23 +48,25 @@ REDACTED = "<redacted>"
 # The patterns of `redact_urls()` scan texts in linear time: each match starts
 # at a fixed prefix, and a failed one goes no further than the next prefix
 
-# User info of URLs, up to the last `@` of the authority; also passwords with a
-# raw `?` or `#`, which would end the authority, unless what follows
-# the colon is a port. Digests of images (`docker://image@sha256:...`) follow
-# no user info
+# User info of URLs (also with slashes escaped as in JSON), up to the last `@`
+# of the authority; also passwords with raw quotes, angle brackets, `?` or `#`
+# (then up to the next `@`, as later ones may be in the query), unless what
+# follows the colon is a port or the host is an IPv6 address. Digests of images
+# (`docker://image@sha256:...`) follow no user info
 _USER_INFO = re.compile(
-    r"//(?:[^\s/?#\"<>]*|[^\s/?#:\"<>]*:(?!\d+(?:[?#\"'<>,]|$))[^\s/]*)"
+    r"(\\?/\\?/)(?:[^\s/?#\"<>]*"
+    r"|[^\s/?#:\"<>\[]*:(?!\d+(?:[?#\"'<>,]|$))[^\s/?#]*(?:[?#][^\s/@]*)?)"
     r"@(?!sha\d{3}:)",
     re.IGNORECASE,
 )
-# HTTP(S) URLs, wherever they occur (also with slashes escaped as in JSON), and
+# HTTP(S) and WebSocket URLs, wherever they occur (also with escaped slashes), and
 # the targets that urllib3, and so `requests`, quotes in messages of connection
 # errors (`... with url: /path?query`): the part up to the query, and the query
 # with any fragment. Whitespace, double quotes and angle brackets end a URL;
 # single quotes don't, as URLs may contain them. The query is optional, so that
 # the search goes on after URLs without one
 _HTTP_URL = re.compile(
-    r"((?:https?:\\?/\\?/|with url: )[^\s?\"<>]*)(?:\?([^\s\"<>]+))?",
+    r"((?:(?:https?|wss?):\\?/\\?/|with url: )[^\s?\"<>]*)(?:\?([^\s\"<>]+))?",
     re.IGNORECASE,
 )
 # Punctuation that may follow a URL in a text; not redacted, for readability
@@ -86,15 +88,17 @@ def redact_urls(text: str) -> str:
     URLs are found anywhere in the text. They lose
 
     - user info, whatever their scheme;
-    - queries, with any fragment after them, in HTTP(S) URLs and in the targets
-      that messages of `urllib3` and `requests` quote (`with url: /path?query`);
+    - queries, with any fragment after them, in HTTP(S) and WebSocket URLs and
+      in the targets that messages of `urllib3` and `requests` quote (`with url: /path?query`);
     - in other forms (e.g., `s3://` URLs, or paths), only the values of the
       parameters that sign URLs: `Signature`, `sig`, and `Signature`,
       `Credential` and `Security-Token` with the prefix `X-Amz-` or `X-Goog-`.
 
     Queries and values are replaced by :py:data:`REDACTED`; scheme, host and
-    path, and the text around URLs, stay. Secrets outside of URLs, or in their
-    paths, aren't recognized. Takes time linear in the length of the text.
+    path, and the text around URLs, stay. Not recognized are secrets outside of
+    URLs, in paths, in fragments of URLs without a query, and, other than
+    signatures, in queries of other URLs. Raw spaces, double quotes and angle
+    brackets end a URL. Takes time linear in the length of the text.
 
     Args:
         text: Text.
@@ -115,7 +119,7 @@ def redact_urls(text: str) -> str:
             return match[0]
         return f"{match[1]}?{REDACTED}{query[len(secret) :]}"
 
-    text = _HTTP_URL.sub(without_query, _USER_INFO.sub("//", text))
+    text = _HTTP_URL.sub(without_query, _USER_INFO.sub(r"\1", text))
     return _SIGNATURE.sub(rf"\g<1>{REDACTED}", text)
 
 

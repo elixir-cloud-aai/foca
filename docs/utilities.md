@@ -454,7 +454,7 @@ Input not read: 403 Client Error: Forbidden for url: https://bucket.example.org/
 ```
 
 - URLs lose their user info, whatever their scheme.
-- HTTP(S) URLs lose their queries, with any fragment after them, and so do the
+- HTTP(S) and WebSocket URLs lose their queries, with any fragment after them, and so do the
   targets without scheme and host that `requests` and `urllib3` quote
   (`with url: /in?...`).
 - Of other URLs (for example, `s3://` ones) and of paths, only the values of
@@ -463,9 +463,19 @@ Input not read: 403 Client Error: Forbidden for url: https://bucket.example.org/
 - Scheme, host, path and the text around URLs stay, and texts without URLs are
   returned unchanged.
 
-Secrets outside of URLs, or in their paths, aren't recognized. FOCA uses the
-function for the [exceptions](configuration/exceptions.md) it logs and for the
-[messages of plugins](plugins.md#secrets-in-messages).
+Not recognized are:
+
+- secrets outside of URLs, in their paths, or in fragments of URLs without a
+  query (`https://example.org/#access_token=...`);
+- secrets other than signatures in the queries of other URLs, also of those
+  without scheme (for example, `Invalid URL 'example.org/in?token=...'` of
+  `requests`) and of databases (`postgresql://...?password=...`);
+- what follows a raw space, double quote or angle bracket in a URL, unless it
+  is a signature: percent-encode URLs before you quote them.
+
+FOCA uses the function for the [exceptions](configuration/exceptions.md) it
+logs, for descriptions of invalid settings and for the [messages of
+plugins](plugins.md#secrets-in-messages).
 
 ## Sending requests to untrusted URLs
 

@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import logging
 import socket
 import threading
 import time
@@ -609,8 +610,10 @@ def test_signature_of_requests_not_logged(
     assert "70cen" not in caplog.text
 
 
-def test_signature_of_rejection_removed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Clients and records get messages of rejections without queries of URLs."""
+def test_signature_of_rejection_removed(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Clients, records and tracebacks get rejections without queries of URLs."""
     raise_in_hook(
         monkeypatch, Rejected(f"Input not allowed: {SIGNED}", 403, f"No {SIGNED}")
     )
@@ -618,6 +621,9 @@ def test_signature_of_rejection_removed(monkeypatch: pytest.MonkeyPatch) -> None
     with pytest.raises(PipelineRejected) as exc_info:
         run.request()
     error = exc_info.value
+    logging.getLogger("app").error("Not accepted", exc_info=error)
+    assert "PipelineRejected: Input not allowed" in caplog.text
+    assert "5ec2e7" not in caplog.text
     assert error.detail == str(error) == f"Input not allowed: {REDACTED_URL}"
     assert error.title == f"No {REDACTED_URL}"
     assert run.executions[0].error == f"Rejected: Input not allowed: {REDACTED_URL}"

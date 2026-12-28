@@ -90,7 +90,9 @@ Tracebacks in three cases show messages as they are: those logged when a
 plugin's `check_params()` fails with an error other than `InvalidParams`, or its
 `close()` fails, and those of errors that stop the app at startup. Don't quote
 presigned URLs there, or pass messages through `redact_urls()` and raise your
-own error `from None`.
+own error `from None`. The same goes for tracebacks of other errors that your
+app logs itself. Those of a rejection (`PipelineRejected`) don't show the
+plugin's own error, as its message may quote such a URL.
 
 ## Per-request pipelines and backends
 
@@ -174,7 +176,8 @@ step 1` or `Preset not available`. Errors of the JSON parser itself
 pipeline: JSON cannot be parsed`, unless
 [`exceptions.validation_reasons`](configuration/exceptions.md#request-specific-details)
 is on. Messages of a plugin's own checks of
-its params (`InvalidParams`) are passed on as they are: plugins should name
+its params (`InvalidParams`) are passed on without user info and queries of
+URLs (see [Secrets in messages](#secrets-in-messages)): plugins should name
 params and settings in them, not values. The tags are those of the
 payload: of the TES task, or of the WES run (cf. [WES
 requests](#wes-requests)); apps of other APIs pass them explicitly
