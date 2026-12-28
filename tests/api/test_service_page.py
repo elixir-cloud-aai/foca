@@ -2,6 +2,8 @@
 
 import re
 from base64 import b64encode
+from collections.abc import Callable
+from functools import wraps
 from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
@@ -12,7 +14,10 @@ from werkzeug.test import Client as WsgiClient
 from yaml import safe_dump
 
 from foca import Foca
+from foca.api.service_info import getServiceInfo
 from foca.config.config_parser import deep_merge
+from foca.errors import Forbidden
+from foca.security.access_control.enforcement import enforce_access_control
 from foca.testing import Client
 from foca.testing.issuer import Issuer
 from foca.utils.urls import _get_apis
@@ -482,6 +487,92 @@ def test_service_info_not_public(tmp_path: Path, security: Any) -> None:
     assert SERVICE["description"] not in page.text
     assert not page.get_all("footer")
     assert set(page.links) == {"./pets/v1/ui/", "./pets/v1/openapi.json"}
+
+
+def _refuse(function: Callable[..., Any]) -> Callable[..., Any]:
+    """Decorate a controller for refusing all requests, as an app could.
+
+    Args:
+        function: Controller.
+
+    Returns:
+        The decorated controller.
+    """
+
+    @wraps(function)
+    def _wrapper(*args: Any, **kwargs: Any) -> Any:
+        raise Forbidden
+
+    return _wrapper
+
+
+refused_service_info = _refuse(getServiceInfo)
+enforced_service_info = enforce_access_control(getServiceInfo)
+
+
+@pytest.mark.parametrize("controller", ["refused", "enforced"])
+@pytest.mark.parametrize("security", [[], [{}, {"bearer": []}]])
+def test_service_info_restricted(
+    tmp_path: Path, controller: str, security: list[Any]
+) -> None:
+    """The page doesn't publish service info that a decorator may refuse."""
+    operation = {
+        "operationId": f"{controller}_service_info",
+        "x-openapi-router-controller": __name__,
+        "security": security,
+    }
+    spec = {"paths": {"/service-info": {"get": operation}}}
+    with pytest.raises(ValueError, match=r"set 'service_page\.title'"):
+        _create_app(tmp_path, {"enabled": True}, spec=spec)
+    page = _get_page(_create_app(tmp_path, {"enabled": True, "title": "T"}, spec=spec))
+    assert SERVICE["description"] not in page.text
+
+
+def test_service_info_foca_decorators(tmp_path: Path) -> None:
+    """FOCA's own decorators, which refuse nobody anonymous, don't matter."""
+    app = _create_app(
+        tmp_path,
+        {"enabled": True},
+        spec={"paths": {"/service-info": {"get": {"security": [{}, {"bearer": []}]}}}},
+        api={
+            "specs": [
+                {"path": "openapi.yaml", "connexion": {"strict_validation": True}}
+            ]
+        },
+        security={
+            "auth": {
+                "issuers": ["https://issuer.example.org"],
+                "audience": ["pets"],
+                "reject_invalid_tokens": True,
+            }
+        },
+    )
+    assert SERVICE["description"] in _get_page(app).text
+
+
+def test_several_apis(tmp_path: Path) -> None:
+    """Each API has its own links and heading, also one served at `/`."""
+    other = {
+        "openapi": "3.0.3",
+        "info": {"title": "Toys", "version": "1.0.0"},
+        "servers": [{"url": "/"}],
+        "paths": {"/toys": {"get": {**SPEC["paths"]["/pets"]["get"], "security": []}}},
+    }
+    (tmp_path / "toys.yaml").write_text(safe_dump(other))
+    app = _create_app(
+        tmp_path,
+        {"enabled": True, "path": "/about/us"},
+        api={"specs": [{"path": "openapi.yaml"}, {"path": "toys.yaml"}]},
+    )
+    page = _get_page(app, "/about/us")
+    links = {"../pets/v1/ui/", "../pets/v1/openapi.json", "../ui/", "../openapi.json"}
+    assert links <= set(page.links)
+    for link in links:
+        assert Client(app).get(f"/{link.removeprefix('../')}").status_code == 200
+    ids = [attrs["id"] for _, attrs in page.tags if "id" in attrs]
+    assert len(ids) == len(set(ids))
+    assert SPEC["info"]["title"] in page.text
+    assert "Toys" in page.text
 
 
 def test_service_info_urls(tmp_path: Path, log: pytest.LogCaptureFixture) -> None:

@@ -20,7 +20,7 @@ from foca.api.routes import (
     get_routes,
     match,
 )
-from foca.api.service_info import _routes_to_controller
+from foca.api.service_info import _get_controller_routes
 from foca.factories.connexion_app import create_connexion_app
 from foca.models.config import SpecConfig
 from foca.security.access_control.enforcement import enforce_access_control
@@ -425,7 +425,8 @@ class TestWithoutFlaskRoutes:
         spec["paths"] = {"/service-info": {"get": _operation(SERVICE_INFO)}}
         cnx_app.add_api(spec)
         cnx_app.app.url_map = Map()
-        assert _routes_to_controller(cnx_app.app) == ["/info/service-info"]
+        (route,) = _get_controller_routes(cnx_app.app)
+        assert route.rule == "/info/service-info"
 
 
 class TestEnforcementMark:

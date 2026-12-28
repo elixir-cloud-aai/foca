@@ -15,14 +15,13 @@ from base64 import b64encode
 from collections.abc import Mapping
 from hashlib import sha256
 from importlib.resources import files
-from inspect import unwrap
 from typing import Any, NamedTuple
 from urllib.parse import quote, urlsplit
 
 from jinja2 import Environment, StrictUndefined
 
-from foca.api.routes import _is_served, get_routes
-from foca.api.service_info import get_service_info, getServiceInfo
+from foca.api.routes import Route, _is_served
+from foca.api.service_info import _get_controller_routes, get_service_info
 from foca.config.access import _get_app_config
 from foca.models.config import (
     ServicePageColorsConfig,
@@ -39,6 +38,15 @@ logger = logging.getLogger(__name__)
 
 # Name of the route of the page
 _ENDPOINT = "foca_service_page"
+
+# Modules whose decorators refuse no anonymous requests: validation, rejection of
+# invalid tokens, and logging; and the module of the controller itself
+_OPEN_MODULES = {
+    "foca.api.service_info",
+    "foca.api.validation",
+    "foca.security.auth",
+    "foca.utils.logging",
+}
 
 # Minimum contrast of text (WCAG 2, level AA, success criterion 1.4.3)
 _MIN_CONTRAST = 4.5
@@ -138,7 +146,7 @@ def _render(app: Any, config: ServicePageConfig, style: str) -> str:
         raise ValueError(
             "The service page needs a title: set 'service_page.title' (the name "
             "in 'service_info' is only used if the app serves the service info "
-            "with FOCA's controller and without authentication)"
+            "with FOCA's controller, undecorated and without authentication)"
         )
     links = {
         "Documentation": config.documentation_url
@@ -201,25 +209,45 @@ def _get_public_service_info(app: Any) -> dict[str, Any]:
 
     Returns:
         Service info; empty if the app doesn't serve it with
-        :py:func:`foca.api.service_info.getServiceInfo`, or only to
-        authenticated callers, as the page would then publish it.
+        :py:func:`foca.api.service_info.getServiceInfo`, or may refuse
+        anonymous callers, as the page would then publish it.
 
     Raises:
         foca.api.service_info.InvalidServiceInfo: The service info is invalid.
     """
-    controller = unwrap(getServiceInfo)
-    routes = [
-        route for route in get_routes(app) if unwrap(route.function) is controller
-    ]
-    if any(not _requires_authentication(route.security) for route in routes):
+    if any(_is_public(route) for route in _get_controller_routes(app)):
         with app.app_context():
             return get_service_info()
     if _get_app_config(app).service_info is not None:
         logger.info(
             "The service page doesn't use the service info, as the app doesn't "
-            "serve that with FOCA's controller and without authentication."
+            "serve that with FOCA's controller, undecorated and without "
+            "authentication."
         )
     return {}
+
+
+def _is_public(route: Route) -> bool:
+    """Check whether a route surely serves anonymous callers.
+
+    Args:
+        route: Route of the app.
+
+    Returns:
+        Whether the operation needs no authentication, and its function has no
+        decorators but those of FOCA that refuse no anonymous requests. Any
+        other one could refuse them, e.g.,
+        :py:func:`foca.security.access_control.enforcement.enforce_access_control`
+        or one of the app.
+    """
+    function: Any = route.function
+    while function is not None:
+        # Not `__module__`, which `functools.wraps()` copies
+        module = getattr(function, "__globals__", {}).get("__name__")
+        if module not in _OPEN_MODULES:
+            return False
+        function = getattr(function, "__wrapped__", None)
+    return not _requires_authentication(route.security)
 
 
 def _get_info_url(

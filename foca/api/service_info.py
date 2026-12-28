@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 from flask import Flask
 
-from foca.api.routes import get_routes
+from foca.api.routes import Route, get_routes
 from foca.config.access import get_config
 from foca.errors import InternalServerError
 from foca.utils.logging import log_traffic_if
@@ -157,8 +157,8 @@ def getServiceInfo() -> dict[str, Any]:
 GetServiceInfo = getServiceInfo
 
 
-def _routes_to_controller(app: Flask) -> list[str]:
-    """List the routes of an app served by :py:func:`getServiceInfo`.
+def _get_controller_routes(app: Flask) -> list[Route]:
+    """Get the routes of an app served by :py:func:`getServiceInfo`.
 
     Routes are found by their view functions, unwrapping decorators (e.g.,
     of Connexion and :py:func:`foca.utils.logging.log_traffic_if`), so they
@@ -168,12 +168,10 @@ def _routes_to_controller(app: Flask) -> list[str]:
         app: Flask app.
 
     Returns:
-        Routes, e.g., ``['/ga4gh/wes/v1/service-info']``.
+        Routes.
     """
     controller = unwrap(getServiceInfo)
-    return sorted(
-        route.rule for route in get_routes(app) if unwrap(route.function) is controller
-    )
+    return [route for route in get_routes(app) if unwrap(route.function) is controller]
 
 
 def _in_example_domain(domain: str) -> bool:
@@ -273,7 +271,7 @@ def check_service_info(app: Flask) -> None:
     """
     with app.app_context():
         if get_config().service_info is None:
-            routes = _routes_to_controller(app)
+            routes = sorted(route.rule for route in _get_controller_routes(app))
             if routes:
                 raise InvalidServiceInfo(
                     f"Routes {routes} are served by "
