@@ -10,6 +10,7 @@ from typing import (
     Any,
     Self,
 )
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
@@ -51,7 +52,12 @@ from foca.utils.service_info import (
     merge_service_info,
     validate_service_info,
 )
-from foca.utils.urls import HTTP_SCHEMES, normalize_url
+from foca.utils.service_page import (
+    CONTACT_SCHEMES,
+    format_font_family,
+    parse_markdown,
+)
+from foca.utils.urls import HTTP_SCHEMES, _check_link, normalize_url
 
 # Default media type of error responses
 DEFAULT_ERROR_MEDIA_TYPE = "application/problem+json"
@@ -3479,6 +3485,353 @@ class ServiceInfoConfig(FOCABaseConfig):
         return self
 
 
+# Colors of the service page: in hexadecimal notation only, so that nothing else
+# gets into the page's style, and contrasts can be computed
+_COLOR = r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$"
+# Paths of the service page: literal segments, not only of dots, of characters
+# that need no percent-encoding and aren't special in rules of routes
+_SERVICE_PAGE_PATH = re.compile(r"/|(?:/(?!\.+(?:/|$))[A-Za-z0-9._~-]+)+")
+# Hosts of images, as they go into the page's Content Security Policy
+_IMAGE_HOST = re.compile(r"[A-Za-z0-9.-]+(?::[0-9]+)?")
+
+
+class ServicePageColorsConfig(FOCABaseConfig):
+    """Model for the colors of the service page in light mode.
+
+    Args:
+        background: Background, as `#rgb` or `#rrggbb`.
+        text: Text.
+        primary: Links and accents.
+        muted: Less important text, and lines.
+
+    Attributes:
+        background: Background.
+        text: Text.
+        primary: Links and accents.
+        muted: Less important text, and lines.
+
+    Raises:
+        pydantic.ValidationError: A color is not in hexadecimal notation.
+
+    Examples:
+        >>> ServicePageColorsConfig(primary="#0a5").primary
+        '#0a5'
+    """
+
+    background: str = Field(default="#ffffff", pattern=_COLOR)
+    text: str = Field(default="#1f2328", pattern=_COLOR)
+    primary: str = Field(default="#0b57d0", pattern=_COLOR)
+    muted: str = Field(default="#59636e", pattern=_COLOR)
+
+
+class ServicePageDarkColorsConfig(ServicePageColorsConfig):
+    """Model for the colors of the service page in dark mode.
+
+    Args:
+        background: Background, as `#rgb` or `#rrggbb`.
+        text: Text.
+        primary: Links and accents.
+        muted: Less important text, and lines.
+
+    Attributes:
+        background: Background.
+        text: Text.
+        primary: Links and accents.
+        muted: Less important text, and lines.
+
+    Raises:
+        pydantic.ValidationError: A color is not in hexadecimal notation.
+
+    Examples:
+        >>> ServicePageDarkColorsConfig().background
+        '#121417'
+    """
+
+    background: str = Field(default="#121417", pattern=_COLOR)
+    text: str = Field(default="#e6e8eb", pattern=_COLOR)
+    primary: str = Field(default="#8ab4f8", pattern=_COLOR)
+    muted: str = Field(default="#a3abb5", pattern=_COLOR)
+
+
+class ServicePageThemeConfig(FOCABaseConfig):
+    """Model for the look of the service page.
+
+    Args:
+        light: Colors in light mode.
+        dark: Colors in dark mode, which browsers choose as their users
+            prefer.
+        font_family: Font families, separated by commas. Only fonts installed
+            on the reader's device are used; the page loads none.
+
+    Attributes:
+        light: Colors in light mode.
+        dark: Colors in dark mode.
+        font_family: Font families, as in CSS.
+
+    Raises:
+        pydantic.ValidationError: A color or font family is invalid.
+
+    Examples:
+        >>> ServicePageThemeConfig(font_family="Open Sans, sans-serif").font_family
+        '"Open Sans", sans-serif'
+    """
+
+    light: ServicePageColorsConfig = ServicePageColorsConfig()
+    dark: ServicePageDarkColorsConfig = ServicePageDarkColorsConfig()
+    font_family: str = "system-ui, sans-serif"
+
+    @field_validator("font_family")
+    @classmethod
+    def _format_font_family(cls, families: str) -> str:
+        """Check the font families and format them for CSS.
+
+        Args:
+            families: Font families.
+
+        Returns:
+            Font families, as in CSS (cf.
+            :py:func:`foca.utils.service_page.format_font_family`).
+        """
+        return format_font_family(families)
+
+
+class ServicePageLinkConfig(FOCABaseConfig):
+    """Model for a further link of the service page.
+
+    Args:
+        label: Text of the link.
+        url: `https` URL or relative reference.
+
+    Attributes:
+        label: Text of the link.
+        url: Target of the link.
+
+    Raises:
+        pydantic.ValidationError: The label is empty or the URL is refused.
+
+    Examples:
+        >>> ServicePageLinkConfig(label="Portal", url="https://example.org").label
+        'Portal'
+    """
+
+    label: str = Field(min_length=1)
+    url: str
+
+    @field_validator("url")
+    @classmethod
+    def _check_url(cls, url: str) -> str:
+        """Check the target of the link.
+
+        Args:
+            url: Target of the link.
+
+        Returns:
+            The target.
+        """
+        _check_link(url, name="URLs in 'service_page.extra_links'")
+        return url
+
+
+class ServicePageConfig(FOCABaseConfig):
+    """Model for the static page that describes the service to people.
+
+    The page is served by FOCA itself (cf. :py:mod:`foca.api.service_page`), to
+    anyone, without authentication. URLs are `https` URLs or references
+    relative to the page (e.g., `/privacy`), unless noted otherwise. All values
+    are shown as text, i.e., HTML in them isn't interpreted.
+
+    Args:
+        enabled: Whether to serve the page.
+        path: Path of the page, without the root path of the app.
+        title: Name of the service. By default, `name` of the service info, if
+            FOCA serves that without authentication.
+        description: What the service is, in a sentence or two. By default,
+            `description` of the service info, as for `title`.
+        operation: How this deployment is used, e.g., how to get access, in
+            the subset of Markdown of
+            :py:func:`foca.utils.service_page.parse_markdown`.
+        source_code_url: URL of the source code.
+        documentation_url: URL of the documentation. By default,
+            `documentationUrl` of the service info, as for `title`.
+        contact_url: URL of a contact, also `mailto`. By default, `contactUrl`
+            of the service info, as for `title`.
+        extra_links: Further links, in order.
+        privacy_policy_url: URL of the privacy policy.
+        terms_url: URL of the terms of use.
+        imprint_url: URL of the imprint (legal notice).
+        accessibility_url: URL of the accessibility statement.
+        logo_url: URL of the logo.
+        logo_url_dark: URL of the logo in dark mode; needs `logo_url`.
+        favicon_url: URL of the icon of the page.
+        theme: Colors and font.
+        footer: Text at the end of the page, in the same subset of Markdown as
+            `operation`.
+
+    Attributes:
+        enabled: Whether to serve the page.
+        path: Path of the page.
+        title: Name of the service.
+        description: What the service is.
+        operation: How this deployment is used.
+        source_code_url: URL of the source code.
+        documentation_url: URL of the documentation.
+        contact_url: URL of a contact.
+        extra_links: Further links.
+        privacy_policy_url: URL of the privacy policy.
+        terms_url: URL of the terms of use.
+        imprint_url: URL of the imprint.
+        accessibility_url: URL of the accessibility statement.
+        logo_url: URL of the logo.
+        logo_url_dark: URL of the logo in dark mode.
+        favicon_url: URL of the icon of the page.
+        theme: Colors and font.
+        footer: Text at the end of the page.
+
+    Raises:
+        pydantic.ValidationError: The class was instantiated with an illegal
+            data type, or a path, URL, color, font or Markdown text is
+            refused.
+
+    Examples:
+        >>> page = ServicePageConfig(enabled=True, title="My service")
+        >>> page.path
+        '/'
+    """
+
+    enabled: bool = False
+    path: str = "/"
+    title: str | None = Field(default=None, min_length=1)
+    description: str | None = None
+    operation: str | None = None
+    source_code_url: str | None = None
+    documentation_url: str | None = None
+    contact_url: str | None = None
+    extra_links: list[ServicePageLinkConfig] = Field(default_factory=list)
+    privacy_policy_url: str | None = None
+    terms_url: str | None = None
+    imprint_url: str | None = None
+    accessibility_url: str | None = None
+    logo_url: str | None = None
+    logo_url_dark: str | None = None
+    favicon_url: str | None = None
+    theme: ServicePageThemeConfig = ServicePageThemeConfig()
+    footer: str | None = None
+
+    @field_validator("path")
+    @classmethod
+    def _check_path(cls, path: str) -> str:
+        """Check the path of the page.
+
+        Args:
+            path: Path.
+
+        Returns:
+            The path.
+
+        Raises:
+            ValueError: The path does not start with a slash, ends with one
+                (other than `/`), or has empty or dot segments or characters
+                other than letters, digits and `._~-`.
+        """
+        if not _SERVICE_PAGE_PATH.fullmatch(path):
+            raise ValueError(
+                "'service_page.path' must be '/' or a path such as '/about', "
+                "with segments of letters, digits and '._~-' and without a "
+                "trailing slash."
+            )
+        return path
+
+    @field_validator("operation", "footer")
+    @classmethod
+    def _check_markdown(cls, text: str | None, info: ValidationInfo) -> str | None:
+        """Check the links of a text in Markdown.
+
+        Args:
+            text: Text.
+            info: Validation info, with the name of the field.
+
+        Returns:
+            The text.
+        """
+        if text is not None:
+            parse_markdown(text, name=f"'service_page.{info.field_name}'")
+        return text
+
+    @field_validator(
+        "source_code_url",
+        "documentation_url",
+        "contact_url",
+        "privacy_policy_url",
+        "terms_url",
+        "imprint_url",
+        "accessibility_url",
+    )
+    @classmethod
+    def _check_url(cls, url: str | None, info: ValidationInfo) -> str | None:
+        """Check the target of a link.
+
+        Args:
+            url: Target of the link.
+            info: Validation info, with the name of the field.
+
+        Returns:
+            The target.
+        """
+        if url is not None:
+            _check_link(
+                url,
+                schemes=(
+                    CONTACT_SCHEMES if info.field_name == "contact_url" else {"https"}
+                ),
+                name=f"URLs in 'service_page.{info.field_name}'",
+            )
+        return url
+
+    @field_validator("logo_url", "logo_url_dark", "favicon_url")
+    @classmethod
+    def _check_image_url(cls, url: str | None, info: ValidationInfo) -> str | None:
+        """Check the URL of an image, which browsers load.
+
+        Args:
+            url: URL of the image.
+            info: Validation info, with the name of the field.
+
+        Returns:
+            The URL.
+
+        Raises:
+            ValueError: The URL is refused, or its host can't be in a Content
+                Security Policy.
+        """
+        if url is None:
+            return None
+        name = f"URLs in 'service_page.{info.field_name}'"
+        _check_link(url, name=name)
+        host = urlsplit(url).netloc
+        if host and not _IMAGE_HOST.fullmatch(host):
+            raise ValueError(
+                f"{name} need a host of ASCII letters, digits, dots and hyphens "
+                "(international host names in their 'xn--' form)."
+            )
+        return url
+
+    @model_validator(mode="after")
+    def _check_logos(self) -> Self:
+        """Ensure that a logo for dark mode has a counterpart.
+
+        Returns:
+            Validated configuration.
+
+        Raises:
+            ValueError: Only the logo for dark mode is set.
+        """
+        if self.logo_url_dark is not None and self.logo_url is None:
+            raise ValueError(
+                "'service_page.logo_url_dark' needs 'service_page.logo_url'"
+            )
+        return self
+
+
 class Config(FOCABaseConfig):
     """Model for all app configuration parameters.
 
@@ -3491,6 +3844,7 @@ class Config(FOCABaseConfig):
         jobs: Background job config parameters.
         log: Logger config parameters.
         service_info: GA4GH service info parameters.
+        service_page: Parameters of the static page describing the service.
         plugins: Gateway plugin parameters (cf. :py:mod:`foca.plugins`).
 
     Attributes:
@@ -3502,6 +3856,7 @@ class Config(FOCABaseConfig):
         jobs: Background job config parameters.
         log: Logger config parameters.
         service_info: GA4GH service info parameters.
+        service_page: Parameters of the static page describing the service.
         plugins: Gateway plugin parameters, if configured.
 
     Raises:
@@ -3526,6 +3881,7 @@ class Config(FOCABaseConfig):
     jobs: JobsConfig | None = None
     log: LogConfig = LogConfig()
     service_info: ServiceInfoConfig | None = None
+    service_page: ServicePageConfig = ServicePageConfig()
     plugins: PluginsConfig | None = None
     # Messages of validation errors don't show the input, which may contain
     # secrets (e.g., `plugins.defaults.store.key_secret`) that are masked

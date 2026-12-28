@@ -31,6 +31,9 @@ from foca.models.config import (
     SecurityConfig,
     ServerConfig,
     ServiceInfoConfig,
+    ServicePageConfig,
+    ServicePageLinkConfig,
+    ServicePageThemeConfig,
     SpecConfig,
 )
 from tests.test_files.service_info_data import FIELDS, REMOVE, SERVICE, service
@@ -1425,3 +1428,133 @@ def test_request_id_not_trusted_by_default() -> None:
     """Identifiers of clients are only taken if deployments opt in."""
     assert RequestIdConfig().trust_incoming is False
     assert Config().server.request_id.trust_incoming is False
+
+
+def test_service_page_defaults() -> None:
+    """The service page is disabled by default."""
+    page = Config().service_page
+    assert page.enabled is False
+    assert page.path == "/"
+
+
+@pytest.mark.parametrize("path", ["/", "/about", "/a/b-c_d.e~f", "/.well-known/x"])
+def test_service_page_path(path: str) -> None:
+    """Paths of literal segments are accepted."""
+    assert ServicePageConfig(path=path).path == path
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "",
+        "about",
+        "/about/",
+        "//about",
+        "/a//b",
+        "/..",
+        "/a/../b",
+        "/./a",
+        "/<path:any>",
+        "/a b",
+        "/a%20b",
+        "/a?b",
+        "/about\n",
+    ],
+)
+def test_service_page_path_invalid(path: str) -> None:
+    """Other paths are refused, e.g., templates and paths of other pages."""
+    with pytest.raises(ValidationError, match=r"service_page\.path"):
+        ServicePageConfig(path=path)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "source_code_url",
+        "documentation_url",
+        "contact_url",
+        "privacy_policy_url",
+        "terms_url",
+        "imprint_url",
+        "accessibility_url",
+        "logo_url",
+        "favicon_url",
+    ],
+)
+def test_service_page_urls(field: str) -> None:
+    """Links and images need `https` URLs or relative references."""
+    # the dictionary is validated by Pydantic
+    for url in ("https://example.org/x", "/x", None):
+        page = ServicePageConfig.model_validate({field: url})
+        assert getattr(page, field) == url
+    for url in ("http://example.org", "javascript:alert(1)", "//example.org", ""):
+        with pytest.raises(ValidationError, match=rf"service_page\.{field}"):
+            ServicePageConfig.model_validate({field: url})
+
+
+def test_service_page_mailto() -> None:
+    """Only the contact may be an email address."""
+    url = "mailto:support@example.org"
+    assert ServicePageConfig(contact_url=url).contact_url == url
+    with pytest.raises(ValidationError, match="must use one of these schemes"):
+        ServicePageConfig(terms_url=url)
+
+
+@pytest.mark.parametrize("host", ["a;b.example", "a,b.example", "[::1]", "exämple.org"])
+def test_service_page_image_host(host: str) -> None:
+    """Hosts of images must fit into the Content Security Policy."""
+    with pytest.raises(ValidationError, match=r"'service_page\.logo_url' need a host"):
+        ServicePageConfig(logo_url=f"https://{host}/logo.svg")
+
+
+def test_service_page_logo_dark() -> None:
+    """The logo for dark mode needs one for light mode."""
+    with pytest.raises(ValidationError, match=r"needs 'service_page\.logo_url'"):
+        ServicePageConfig(logo_url_dark="/dark.svg")
+    page = ServicePageConfig(logo_url="/light.svg", logo_url_dark="/dark.svg")
+    assert page.logo_url_dark == "/dark.svg"
+
+
+def test_service_page_extra_links() -> None:
+    """Further links need a label and an accepted URL."""
+    assert ServicePageLinkConfig(label="Portal", url="/portal").url == "/portal"
+    with pytest.raises(ValidationError, match="at least 1 character"):
+        ServicePageLinkConfig(label="", url="/portal")
+    with pytest.raises(ValidationError, match=r"'service_page\.extra_links'"):
+        ServicePageLinkConfig(label="Portal", url="javascript:alert(1)")
+
+
+@pytest.mark.parametrize("field", ["operation", "footer"])
+def test_service_page_markdown(field: str) -> None:
+    """The links of texts are checked."""
+    text = "See the [docs](https://example.org)."
+    page = ServicePageConfig.model_validate({field: text})
+    assert getattr(page, field) == text
+    with pytest.raises(
+        ValidationError, match=rf"Link targets in 'service_page\.{field}'"
+    ):
+        ServicePageConfig.model_validate({field: "[x](javascript:alert)"})
+
+
+def test_service_page_theme() -> None:
+    """Colors that aren't set keep the default of their mode."""
+    theme = ServicePageThemeConfig.model_validate(
+        {"light": {"primary": "#0a5"}, "dark": {"primary": "#0f8"}}
+    )
+    assert (theme.light.primary, theme.light.background) == ("#0a5", "#ffffff")
+    assert (theme.dark.primary, theme.dark.background) == ("#0f8", "#121417")
+
+
+@pytest.mark.parametrize(
+    "color", ["red", "#12", "#1234", "#ggg", "#fff;}", "#fff\n", "url(x)", "var(--x)"]
+)
+def test_service_page_theme_invalid(color: str) -> None:
+    """Colors are hexadecimal only, so that they can't change the style."""
+    with pytest.raises(ValidationError, match="should match pattern"):
+        ServicePageThemeConfig.model_validate({"light": {"text": color}})
+
+
+def test_service_page_unknown_key() -> None:
+    """Unknown keys are refused."""
+    with pytest.raises(ValidationError, match="Extra inputs"):
+        Config.model_validate({"service_page": {"html": "<b>"}})
