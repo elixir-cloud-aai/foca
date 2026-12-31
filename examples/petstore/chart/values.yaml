@@ -94,9 +94,9 @@ petstore:
   # Secrets and ConfigMaps whose keys become environment variables of the app
   # and the worker (EnvFromSource); variables that the chart sets win
   extraEnvFrom: []
-  # Secrets whose changes roll the pods of the app and the worker: names of
-  # Secrets, whose data checksum becomes an annotation. Needs Helm to read
-  # them from the cluster, so it does nothing with `helm template` and Argo CD
+  # Names of Secrets whose resource versions roll the app, worker and Flower
+  # on upgrade, even after metadata-only changes. Helm needs cluster access,
+  # so this has no effect in `helm template` or Argo CD.
   rolloutOnSecrets: []
   # Further volumes of the app's pods (Volume) and their mounts in its
   # container (VolumeMount), e.g., read-only data that doesn't fit a

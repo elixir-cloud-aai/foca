@@ -474,7 +474,7 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "Names of Secrets whose data checksum becomes an annotation of the pods of the app and the worker, so that they roll on changes; not in helm template or Argo CD, which can't read them"
+          "description": "Names of Secrets whose resource versions trigger a rollout of the app, worker and Flower on upgrade, including after metadata changes. Requires cluster access, so has no effect in helm template or Argo CD"
         },
         "preStopSleepSeconds": {
           "type": "integer",
