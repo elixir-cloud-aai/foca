@@ -1,6 +1,6 @@
 r"""Stricter checks of requests than those of Connexion 2.
 
-- Unpaired surrogates in JSON bodies (e.g., from the escape `\ud800`) can't be
+- Unpaired surrogates in JSON bodies (for example, from the escape `\ud800`) can't be
   encoded for storage, and are refused, wherever they are in a body. As with
   all checks of bodies by Connexion, only for operations whose only media types
   are JSON, with a schema.
@@ -10,7 +10,7 @@ r"""Stricter checks of requests than those of Connexion 2.
   whole process.
 - Patterns (`pattern`) of bodies and parameters match `$` only at the end of
   values, as in ECMA 262, to which JSON Schema and OpenAPI refer, not also
-  before a newline at the end, as in Python (e.g., `^[0-9a-f]{24}$` refuses
+  before a newline at the end, as in Python (for example, `^[0-9a-f]{24}$` refuses
   `"<24 hex digits>\n"`). Patterns are Python regular expressions otherwise.
 - Query parameters of operations without parameters are refused with
   `strict_validation`, as Connexion only checks them for operations with

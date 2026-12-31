@@ -170,7 +170,7 @@ class Issuer:
             client_id: Client that the token was issued to, for the `client_id`
                 claim, if any.
             expires_in: Seconds until it expires; negative for expired tokens.
-            **claims: Further claims, replacing those above (e.g., `iss`).
+            **claims: Further claims, replacing those above (for example, `iss`).
 
         Returns:
             The signed token.

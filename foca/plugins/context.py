@@ -46,15 +46,15 @@ class Context:
     framework's request context nor globals.
 
     Attributes:
-        api: API of the app, e.g., `tes`.
+        api: API of the app, for example, `tes`.
         request_id: Identifier of the request, for logs.
-        task_id: Identifier of the gateway's resource (e.g., the task), once
+        task_id: Identifier of the gateway's resource (for example, the task), once
             created; `None` before.
         principal: Authenticated caller.
         params: Validated parameters of the plugin in this step.
         deadline: `time.monotonic()` value by which the hook must return.
         state: Data private to this plugin for this request, kept across
-            phases (e.g., from `request` to `forward`) if the call succeeds.
+            phases (for example, from `request` to `forward`) if the call succeeds.
         log: Logger of the plugin, with the plugin and request identifiers.
         http: Outbound HTTP client bounded by the deadline: public
             addresses and `https` only, no redirects, limited response size
@@ -105,7 +105,7 @@ class Context:
             task_id: Identifier of the gateway's resource, if created.
             http: Outbound HTTP client, if any.
             store: Key-value store of the plugin, if any.
-            phase: Phase of the call, if any (e.g., `forward`).
+            phase: Phase of the call, if any (for example, `forward`).
             refusal_retry: Whether the call is in the `forward` phase of a
                 retry of a refused attempt.
             stage: Later stage that the call runs for, if any.
@@ -174,7 +174,7 @@ class Context:
         The retry goes to the same backend, before any other candidate, with
         the outbound request built anew and `refusal_retry` set in the
         `forward` hooks, which leave their change out then. Only refusals
-        with a reason in `plugins.defaults.refusal_retry_reasons` (e.g.,
+        with a reason in `plugins.defaults.refusal_retry_reasons` (for example,
         `http_413`) are retried; a retry is never retried, and shares the
         forwarding budget. The request counts only if the call succeeds.
 
@@ -194,7 +194,7 @@ class Context:
         return max(0.0, self.deadline - time.monotonic())
 
     def record(self, key: str, value: Any) -> None:
-        """Record an annotation of the call, e.g., for provenance.
+        """Record an annotation of the call, for example, for provenance.
 
         Annotations must not contain personal data. Values are JSON scalars
         or lists of at most 16 scalars; all annotations of a call take at
@@ -206,7 +206,7 @@ class Context:
 
         Raises:
             ValueError: The key or value is invalid (also if it is no I-JSON,
-                e.g., integers beyond 2^53 - 1), or the annotations get too
+                for example, integers beyond 2^53 - 1), or the annotations get too
                 large.
         """
         if not isinstance(key, str) or not 0 < len(key) <= _MAX_KEY_LENGTH:

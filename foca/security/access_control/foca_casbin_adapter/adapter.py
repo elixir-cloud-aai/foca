@@ -119,7 +119,7 @@ def _resource_role_key(
 
     Args:
         document: Stored rule.
-        user: User of the rule, e.g., as rewritten.
+        user: User of the rule, for example, as rewritten.
 
     Returns:
         Policy type, `user` and resource if the rule is a resource-scoped
@@ -361,7 +361,7 @@ class Adapter(persist.Adapter):
 
         Rules are loaded as by :py:meth:`load_policy`, but only those of
         policy type `ptype` with `field_values` starting at `field_index`,
-        and they are returned rather than added to the model, e.g., to apply
+        and they are returned rather than added to the model, for example, to apply
         recorded changes (cf. :py:meth:`get_changes`) to a cached enforcer.
 
         Args:
@@ -470,7 +470,7 @@ class Adapter(persist.Adapter):
         Cached enforcers of all app instances then load all rules again
         before they are next used. Use this after changing stored rules
         other than via the adapter or FOCA's helpers and permissions API,
-        e.g., directly in the database, which cached enforcers do not
+        for example, directly in the database, which cached enforcers do not
         notice otherwise.
         """
         self._record_changes([_ALL_CHANGED])
@@ -804,7 +804,7 @@ class Adapter(persist.Adapter):
         :py:meth:`_delete_policy_lines`).
 
         The removal is recorded before removing the rule, as a retry would
-        not find the rule anymore to record its removal (e.g., after
+        not find the rule anymore to record its removal (for example, after
         recording failed or the app instance stopped meanwhile), and after,
         for app instances that checked for changes meanwhile.
 
@@ -859,7 +859,7 @@ class Adapter(persist.Adapter):
 
         Returns:
             Whether configured rules of any generation (cf.
-            :py:meth:`set_configured_policies`) are stored, e.g., also of
+            :py:meth:`set_configured_policies`) are stored, for example, also of
             generations that never became active.
         """
         query = {CONFIGURED_FIELD: True}
@@ -870,7 +870,7 @@ class Adapter(persist.Adapter):
 
         Returns:
             Whether a stored rule that is not configured (cf.
-            :py:meth:`set_configured_policies`), e.g., written via the
+            :py:meth:`set_configured_policies`), for example, written via the
             permissions API, has a subject with the group prefix.
         """
         query = {
@@ -912,14 +912,14 @@ class Adapter(persist.Adapter):
     ) -> NamespacedUsers:
         """Namespace the bare users of the stored rules.
 
-        Rewrites users of stored rules that are not configured, e.g., written
+        Rewrites users of stored rules that are not configured, for example, written
         via the permissions API, from `<prefix><subject>` to
         `<prefix><namespace>|<subject>`, unless the subject starts with a
         namespace of `namespaces` and the separator, so that the rewrite can
         be repeated: all other users are taken as bare users of the issuer
         of `namespace`. So only call it if no trusted issuer keeps its
         subjects bare. Every value of a rule (`v0` to `v5`) that starts with
-        `prefix` counts as a user, e.g., also in the role field of `g` rules.
+        `prefix` counts as a user, for example, also in the role field of `g` rules.
         Resource-scoped role rules of bare users are kept if the namespaced
         user had a stored role on the resource before the run (cf.
         `NamespacedUsers.conflicting`), so that roles granted or changed
@@ -1155,9 +1155,9 @@ class Adapter(persist.Adapter):
         configured rules of the previously active generation that are not
         given are removed. Stored configured rules with the values of a
         given rule are added to the new generation rather than stored again,
-        so that their identifiers are kept; duplicates (e.g., added by app
+        so that their identifiers are kept; duplicates (for example, added by app
         instances starting concurrently) are thus removed. Generations that
-        never became active (e.g., because the app instance storing them
+        never became active (for example, because the app instance storing them
         failed) are removed once they are older than
         `STALE_GENERATION_AGE`.
 
@@ -1165,7 +1165,7 @@ class Adapter(persist.Adapter):
         the last one to make its generation active are kept. Configured rules
         stored by FOCA 0.16 and earlier, without generations, belong to
         generation `LEGACY_GENERATION`, which is active until another one is.
-        Stored rules that are not configured (e.g., added via the
+        Stored rules that are not configured (for example, added via the
         permissions API), are kept, also if they have the values of a given
         rule.
 
@@ -1174,7 +1174,7 @@ class Adapter(persist.Adapter):
                 by its values; they need to be valid (cf.
                 :py:func:`validate_rule`).
             revision: Revision of the rules, if any.
-            force: Replace the rules also if the stored revision is newer, e.g.,
+            force: Replace the rules also if the stored revision is newer, for example,
                 for a rollback; `revision` is then stored as the new one.
 
         Returns:

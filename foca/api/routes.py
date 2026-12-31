@@ -42,15 +42,15 @@ class Route:
     Attributes:
         method: HTTP method, in upper case.
         path: Path template, as in the specification, with the base path of
-            the API, e.g., `/ga4gh/tes/v1/tasks/{id}`.
-        rule: Path template as routed, e.g., `/ga4gh/tes/v1/tasks/<id>`.
+            the API, for example, `/ga4gh/tes/v1/tasks/{id}`.
+        rule: Path template as routed, for example, `/ga4gh/tes/v1/tasks/<id>`.
         operation_id: Identifier of the operation, as in the specification
             (`operationId`), or as resolved if the specification has none
-            (e.g., with Connexion's `RestyResolver`).
+            (for example, with Connexion's `RestyResolver`).
         security: Effective security requirements of the operation.
         extensions: Fields of the operation starting with `x-foca-`.
         function: Function that the operation's resolver returned, with the
-            wrappers of FOCA's resolvers, e.g., for enforcing access control;
+            wrappers of FOCA's resolvers, for example, for enforcing access control;
             use `inspect.unwrap()` for the controller.
         base_path: Base path of the API that the operation belongs to,
             without trailing slash; empty for an API at the root.
@@ -62,11 +62,11 @@ class Route:
             for the schemes that name one (`x-bearerInfoFunc`): resolved when
             the operation was added, as Connexion resolves them, so that they
             are the ones Connexion calls, also if the named function was
-            replaced while the API was added (e.g., in tests).
+            replaced while the API was added (for example, in tests).
         endpoint: Name of the framework's route to the operation (Flask's
             endpoint, with Connexion 2), to tell whether a request reaches
             the operation rather than another route with the same rule; for
-            FOCA only. `None` if unknown, e.g., for routes built in tests.
+            FOCA only. `None` if unknown, for example, for routes built in tests.
     """
 
     method: str
@@ -291,7 +291,7 @@ def get_routes(app: Any = None) -> list[Route]:
 
     Returns:
         Routes, in the order of registration. Others that an app or Connexion
-        adds (e.g., the Swagger UI) have no operation, and aren't included, so
+        adds (for example, the Swagger UI) have no operation, and aren't included, so
         checks on this table don't cover them.
     """
     table = _get_table(app)
@@ -301,9 +301,9 @@ def get_routes(app: Any = None) -> list[Route]:
 def match(path: str, method: str, app: Any = None) -> RouteMatch | None:
     """Find the route to the operation serving a path and method.
 
-    It finds what a request would be routed to, e.g., for `HEAD` the route of
+    It finds what a request would be routed to, for example, for `HEAD` the route of
     a `GET` operation. Routes that aren't operations are unknown to it, so it
-    also doesn't see one taking precedence, e.g., the served specification over
+    also doesn't see one taking precedence, for example, the served specification over
     `/{any}` in an API at `/`.
 
     Args:
@@ -314,7 +314,7 @@ def match(path: str, method: str, app: Any = None) -> RouteMatch | None:
 
     Returns:
         The route and its path parameters, or `None` if no operation serves
-        the path and method directly, e.g., if it would redirect, or for the
+        the path and method directly, for example, if it would redirect, or for the
         `OPTIONS` requests that answer by themselves.
     """
     found = _match_rule(path, method, app)

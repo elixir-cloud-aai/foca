@@ -451,7 +451,7 @@ def _merge_layers(
         spec: OpenAPI 2.x or 3.x specification.
         layers: Mappings to merge, in order (cf.
             :py:func:`foca.config.config_parser.deep_merge`).
-        what: What the layers are, for errors (e.g., "Patches of API spec
+        what: What the layers are, for errors (for example, "Patches of API spec
             'my-api'").
 
     Returns:

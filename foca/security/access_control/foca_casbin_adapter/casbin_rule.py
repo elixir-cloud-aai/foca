@@ -96,7 +96,7 @@ def validate_rule(
     """Validate a policy rule.
 
     Args:
-        ptype: Policy type of the rule (e.g., `p` or `g2`).
+        ptype: Policy type of the rule (for example, `p` or `g2`).
         values: Values of the rule.
         model: Casbin model. If provided, the policy type must be defined in
             the model, the number of values must match its definition, and

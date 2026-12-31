@@ -159,7 +159,7 @@ class ConfigParser:
     so that later files can add, change (merge) or remove (`null`) single
     entries; files must not change such a section from a non-empty list to
     named entries, nor remove entries that are not set. Relative file paths
-    in the configuration (e.g., of API specifications) are resolved against
+    in the configuration (for example, of API specifications) are resolved against
     the directory of the first config file (the base config file), or
     against the current working directory if no config file is given.
 
@@ -167,7 +167,7 @@ class ConfigParser:
         config_file: Path to config file in YAML format, or sequence of paths
             to config files to be merged.
         custom_config_model: Path to model to be used for custom config
-            parameter validation, supplied in "dot notation", e.g.,
+            parameter validation, supplied in "dot notation", for example,
             ``myapp.config.models.CustomConfig`, where ``CustomConfig`` is the
             actual importable name of a `pydantic` model for your custom
             configuration, deriving from ``BaseModel``. FOCA will attempt to
@@ -187,7 +187,7 @@ class ConfigParser:
         config_dir: Directory that relative paths in the configuration are
             resolved against.
         custom_config_model: Path to model to be used for custom config
-            parameter validation, supplied in "dot notation", e.g.,
+            parameter validation, supplied in "dot notation", for example,
             ``myapp.config.models.CustomConfig`, where ``CustomConfig`` is the
             actual importable name of a `pydantic` model for your custom
             configuration, deriving from ``BaseModel``. FOCA will attempt to
@@ -322,7 +322,7 @@ class ConfigParser:
 
         Args:
             model: Path to model to be used for configuration validation,
-                supplied in "dot notation", e.g.,
+                supplied in "dot notation", for example,
                 ``myapp.config.models.CustomConfig`, where ``CustomConfig`` is
                 the actual importable name of a `pydantic` model for your
                 custom configuration, deriving from ``BaseModel``.

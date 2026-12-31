@@ -33,7 +33,7 @@ from werkzeug.test import TestResponse
 from foca.context import Headers, _set_token_info
 
 HeaderTypes = Mapping[str, str] | Iterable[tuple[str, str]]
-"""Headers: a mapping, or names and values, e.g., for repeated headers."""
+"""Headers: a mapping, or names and values, for example, for repeated headers."""
 
 _ParamValue = str | int | float | bool | None
 ParamTypes = (
@@ -601,13 +601,13 @@ def request_context(
             string.
         method: HTTP method.
         headers: Headers.
-        token_info: Token info, as if Connexion had validated a token, e.g.,
+        token_info: Token info, as if Connexion had validated a token, for example,
             `{"sub": "alice"}`; none if `None`.
         app: App, as :py:meth:`foca.Foca.create_app` returns it, or a Flask
             app; an empty app if `None`.
         params: Query parameters, merged into those in `path` as by
             :py:meth:`Client.request`.
-        root_path: Root path of the app, starting with `/`, e.g., `/tes`, or
+        root_path: Root path of the app, starting with `/`, for example, `/tes`, or
             empty for none.
         client_address: Address of the client, or `None` if unknown.
 

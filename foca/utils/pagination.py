@@ -55,7 +55,7 @@ def _get_integer(value: int | str, name: str, minimum: int) -> int:
     """Get the integer value of a pagination parameter.
 
     Args:
-        value: Value, e.g., of a query parameter.
+        value: Value, for example, of a query parameter.
         name: Name of the parameter, for the error message.
         minimum: Smallest allowed value.
 
@@ -229,8 +229,8 @@ def get_page_size(
     with tokens have no links that would tell clients the actual size.
 
     Args:
-        value: Page size, e.g., of a query parameter; `default` if `None`.
-        parameter: Name of the parameter, for errors (e.g., `pageSize`).
+        value: Page size, for example, of a query parameter; `default` if `None`.
+        parameter: Name of the parameter, for errors (for example, `pageSize`).
         default: Size if `value` is `None`.
         maximum: Largest size.
 
@@ -372,8 +372,8 @@ class PageKey:
             `ObjectId`, a `datetime`, an integer of 8 bytes or a string, of
             the same type in all items (MongoDB compares values of one type
             only), and the values of all fields together must be unique; end
-            with a unique field as tie-breaker, e.g., `("created", "_id")`.
-        descending: Whether to sort in descending order (all fields), e.g.,
+            with a unique field as tie-breaker, for example, `("created", "_id")`.
+        descending: Whether to sort in descending order (all fields), for example,
             newest first.
 
     Attributes:
@@ -381,7 +381,7 @@ class PageKey:
         descending: Whether to sort in descending order.
 
     Raises:
-        ValueError: The fields are not a tuple of strings (e.g., a string),
+        ValueError: The fields are not a tuple of strings (for example, a string),
             there are no fields, a field name is empty, has empty parts or
             starts with `$`, or fields are named twice.
 
@@ -427,7 +427,7 @@ class PageKey:
         Raises:
             ValueError: The item lacks a sort field, a value has a type that
                 isn't supported (cf. `fields`), or the token would be longer
-                than 4096 characters (e.g., for long strings).
+                than 4096 characters (for example, for long strings).
         """
         values = [_encode_value(_get_field(item, f), f) for f in self.fields]
         raw = json.dumps(values, ensure_ascii=False, separators=(",", ":"))
@@ -443,7 +443,7 @@ class PageKey:
 
         Args:
             token: Token of a request (cf. :py:meth:`token`).
-            parameter: Name of the parameter, for errors (e.g., `pageToken`).
+            parameter: Name of the parameter, for errors (for example, `pageToken`).
 
         Returns:
             Filter for the items after the item of the token, in the sort
@@ -517,11 +517,11 @@ def find_page(
 
     Args:
         collection: Collection of the items.
-        query: Filter of the list, e.g., the items the user may see.
+        query: Filter of the list, for example, the items the user may see.
         key: Sort key.
         size: Largest number of items on the page (cf.
             :py:func:`get_page_size`).
-        parameter: Name of the token parameter, for errors (e.g.,
+        parameter: Name of the token parameter, for errors (for example,
             `pageToken`).
         token: Token of the page; the first page if `None`. An empty token
             is invalid, as no page has one.

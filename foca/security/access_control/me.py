@@ -1,6 +1,6 @@
 """Controller of the optional endpoint telling callers who they are.
 
-Enabled with `security.access_control.me_enabled`, e.g., for clients that show
+Enabled with `security.access_control.me_enabled`, for example, for clients that show
 or hide admin functions.
 """
 
@@ -24,7 +24,7 @@ def import_me_hook(path: str) -> Callable[[], Mapping[str, Any]]:
 
     Args:
         path: Dot-separated path to the module, followed by the name of the
-            function, e.g., ``my_app.access.me_fields``.
+            function, for example, ``my_app.access.me_fields``.
 
     Returns:
         Imported function.

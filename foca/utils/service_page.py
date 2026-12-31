@@ -84,7 +84,7 @@ def parse_markdown(text: str, name: str = "Text") -> list[Block]:
 
     Args:
         text: The text.
-        name: Name of the text in messages, e.g., `'service_page.footer'`.
+        name: Name of the text in messages, for example, `'service_page.footer'`.
 
     Returns:
         Blocks of the text.
@@ -173,7 +173,7 @@ def format_font_family(families: str) -> str:
 
     Returns:
         Value of the CSS property `font-family`, with all names but generic
-        families (e.g., `sans-serif`) in quotes.
+        families (for example, `sans-serif`) in quotes.
 
     Raises:
         ValueError: A name is empty or has characters other than ASCII

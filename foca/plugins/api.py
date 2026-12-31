@@ -1,10 +1,10 @@
 """Discovery of gateway plugins: `GET <base>/plugins` and the service info.
 
-Clients (e.g., SDKs, dashboards) that choose pipelines per request list the
+Clients (for example, SDKs, dashboards) that choose pipelines per request list the
 plugins and presets they may use with `GET <base>/plugins` (authenticated)
 and `GET <base>/plugins/{plugin_id}`. Apps serve both by adding the path
 items of :py:data:`SPEC_PATH` (`foca/plugins/api.yaml`) to their API
-specification, under their base path (e.g., `/ga4gh/tes/v1/plugins`), and
+specification, under their base path (for example, `/ga4gh/tes/v1/plugins`), and
 allow them in their access control policies.
 
 The public service info gets generic capability descriptors only, without

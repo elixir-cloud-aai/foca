@@ -224,7 +224,7 @@ def validate_token(token: str) -> dict[str, Any]:
     `security.auth.service_clients` and :py:func:`get_service_client`), user
     info is not requested.
 
-    Within a request, a token is validated once: validating it again (e.g.,
+    Within a request, a token is validated once: validating it again (for example,
     by Connexion's security handler after FOCA's check before the body is
     read, cf. :py:func:`_check_bearer_token`) returns the same token info.
     Rejections are not reused here (cf. :py:func:`_reject_invalid_token`).
@@ -542,10 +542,10 @@ class InvalidTokenResolver(Resolver):
     Used for all API specifications if `security.auth.reject_invalid_tokens`
     is set: resolved functions of operations with optional authentication
     by FOCA's token validation (security requirements with an empty
-    alternative and a scheme naming :py:func:`validate_token`, e.g.,
+    alternative and a scheme naming :py:func:`validate_token`, for example,
     `[{bearerAuth: []}, {}]`) are wrapped, so that invalid tokens are
     rejected. Other operations are not changed; a warning names other
-    functions that validate optional tokens (e.g., wrappers of
+    functions that validate optional tokens (for example, wrappers of
     :py:func:`validate_token`), once per function and resolver, i.e., API
     specification, as the setting doesn't reach them.
 
@@ -627,7 +627,7 @@ def get_service_client(
     client (by default, the only trusted issuer) to the client (cf.
     :py:func:`get_token_client`), and its subject (`conf.claim_identity`) is
     the subject of the client's service tokens (by default, its client ID).
-    Other tokens issued to service clients, e.g., tokens of users, are user
+    Other tokens issued to service clients, for example, tokens of users, are user
     tokens.
 
     Args:
@@ -779,13 +779,13 @@ def require_no_service_clients(app: Flask | None = None) -> None:
 
     With service clients (`security.auth.service_clients`), requests may be
     made by clients instead of users, or by clients for users they name
-    (`security.auth.on_behalf_of_header`), e.g., FOCA's resource ownership
+    (`security.auth.on_behalf_of_header`), for example, FOCA's resource ownership
     helpers attribute new resources to them. Apps whose endpoints take the
-    token's subject as the user call this check on startup, e.g., after
+    token's subject as the user call this check on startup, for example, after
     `Foca.create_app()`; FOCA doesn't call it.
 
     Args:
-        app: Flask app to check (e.g., `Foca.create_app().app`). If not
+        app: Flask app to check (for example, `Foca.create_app().app`). If not
             given, the current FOCA app is checked: the app of the current
             app context, if any, otherwise the most recently created one
             (cf. :py:func:`foca.config.access.get_config`).

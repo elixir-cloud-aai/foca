@@ -215,10 +215,10 @@ def _check_policy_users(
     by default with the issuer as namespace, or without namespace for an
     issuer that keeps its subjects bare (cf.
     :py:func:`foca.security.auth.namespace_subject`). Rules naming other
-    users (e.g., bare users of an app that stored them up to FOCA 0.22)
+    users (for example, bare users of an app that stored them up to FOCA 0.22)
     apply to nobody under the models that FOCA ships, so a missed migration
-    of, e.g., admin rules would go unnoticed. Custom models may match users
-    in other ways (e.g., `user:*` with `keyMatch`), so only a warning is
+    of, for example, admin rules would go unnoticed. Custom models may match users
+    in other ways (for example, `user:*` with `keyMatch`), so only a warning is
     logged for them. The rules are named by their names if `policies` was
     given as named rules, otherwise by their positions, but the users are
     not named.
@@ -367,7 +367,7 @@ def _check_stored_group_subjects(
 ) -> None:
     """Warn of stored rules for groups that group settings keep from applying.
 
-    Covers rules that are not configured, e.g., written via the permissions
+    Covers rules that are not configured, for example, written via the permissions
     API or stored before `group_mapping` was set; configured ones are checked
     by :py:func:`_check_group_config`, which warns once of both. Only gives a
     hint, so startup continues if the check fails.
@@ -408,7 +408,7 @@ def _check_stored_users(
 ) -> None:
     """Warn of stored rules naming users that no trusted issuer has.
 
-    Covers rules that are not configured, e.g., written via the permissions
+    Covers rules that are not configured, for example, written via the permissions
     API, or stored with bare users up to FOCA 0.22; configured ones are
     checked by :py:func:`_check_policy_users`. Only gives a hint, so startup
     continues if the check fails.
@@ -556,7 +556,7 @@ def _check_admin_role(
     otherwise. Only direct grants
     are checked: rules granting the role to roles or service clients count,
     whether or not any request can have them. Roles granted via
-    stored policy rules (e.g., via the permissions API) are not checked, as
+    stored policy rules (for example, via the permissions API) are not checked, as
     the database may not be available yet, and still apply.
 
     Args:
@@ -567,7 +567,7 @@ def _check_admin_role(
     Raises:
         ValueError: No group (`group_mapping`) or service client
             (`client_mapping`) is mapped to the role, no rule of `policies`
-            grants it (e.g., `["g", "user:alice", "admin"]`), and
+            grants it (for example, `["g", "user:alice", "admin"]`), and
             `require_admin` is set.
     """
     conf = access_control_config

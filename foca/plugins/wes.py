@@ -85,7 +85,7 @@ _CONTROL_CATEGORIES = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
 
 
 class InvalidRunRequest(ValueError):
-    """A run request is invalid (e.g., an unsafe filename).
+    """A run request is invalid (for example, an unsafe filename).
 
     Messages name fields and positions, never values, so that apps may pass
     them on to clients.
@@ -140,11 +140,11 @@ def check_filename(filename: object) -> str:
     as separator: not empty, not absolute (no leading `/`, no drive such as
     `C:`), without backslashes, without empty, `.` or `..` segments or
     segments ending in a dot or space (which Windows drops), without
-    control or format characters (e.g., NUL, line breaks and line
+    control or format characters (for example, NUL, line breaks and line
     separators, bidirectional overrides), valid UTF-8 of at most
     :py:data:`MAX_FILENAME_SIZE` bytes, with segments of at most
     :py:data:`MAX_SEGMENT_SIZE` bytes. Their NFKC normalization (as some
-    servers apply it) must be safe as well, also in size, so that, e.g.,
+    servers apply it) must be safe as well, also in size, so that, for example,
     fullwidth dots cannot turn into `..`.
 
     Args:
@@ -250,7 +250,7 @@ def check_attachments(
     Args:
         attachments: Attachments (a `list` of
             :py:class:`foca.plugins.model.Attachment`).
-        limits: Limits of number and total size (`plugins.attachments`, e.g.,
+        limits: Limits of number and total size (`plugins.attachments`, for example,
             `host.conf.attachments`); defaults to those of
             :py:class:`foca.plugins.config.AttachmentsConfig`.
 
@@ -380,7 +380,7 @@ def check_run_request(payload: object, limits: AttachmentsConfig | None = None) 
 
     Args:
         payload: Run request.
-        limits: Limits of the attachments (`plugins.attachments`, e.g.,
+        limits: Limits of the attachments (`plugins.attachments`, for example,
             `host.conf.attachments`); defaults to those of
             :py:class:`foca.plugins.config.AttachmentsConfig`.
 
@@ -406,7 +406,7 @@ def parse_run_request(
 
     Args:
         fields: Text fields of the form, by name (one value each).
-        attachments: File parts of `workflow_attachment`, e.g., built
+        attachments: File parts of `workflow_attachment`, for example, built
             from the uploaded files of the web framework.
 
     Returns:
@@ -443,10 +443,10 @@ def parse_run_request(
 def run_request_form(
     payload: Mapping[str, Any],
 ) -> tuple[dict[str, str], list[Attachment]]:
-    """Turn a run request back into a form, e.g., to forward it.
+    """Turn a run request back into a form, for example, to forward it.
 
     Args:
-        payload: Run request, e.g., the payload of an outbound request.
+        payload: Run request, for example, the payload of an outbound request.
 
     Returns:
         Text fields (JSON fields as compact JSON; fields that are `None` left

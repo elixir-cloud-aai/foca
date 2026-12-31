@@ -199,10 +199,10 @@ def register_exception_handler(
 def shorten_detail(detail: str) -> str:
     """Shorten a detail to the configured maximum length.
 
-    Use it for request-specific details in log messages (e.g., quoting
+    Use it for request-specific details in log messages (for example, quoting
     values of the request), as responses of FOCA (cf.
     :py:func:`problem_response`) do. Shortened details keep their start and
-    end (e.g., the names of fields at the end of a validator's message).
+    end (for example, the names of fields at the end of a validator's message).
 
     Args:
         detail: Description of a problem.
@@ -226,7 +226,7 @@ def problem_response(
 
     The problem details mapped to an exception class are the same for all
     its exceptions, so controllers can use this function to respond with
-    details specific to a request instead, e.g., which identifier conflicts:
+    details specific to a request instead, for example, which identifier conflicts:
 
     ```python
     return problem_response(Conflict(f"Exists: {service_id}"), serviceId=service_id)
@@ -237,15 +237,15 @@ def problem_response(
     response has the configured media type (`exceptions.media_type`), only
     the public members (`exceptions.public_members`; without `detail`, the
     description is not sent) and the headers of the exception (cf.
-    :py:func:`_build_headers`, e.g., `WWW-Authenticate`). The exception is
+    :py:func:`_build_headers`, for example, `WWW-Authenticate`). The exception is
     not logged.
 
     Args:
         exc: werkzeug HTTP exception with an HTTP error status code (400 to
             599) and a request-specific description.
-        title: Title replacing the mapped one, e.g., a title specific to the
+        title: Title replacing the mapped one, for example, a title specific to the
             request (cf. :py:func:`foca.plugins.adapter.problem`).
-        extensions: Extension members of the problem details (e.g.,
+        extensions: Extension members of the problem details (for example,
             ``serviceId="..."``); values must be JSON-serializable. With
             `exceptions.public_members`, only listed members are sent.
 
@@ -257,9 +257,9 @@ def problem_response(
 
     Raises:
         RuntimeError: No FOCA app has been created.
-        ValueError: The exception is not a werkzeug HTTP exception (e.g., a
+        ValueError: The exception is not a werkzeug HTTP exception (for example, a
             Connexion `ProblemException`), has no HTTP error status code or
-            no description (e.g., a plain `HTTPException`), or the extension
+            no description (for example, a plain `HTTPException`), or the extension
             members include `status`, `detail` or `type`.
     """
     status = _get_status(exc) if isinstance(exc, HTTPException) else None

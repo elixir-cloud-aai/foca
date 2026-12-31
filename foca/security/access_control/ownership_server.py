@@ -3,7 +3,7 @@
 Optional, ready-made controllers on top of the resource ownership helpers
 (cf. :py:mod:`foca.security.access_control.ownership`), which apps route to
 from their own API specifications (via `operationId`), under paths of their
-choice, e.g.:
+choice, for example:
 
 * `GET /tasks/{id}/permissions`: :py:func:`getResourceRoles`
 * `PUT /tasks/{id}/permissions/users/{userId}`: :py:func:`putUserRole`
@@ -12,7 +12,7 @@ choice, e.g.:
 * `DELETE /tasks/{id}/permissions/groups/{group}`: :py:func:`deleteGroupRole`
 
 The resource is taken from the route of the request: its path up to the last
-path parameter before the subject's (e.g., `/tasks/1` for
+path parameter before the subject's (for example, `/tasks/1` for
 `/tasks/1/permissions/users/alice`), or up to the last path parameter for
 :py:func:`getResourceRoles`. Path parameters may have any names; the subject
 is the last one. Resources without owners are not found, unless the caller is
@@ -21,7 +21,7 @@ first owner of resources stored before an app adopted ownership. Who may call
 the endpoints is decided by the app's policies, which must be enforced on
 them, as the controllers do not check the caller themselves: apps routing operations
 that do not enforce policies to the controllers do not start, and requests on
-which policies were not enforced (e.g., via wrappers of the controllers, or
+which policies were not enforced (for example, via wrappers of the controllers, or
 routes added later) are refused. Requests and responses are logged unless
 disabled via config option `security.access_control.log_traffic`.
 
@@ -384,7 +384,7 @@ def getResourceRoles(
             as strings, for apps that don't declare a type).
         offset: Number of roles to skip.
         **kwargs: Path parameters and further arguments that Connexion
-            passes (e.g., `user`, `token_info`); unused, as the resource is
+            passes (for example, `user`, `token_info`); unused, as the resource is
             taken from the route.
 
     Returns:

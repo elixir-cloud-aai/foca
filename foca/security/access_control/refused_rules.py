@@ -1,7 +1,7 @@
 """Policy rules that the permissions API refuses.
 
 Apps can refuse policy types, roles and resource paths in rules written via the
-permissions API (`access_control.api_refused_rules`), e.g., so that whoever may
+permissions API (`access_control.api_refused_rules`), for example, so that whoever may
 manage rules can't grant themselves access to the resources of others.
 
 Paths are compared as sets of request paths: a rule is refused if one of its
@@ -409,8 +409,8 @@ def path_fields(ptype: str, model: Model) -> list[tuple[int, bool]]:
     Returns:
         Indices of the values that are paths, and whether each is a resource
         (covering sub-paths and custom methods): for policy definitions, the
-        fields named `obj` (e.g., `p = sub, obj, act`); for role definitions
-        with three fields (e.g., `g2 = _, _, _`), the third.
+        fields named `obj` (for example, `p = sub, obj, act`); for role definitions
+        with three fields (for example, `g2 = _, _, _`), the third.
     """
     tokens = model.model[ptype[0]][ptype].tokens
     if ptype.startswith("p"):
@@ -431,10 +431,10 @@ def inherits_role(
     """Check whether a subject or role inherits one of some roles.
 
     Args:
-        role: Subject or role (e.g., `team-lead`).
-        roles: Roles (e.g., `owner`).
+        role: Subject or role (for example, `team-lead`).
+        roles: Roles (for example, `owner`).
         get_roles: Function getting the roles that subjects or roles get
-            directly (e.g., `owner` for `team-lead` with `[g, team-lead,
+            directly (for example, `owner` for `team-lead` with `[g, team-lead,
             owner]`).
         max_levels: Levels of inheritance to look up, at least as many as the
             enforcer follows.

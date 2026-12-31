@@ -46,7 +46,7 @@ class RouterParams(BaseModel):
     """Parameters of the router in a pipeline step.
 
     Args:
-        labels: Labels that candidates must have, e.g.,
+        labels: Labels that candidates must have, for example,
             `{"region": "eu-north"}`; all candidates if empty.
         seed: Seed of the shuffling, for tests; refused unless
             `allow_seed` is set.

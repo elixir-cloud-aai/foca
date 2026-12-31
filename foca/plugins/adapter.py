@@ -83,16 +83,16 @@ def inbound_from_request(payload: Any, route: str | None = None) -> InboundReque
     """Build the inbound request of the current request.
 
     Args:
-        payload: Parsed body, as injected by Connexion (e.g., the `body`
+        payload: Parsed body, as injected by Connexion (for example, the `body`
             argument of the controller).
         route: Path template of the operation; defaults to the Flask-style
-            URL rule of its route (`Route.rule`, e.g., `/tasks/<id>`, not
+            URL rule of its route (`Route.rule`, for example, `/tasks/<id>`, not
             the `{id}` of :py:attr:`foca.context.RequestSnapshot.route`),
             else the request path.
 
     Path parameters and the default route are those of the operations of the
     app's API specifications (cf. :py:func:`foca.api.routes.match`); for other
-    routes (e.g., added via Flask), path parameters are empty.
+    routes (for example, added via Flask), path parameters are empty.
 
     Returns:
         Inbound request, with a copy of the query parameters and of the
@@ -132,7 +132,7 @@ def problem(exc: GatewayError) -> Response:
         exc: Gateway error.
 
     Returns:
-        Error response with the error's status, title (e.g., that of a
+        Error response with the error's status, title (for example, that of a
         plugin's rejection) and detail, and its problem type as extension
         member `problem_type` (FOCA maps `type` per exception class).
     """

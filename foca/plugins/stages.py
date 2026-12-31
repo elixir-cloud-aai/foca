@@ -1,6 +1,6 @@
 """Snapshots of the `forward` phase, for later stages of a resource.
 
-Some apps send a resource to its backend in several stages, e.g., a task
+Some apps send a resource to its backend in several stages, for example, a task
 again, changed, after its first stage finished. The `forward` phase then
 runs for each later stage, long after the request, in another process and
 without the caller's token: :py:meth:`foca.plugins.PipelineRun.forward_snapshot`
@@ -211,7 +211,7 @@ class ForwardSnapshot(_Model):
     :py:meth:`foca.plugins.PluginHost.forward_stage`). Store it with
     `model_dump(mode="json")` and read it with `model_validate()`; it holds
     no token or claims of the caller, but it does hold its identity and the
-    plugins' states, so apps keep it from other users (e.g., from the owner
+    plugins' states, so apps keep it from other users (for example, from the owner
     of the task, too).
 
     Attributes:

@@ -121,9 +121,9 @@ def log(action: str, target: object, /, **fields: Any) -> None:
     report failures themselves (cf. `logging.raiseExceptions`).
 
     Args:
-        action: What was done, e.g., `permission.create`.
-        target: What it was done to, e.g., the path of a resource.
-        **fields: Further fields, e.g., the role granted. Fields named `action`,
+        action: What was done, for example, `permission.create`.
+        target: What it was done to, for example, the path of a resource.
+        **fields: Further fields, for example, the role granted. Fields named `action`,
             `target`, `actor` or `request_id` are left out, so that they can't
             replace the actual ones. Don't pass secrets. The `on_behalf_of` of the
             actor is the user that a service client names in the header

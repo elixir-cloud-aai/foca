@@ -2,7 +2,7 @@
 
 Helpers on top of the resource role helpers (cf.
 :py:func:`foca.security.access_control.add_resource_role`) for apps whose
-resources are owned by the subject creating them, e.g., services in a registry
+resources are owned by the subject creating them, for example, services in a registry
 or tasks in a task execution service:
 
 * The creator of a resource becomes its owner (:py:func:`add_owner`).
@@ -19,7 +19,7 @@ Alternatively, apps whose resources are never shared can store the owner in
 a field of each resource document (:py:func:`set_owner_field`) and filter by
 it (:py:func:`owner_filter`), without policy rules per resource.
 
-Resources are identified by their full request paths (e.g., `/tasks/123`), as
+Resources are identified by their full request paths (for example, `/tasks/123`), as
 roles are enforced on request paths. Role changes are logged (who changed which
 role of whom on which resource), and the helpers they use write to the audit log
 (cf. :py:mod:`foca.audit`). Which subjects may call
@@ -151,8 +151,8 @@ def _describe_caller() -> str:
     """Describe the subject of the current request for log messages.
 
     Returns:
-        Service client (e.g., `client 'abc'`) or user (e.g., `user 'alice'`)
-        of the current request, or `unidentified caller`.
+        Service client (for example, `client 'abc'`) or user (for example,
+        `user 'alice'`) of the current request, or `unidentified caller`.
     """
     client = get_current_client()
     if client is not None:
@@ -250,10 +250,10 @@ def is_admin() -> bool:
         Whether the subject of the current request has the role `admin`:
         mapped from its group claims (`access_control.group_mapping`) or
         from its service client (`access_control.client_mapping`), or
-        granted via global role rules (e.g., `g, user:alice, admin`),
+        granted via global role rules (for example, `g, user:alice, admin`),
         also transitively. `False` if the request has neither a user nor a
         service client, and with models for resource-scoped roles whose matcher
-        doesn't start with the override of admins (e.g.,
+        doesn't start with the override of admins (for example,
         `granted_rights_model.conf`), where they only have the rights granted to
         them.
     """
@@ -327,12 +327,12 @@ def add_owner(
     """Make the creator of a resource its owner.
 
     Call this when creating a resource. If the resource may have been
-    deleted before (e.g., if identifiers are chosen by clients), revoke the
+    deleted before (for example, if identifiers are chosen by clients), revoke the
     roles left on it first (cf.
     :py:func:`foca.security.access_control.remove_resource`).
 
     Args:
-        resource: Resource, i.e., its full request path (e.g., `/tasks/1`).
+        resource: Resource, i.e., its full request path (for example, `/tasks/1`).
         subject: Owner, without prefix. By default, the subject the request
             is attributed to: the user that an allowed service client acts
             for (cf.
@@ -345,7 +345,7 @@ def add_owner(
             fields via `on_behalf_of` instead.
         subject_type: Type of `subject`; ignored if `subject` is `None`.
         ptype: Policy type of resource-scoped role rules.
-        on_behalf_of: User that the caller names to act for (e.g., from a
+        on_behalf_of: User that the caller names to act for (for example, from a
             request field), checked by
             :py:func:`foca.security.access_control.get_on_behalf_of_user`;
             if `None`, the value of the header configured via
@@ -405,7 +405,7 @@ def list_roles(
     Returns:
         Roles granted to users, followed by those granted to groups and to
         service clients, each in the order they were granted, without
-        duplicates. Rules of other subjects (e.g., roles) are not listed.
+        duplicates. Rules of other subjects (for example, roles) are not listed.
 
     Raises:
         ValueError: The model does not define resource-scoped roles.
@@ -501,7 +501,7 @@ def _check_known_user(subject: str, subject_type: SubjectType) -> None:
 
     Unlike :py:func:`_check_applicable`, this is checked only when roles are
     granted, not for stored roles: owners stored before the issuer
-    namespaced its subjects (e.g., up to FOCA 0.22) still count as owners,
+    namespaced its subjects (for example, up to FOCA 0.22) still count as owners,
     so that a resource that only they own keeps them, and owners whose role
     applies can be added to it.
 
@@ -510,7 +510,7 @@ def _check_known_user(subject: str, subject_type: SubjectType) -> None:
         subject_type: Type of the subject.
 
     Raises:
-        UnknownUser: The subject is a user that no trusted issuer has (e.g.,
+        UnknownUser: The subject is a user that no trusted issuer has (for example,
             without the namespace of an issuer that namespaces its subjects,
             cf.
             :py:func:`foca.security.access_control.users.unknown_user_matcher`),
@@ -747,14 +747,14 @@ def grant_role(
 
     The other roles of `access_control.resource_roles` of the subject on the
     resource are revoked once the role is granted, so that the subject keeps
-    a role throughout (e.g., a maintainer promoted to owner). Concurrent
+    a role throughout (for example, a maintainer promoted to owner). Concurrent
     grants for the same subject and resource leave it with one of these
     roles, that of the grant stored last. If revoking the other roles fails,
     the granted role is revoked again, so that a failure leaves the subject
-    with fewer rights, not more. Other roles (e.g., granted via
+    with fewer rights, not more. Other roles (for example, granted via
     :py:func:`foca.security.access_control.add_resource_role`) and roles set
     via the app's configuration (`access_control.policies`, with a warning)
-    are kept. Which subjects may grant which roles to which subjects (e.g.,
+    are kept. Which subjects may grant which roles to which subjects (for example,
     only to groups they are members of) is up to the app.
 
     Args:
@@ -839,7 +839,7 @@ def revoke_roles(
     """Revoke the roles of a subject on a resource.
 
     Only roles of `access_control.resource_roles` are revoked. Unlike
-    :py:func:`grant_role`, subjects that cannot have roles (e.g., invalid
+    :py:func:`grant_role`, subjects that cannot have roles (for example, invalid
     values of policy rules) are accepted, as they have nothing to revoke.
 
     Args:
@@ -908,13 +908,13 @@ def list_subject_roles(
 ) -> list[SubjectResourceRole]:
     """List the roles of the current subject on resources under a path prefix.
 
-    Use this, e.g., for an endpoint telling users which resources they have
-    roles on. Only resources directly under the prefix are included (e.g.,
+    Use this, for example, for an endpoint telling users which resources they have
+    roles on. Only resources directly under the prefix are included (for example,
     `/tasks/1` for `/tasks`, but not `/tasks/1/logs`).
 
     Args:
         prefix: Path prefix of the resources, i.e., the full request path of
-            their collection (e.g., `/tasks`).
+            their collection (for example, `/tasks`).
         ptype: Policy type of resource-scoped role rules.
         on_behalf_of: User that the caller names to act for (cf.
             :py:func:`add_owner`); if `None`, the value of the header
@@ -981,13 +981,13 @@ def resource_filter(
 ) -> dict[str, dict[str, list[str]]]:
     """Get a MongoDB filter for the resources the current subject may see.
 
-    Use this to filter listings of resources, e.g., so that users only list
+    Use this to filter listings of resources, for example, so that users only list
     their own tasks: `collection.find(resource_filter("/tasks"))`. The filter
     only selects by `field`, so `field` must identify the resources under
     `prefix` uniquely among the queried documents. If a collection holds
-    resources under several prefixes (e.g., files of several projects at
+    resources under several prefixes (for example, files of several projects at
     `/projects/{id}/files`), combine the filter with one for the scope
-    (e.g., `{"project": "x", **resource_filter("/projects/x/files")}`),
+    (for example, `{"project": "x", **resource_filter("/projects/x/files")}`),
     also for admins, who get an empty filter.
 
     Args:
@@ -1129,7 +1129,7 @@ def owner_filter(
     """Get a MongoDB filter for the documents the current subject owns.
 
     Use this for resources whose owner is stored in their documents (cf.
-    :py:func:`set_owner_field`), e.g., to list them
+    :py:func:`set_owner_field`), for example, to list them
     (`collection.find(owner_filter())`) or to access one
     (`collection.find_one({"id": id, **owner_filter()})`).
 
@@ -1145,8 +1145,8 @@ def owner_filter(
         apply. Otherwise, a filter for the documents whose owner is the
         subject the request is attributed to (cf. :py:func:`set_owner_field`,
         also on the issuer of users that service clients act for),
-        or, if there is none (e.g., without token), for no documents (e.g.,
-        `{"owner": {"$in": []}}`).
+        or, if there is none (for example, without token), for no documents (for
+        example, `{"owner": {"$in": []}}`).
 
     Raises:
         foca.errors.RequestValidationProblem: The user named by a service

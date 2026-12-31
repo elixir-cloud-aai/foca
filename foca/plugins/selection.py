@@ -333,7 +333,7 @@ def parse_client_pipeline(value: str, *, reasons: bool = False) -> list[StepConf
 
     Args:
         value: Value of the pipeline tag.
-        reasons: Pass on the messages of the JSON parser's own errors (e.g.,
+        reasons: Pass on the messages of the JSON parser's own errors (for example,
             on integers with too many digits), like the reasons of request
             validation (cf. `exceptions.validation_reasons`); otherwise, they
             are described by a fixed message, as they may describe the value.

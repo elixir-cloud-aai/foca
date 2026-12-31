@@ -203,19 +203,19 @@ class RequestSnapshot:
 
     Attributes:
         method: HTTP method, in upper case.
-        protocol: Protocol of the request, as the server gives it, e.g.,
+        protocol: Protocol of the request, as the server gives it, for example,
             `HTTP/1.1`, or empty if unknown.
         path: Request path below the root path of the app, not
-            percent-encoded, e.g., `/ga4gh/tes/v1/tasks/123`; access control
+            percent-encoded, for example, `/ga4gh/tes/v1/tasks/123`; access control
             policies and the ownership of resources are keyed by it.
         root_path: Root path of the app (`SCRIPT_NAME`), empty if there is
-            none, e.g., `/tes`.
+            none, for example, `/tes`.
         url: Full URL of the request, with root path and query string,
             percent-encoded: the host as the server gives it, the path
             encoded anew from `root_path` and `path`, the query string as
             sent, with non-ASCII and unsafe characters encoded.
         query: Query parameters of the request, as sent, read-only; for
-            building URLs, e.g., links to other pages of a list. Controllers
+            building URLs, for example, links to other pages of a list. Controllers
             take the parameters of their operation from their arguments, as
             Connexion converts and checks them.
         headers: Headers of the request, case-insensitive and read-only.
@@ -225,7 +225,7 @@ class RequestSnapshot:
             the last proxy, unless the app trusts proxies' headers), or `None`
             if unknown.
         route: Path template of the operation serving the request, with the
-            base path of the API, e.g., `/ga4gh/tes/v1/tasks/{id}`, or `None`
+            base path of the API, for example, `/ga4gh/tes/v1/tasks/{id}`, or `None`
             if no operation serves it (cf. :py:func:`foca.api.routes.match`).
         operation_id: Identifier of that operation, as in the specification
             (`operationId`), or as resolved if the specification has none, or
@@ -234,7 +234,7 @@ class RequestSnapshot:
             controllers, i.e., decoded and converted to their types, under the
             names of the route's rule; empty without a route.
 
-    The representation of a snapshot, e.g., in logs, leaves out the path, URL,
+    The representation of a snapshot, for example, in logs, leaves out the path, URL,
     query and path parameters, and the values of headers, as they may hold
     credentials; the route shows what was requested.
     """
@@ -292,7 +292,7 @@ def current_request() -> RequestSnapshot:
         Each call takes a new one, matching the route again.
 
     Raises:
-        RuntimeError: Raised if no request is being handled, e.g., on startup
+        RuntimeError: Raised if no request is being handled, for example, on startup
             or in Celery tasks.
     """
     if not _has_request():

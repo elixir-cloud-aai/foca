@@ -61,7 +61,7 @@ class ResolvedStep:
         alternatives: Alternatives with enabled plugins, in order.
         timeout: Seconds per alternative and call.
         on_failure: What happens when all alternatives failed.
-        origin: Where the step comes from (e.g., `pipeline`).
+        origin: Where the step comes from (for example, `pipeline`).
     """
 
     id: str
@@ -86,7 +86,7 @@ class ResolvedPipeline:
     preset: str | None = None
 
     def describe(self) -> list[dict[str, Any]]:
-        """Describe the pipeline as JSON data, e.g., for provenance.
+        """Describe the pipeline as JSON data, for example, for provenance.
 
         Returns:
             Steps with identifiers, alternatives (plugins with all
@@ -151,7 +151,7 @@ class Execution:
 
         Returns:
             Record with the plugin's build key as `plugin`, its identifier
-            as `plugin_id`, and without the fields that are `None` (e.g.,
+            as `plugin_id`, and without the fields that are `None` (for example,
             `plugin` of skipped steps, `attempt` outside forwarding,
             `error` and `changes` of calls without them).
         """
@@ -181,7 +181,7 @@ class AttemptRecord:
         backend: Identifier of the backend.
         url: Base URL of the backend.
         outcome: `accepted`, `not_accepted` or `unknown`.
-        reason: Reason code (e.g., `http_403`, `connect_error`), if any.
+        reason: Reason code (for example, `http_403`, `connect_error`), if any.
         remote_id: Identifier of the resource at the backend, if accepted.
         started_at: RFC 3339 UTC time of the attempt.
         duration_ms: Duration in milliseconds.

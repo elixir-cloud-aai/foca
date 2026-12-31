@@ -131,7 +131,7 @@ def without_nulls(data: Any) -> Any:
     """Copy data without ``None`` values, recursively.
 
     Args:
-        data: Data, e.g., service info.
+        data: Data, for example, service info.
 
     Returns:
         Copy of `data`, without dictionary items and list items that are
@@ -179,7 +179,7 @@ def merge_service_info(
         Service info, as a copy.
 
     Raises:
-        InvalidServiceInfo: The fields are nested too deeply, e.g., because
+        InvalidServiceInfo: The fields are nested too deeply, for example, because
             the fields computed at runtime refer to themselves.
     """
     package = {} if package_version is None else {"version": package_version}
@@ -210,10 +210,10 @@ def validate_service_info(
         prefix: Path of the service info in the configuration, prepended to
             the path of invalid fields in error messages.
         ignore_missing: Whether to ignore missing required fields of the
-            service info (but not of nested objects), e.g., if they may be
+            service info (but not of nested objects), for example, if they may be
             computed at runtime.
         note: Note appended to the path of invalid fields in error messages,
-            e.g., where fields come from.
+            for example, where fields come from.
 
     Raises:
         InvalidServiceInfo: The service info is invalid, naming the first
@@ -246,7 +246,7 @@ def lookup_package_version(package: str) -> str:
     """Get the version of an installed package from its metadata.
 
     Args:
-        package: Name of the distribution package, as installed (e.g., with
+        package: Name of the distribution package, as installed (for example, with
             `pip install`).
 
     Returns:
@@ -269,7 +269,7 @@ def import_runtime_function(path: str) -> Callable[[], Mapping[str, Any]]:
 
     Args:
         path: Dot-separated path to the module, followed by the name of the
-            function, e.g., ``my_app.service_info.runtime_fields``.
+            function, for example, ``my_app.service_info.runtime_fields``.
 
     Returns:
         Imported function.

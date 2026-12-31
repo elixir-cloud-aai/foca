@@ -48,7 +48,7 @@ def register_fake_plugins(
     installed plugins, are not listed then.
 
     Args:
-        monkeypatch: Monkeypatch, e.g., the pytest fixture or
+        monkeypatch: Monkeypatch, for example, the pytest fixture or
             `pytest.MonkeyPatch.context()`.
         plugins: Plugin classes by identifier; replace earlier ones.
         dist: Distribution of the entry points (cf.

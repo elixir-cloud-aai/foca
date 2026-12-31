@@ -219,8 +219,8 @@ def get_config() -> Config:
 
     Returns:
         Configuration of the app of the current app context, if any,
-        otherwise of the most recently created FOCA app (e.g., in Celery
-        workers), or used by :py:meth:`foca.Foca.use_config` (e.g., in
+        otherwise of the most recently created FOCA app (for example, in Celery
+        workers), or used by :py:meth:`foca.Foca.use_config` (for example, in
         scripts), whichever came last.
 
     Raises:
@@ -257,7 +257,7 @@ def get_custom_config(model: type[_T]) -> _T:
 
     Raises:
         RuntimeError: No FOCA app has been created, or its custom
-            configuration is missing or not an instance of `model`, e.g., as
+            configuration is missing or not an instance of `model`, for example, as
             `custom_config_model` is not set, or not the full module path of
             `model` (a model imported under another module path is another
             class).

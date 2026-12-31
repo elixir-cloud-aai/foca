@@ -79,7 +79,7 @@ def check_legacy_keys(config: object) -> None:
     """Refuse configurations with keys of earlier middleware stacks.
 
     Args:
-        config: FOCA configuration (e.g., :py:class:`foca.models.config.Config`),
+        config: FOCA configuration (for example, :py:class:`foca.models.config.Config`),
             whose top level and `custom` section are checked.
 
     Raises:
@@ -320,7 +320,7 @@ def find_plugin_classes(
 
     Args:
         conf: Plugin configuration.
-        api: API of the app (e.g., `tes`), which plugins must support.
+        api: API of the app (for example, `tes`), which plugins must support.
         find_entry_points: Function returning the entry points of the group
             `foca.plugins` (cf. :py:func:`load_plugins`).
 
@@ -345,7 +345,7 @@ def load_plugins(
 
     Args:
         conf: Plugin configuration.
-        api: API of the app (e.g., `tes`), which plugins must support.
+        api: API of the app (for example, `tes`), which plugins must support.
         find_entry_points: Function returning the entry points of the group
             `foca.plugins` (`importlib.metadata.EntryPoint` or objects with
             the same attributes); defaults to those of the installed

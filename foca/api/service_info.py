@@ -130,7 +130,7 @@ def _service_info_traffic_logged() -> bool:
 def getServiceInfo() -> dict[str, Any]:
     """Controller for `GET /service-info`.
 
-    Route the operation of your API specifications here, e.g., with
+    Route the operation of your API specifications here, for example, with
     `x-openapi-router-controller: foca.api.service_info` and `operationId:
     getServiceInfo` (or `GetServiceInfo`, as in the GA4GH WES and TES
     specifications).
@@ -144,7 +144,7 @@ def getServiceInfo() -> dict[str, Any]:
     Raises:
         foca.errors.InternalServerError: The service info cannot be
             built (the error is logged), whatever exceptions apps map to
-            other problem details (e.g., `ValueError`).
+            other problem details (for example, `ValueError`).
     """
     try:
         return get_service_info()
@@ -257,7 +257,7 @@ def check_service_info(app: Flask) -> None:
 
     The function returning fields at runtime, if configured, is called in an
     app context. A warning is logged if the service info still has values in
-    reserved example domains, e.g., from a template (cf.
+    reserved example domains, for example, from a template (cf.
     :py:func:`_placeholder_fields`), or the placeholder version of unreleased
     versions (`0.0.0.dev0`).
 
