@@ -91,7 +91,8 @@ base path. The permissions API isn't exported.
 
 !!! warning "Rewrites policy rules only"
     If the app stores users elsewhere, too, for example, as owners in documents, use its
-    own migration instead, if it has one, and check first whose users the rules name: see
+    own migration instead, if it has one (the output names it if the app sets
+    `security.access_control.users_migration`), and check first whose users the rules name: see
     [Stored users of no trusted
     issuer](authentication.md#stored-users-of-no-trusted-issuer).
 

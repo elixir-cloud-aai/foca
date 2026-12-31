@@ -208,6 +208,12 @@ def _namespace_subjects(foca: Foca, args: argparse.Namespace) -> str:
             "'security.access_control.policies' on startup or with "
             "'foca sync-policies'.\n"
         )
+    if access_control.users_migration is not None:
+        output += (
+            "Note: this rewrites policy rules only, but the app stores users "
+            "elsewhere, too, and has a migration of its own that namespaces all "
+            f"of them: '{access_control.users_migration}'.\n"
+        )
     return output
 
 

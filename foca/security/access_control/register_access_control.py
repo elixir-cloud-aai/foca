@@ -433,7 +433,8 @@ def _check_stored_users(
             # Bare users are known if an issuer keeps its subjects bare
             if None not in namespaces and adapter.has_stored_bare_users(prefix):
                 found.append(
-                    "users without any namespace (for example, stored up to FOCA 0.22)"
+                    "users without any namespace (of a trusted or a former "
+                    "issuer, for example, stored up to FOCA 0.22)"
                 )
             # With `None`, only users with a separator count as unknown
             if adapter.has_stored_unknown_users(prefix, [None, *namespaces]):
@@ -446,7 +447,6 @@ def _check_stored_users(
         logger.warning(
             "Could not check for stored policy rules with unknown users: %s", exc
         )
-        return
     if not found:
         return
     migration = access_control_config.users_migration

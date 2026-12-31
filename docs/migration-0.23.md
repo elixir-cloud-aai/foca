@@ -110,9 +110,9 @@ bare](authentication.md#keeping-stored-users-bare)):
        warns on startup of stored rules naming such users.
     2. If your app has a migration of its own for stored users, run that one
        instead of this step and the next. Otherwise, rewrite the stored rules
-       with the [command-line tool](cli.md#namespace-subjects), first with `--dry-run` to count them,
-       before the new version serves requests (e.g., in a Helm `pre-upgrade`
-       hook, or right after the upgrade; until then, the stored users lose
+       with the [command-line tool](cli.md#namespace-subjects), first with
+       `--dry-run` to count them, before the new version serves requests
+       (e.g., in a Helm `pre-upgrade` hook, or right after the upgrade; until then, the stored users lose
        their roles, and roles on resources that are changed meanwhile keep
        their change, while the bare user's earlier role is kept bare, see
        the command's output):

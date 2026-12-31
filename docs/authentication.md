@@ -345,19 +345,24 @@ On startup, FOCA warns if stored policy rules that aren't configured name users
 without the namespace of a trusted issuer. With the models that FOCA ships, these
 rules apply to nobody, so the users have lost their roles. What to do depends on
 whose users they are, so look at the stored rules first, for example, with the
-[permissions API](access-control.md#listing-permissions):
+[permissions API](access-control.md#listing-permissions), or in the policy collection
+of the database if no admin is left. Back up the database before you change anything.
 
 | Users in stored rules | Whose they are | What to do |
 | --- | --- | --- |
-| Without any namespace, for example, `user:alice` | Users of the issuer whose subjects were bare, for example, the single trusted issuer up to FOCA 0.22 | [Namespace them](#namespacing-stored-users), or, only if nobody has used the new version yet, [keep them bare](#keeping-stored-users-bare) |
-| With another namespace, for example, `user:https://login.example.com/oidc/|alice` | Users of an issuer that isn't trusted (anymore), or whose `namespace` changed | [Trust the issuer again, or delete the rules](#users-of-another-issuer) |
-| With `|` in the subject, for example, `user:auth0|123` | Either of the two: FOCA can't tell them apart, but you can, if you know the subjects of your issuer | As above |
+| Without any namespace, for example, `user:alice` | Users of the issuer that was trusted when they were stored, for example, the single trusted issuer up to FOCA 0.22 | If the issuer is still trusted, [namespace them](#namespacing-stored-users) or [keep them bare](#keeping-stored-users-bare); otherwise, see [users of another issuer](#users-of-another-issuer) |
+| With another namespace, for example, `user:https://login.example.com/oidc/|alice` | Users of an issuer that isn't trusted (anymore), or whose `namespace` changed | See [users of another issuer](#users-of-another-issuer) or [changed namespaces](#changed-namespaces) |
+| With `|` in the subject, for example, `user:auth0|123` | Either of the two: FOCA can't tell them apart, but you can, if you know the subjects of your issuers | If they have no namespace, as in the first row, but they can be kept bare only while no other issuer is trusted; otherwise, as in the second row |
 
-If the rules name both, users of your issuer and of another one, resolve those of the
-other issuer first: every migration takes all users that lack the namespace of a trusted
-issuer for users of the issuer that you name.
+If the rules name users of several issuers, resolve those of other issuers first: a
+migration takes all users that lack the namespace of a trusted issuer for users of the
+issuer that you name.
 
 #### Namespacing stored users
+
+A migration puts the namespace of an issuer in front of the stored users. Run it only if
+all of them are users of that issuer: otherwise, a different person with the same subject
+gets their roles.
 
 Which command to use depends on where the app stores users:
 
@@ -369,6 +374,9 @@ Which command to use depends on where the app stores users:
   instead; the warning names it if the app sets it (see below). Otherwise, also rewrite
   the other data yourself, as described in [Migrating to
   0.23.0](migration-0.23.md#subjects-are-always-namespaced-by-issuer).
+
+`foca namespace-subjects` refuses to run while an issuer keeps its subjects bare: give
+that issuer a namespace first, and then namespace all its stored users.
 
 If you develop an app that stores users outside of the policy rules, give it a migration
 that rewrites all of them, including the rules, and name its command in the
@@ -382,24 +390,36 @@ security:
 
 #### Keeping stored users bare
 
-With `namespace: ""` for the issuer, stored bare users apply again without a migration.
-**Choose the namespace before users use the new version:** from then on, the app stores
-their data with namespaced subjects, which no longer match once you set `namespace: ""`,
-and no command turns them back. The same applies after a migration. If it is too late,
-keep the namespace and namespace the stored users instead.
+With `namespace: ""` for the issuer whose users they are, stored bare users apply again
+without a migration. **Choose the namespace before users use the new version:** from then
+on, the app stores their data with namespaced subjects, which no longer match once you
+set `namespace: ""`, and no command turns them back. The same applies after a migration.
+If it is too late, keep the namespace and namespace the stored users instead.
+
+If another trusted issuer namespaces its subjects, users whose bare subjects contain `|`
+are refused altogether. If the issuer has such users, namespace its stored users instead.
 
 #### Users of another issuer
 
-Neither a migration nor `namespace: ""` is right for users of another issuer: a migration
-would turn them into users of the trusted issuer, so that a different person with the
-same subject could get their roles, and `namespace: ""` doesn't bring them back.
-Instead, either:
+Neither a migration to the namespace of a trusted issuer nor `namespace: ""` for it is
+right for users of an issuer that isn't trusted. Both give the roles of bare users to
+whoever has the same subject at the trusted issuer. Users with a namespace would get a
+second one in front of it, so that trusting their issuer again no longer helps. Instead,
+either:
 
-- trust the issuer again, with the `namespace` that its users are stored with; or
-- delete the rules, for example, with the permissions API, if its users should no longer
-  have access.
+- trust the issuer again, with the `namespace` that its users are stored with, or, if they
+  are bare, with a namespace to which you then migrate them; or
+- delete the rules, for example, with the permissions API. This can't be undone, and
+  doesn't check for the last owner, so first give resources that only such users own
+  another owner.
 
-If only the `namespace` of a trusted issuer changed, set it back to the former one.
+#### Changed namespaces
+
+If you changed the `namespace` of a trusted issuer, set it back to the former one, but
+only if nobody has used the app since: what was stored with the new namespace no longer
+applies then. Otherwise, keep the new namespace, and replace the former one in the stored
+rules and in the other data of the app yourself. `foca namespace-subjects` can't do that,
+as it would put the new namespace in front of the former one.
 
 ## Service tokens
 

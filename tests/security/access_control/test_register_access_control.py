@@ -1256,6 +1256,23 @@ class TestPolicyUsers:
         # users are personal data
         assert not any(subject in message for subject in subjects)
 
+    def test_stored_partly_unknown(
+        self, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Users found before the check fails are still warned about."""
+        adapter = Adapter(mongomock.MongoClient().db.policy_rules)
+        adapter.add_policy("g", "g", ["user:alice", "admin"])
+        failure = MagicMock(side_effect=PyMongoError("unavailable"))
+        monkeypatch.setattr(Adapter, "has_stored_unknown_users", failure)
+        with caplog.at_level(logging.WARNING):
+            register_access_control_module._check_stored_users(
+                adapter, AccessControlConfig(), _auth(ISSUER)
+            )
+        failed, found = _warnings(caplog)
+        assert failed.startswith("Could not check for stored policy rules")
+        assert found.startswith(STORED_UNKNOWN_USERS)
+        assert BARE_USERS in found
+
     def test_stored_docs(self) -> None:
         """The section of the docs that the warning links to exists."""
         page, anchor = STORED_USERS_DOCS_URL.split("/latest/")[1].split("/#")
