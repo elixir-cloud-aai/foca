@@ -182,7 +182,8 @@ is enabled, `Foca.create_app()` checks them, and refuses to start
       users of no trusted
       issuer](../authentication.md#stored-users-of-no-trusted-issuer)). This
       check runs where stored configured rules are replaced (on startup, or with
-      [`foca sync-policies`](../cli.md#sync-policies)).
+      [`foca sync-policies`](../cli.md#sync-policies)). It covers the subjects
+      of rules, that is, their first values.
 - **Opt-in roles:** the opt-in roles and their header are logged
   (`INFO`), and a warning is logged for opt-in roles that no group is
   mapped to (no user can opt in to them), and if CORS is enabled but

@@ -354,6 +354,10 @@ of the database if no admin is left. Back up the database before you change anyt
 | With another namespace, for example, `user:https://login.example.com/oidc/|alice` | Users of an issuer that isn't trusted (anymore), or whose `namespace` changed | See [users of another issuer](#users-of-another-issuer) or [changed namespaces](#changed-namespaces) |
 | With `|` in the subject, for example, `user:auth0|123` | Either of the two: FOCA can't tell them apart, but you can, if you know the subjects of your issuers | If they have no namespace, as in the first row, but they can be kept bare only while no other issuer is trusted; otherwise, as in the second row |
 
+There is no such warning if the only trusted issuer keeps its subjects bare
+(`namespace: ""`): any stored user may then be one of its users, also with `|` in the
+subject.
+
 If the rules name users of several issuers, or users with a former namespace, resolve
 those first: a migration takes all users that lack the namespace of a trusted issuer for
 bare users of the issuer that you name. After changing rules directly in the database,

@@ -55,6 +55,7 @@ from foca.security.access_control.constants import (
     DEFAULT_API_SPEC_PATH,
     GROUP_PREFIX,
     ME_API_SPEC_PATH,
+    NAMESPACE_SEPARATOR,
     STORED_USERS_DOCS_URL,
 )
 from foca.security.access_control.enforcement import AccessControlResolver
@@ -424,28 +425,42 @@ def _check_stored_users(
             trusted issuers.
     """
     namespaces = list(auth_config.get_namespaces().values())
+    # Then subjects are used as they are, also with a separator, so that any
+    # stored user may be one of the only trusted issuer
     if not any(namespaces):
         return
     prefix = access_control_config.subject_prefix
-    found = []
+    bare = other = False
     try:
         with pymongo.timeout(CONFIGURED_POLICIES_CHECK_TIMEOUT):
+            # A query without a match reads all rules, so there is only one if
+            # there are no unknown users
+            user = adapter.find_stored_unknown_user(prefix, namespaces)
+            if user is None:
+                return
+            other = NAMESPACE_SEPARATOR in user.removeprefix(prefix)
+            bare = not other
+            if bare:
+                # With `None`, only users with a separator count as unknown
+                other = adapter.has_stored_unknown_users(prefix, [None, *namespaces])
             # Bare users are known if an issuer keeps its subjects bare
-            if None not in namespaces and adapter.has_stored_bare_users(prefix):
-                found.append(
-                    "users without any namespace (of a trusted or a former "
-                    "issuer, for example, stored up to FOCA 0.22)"
-                )
-            # With `None`, only users with a separator count as unknown
-            if adapter.has_stored_unknown_users(prefix, [None, *namespaces]):
-                found.append(
-                    "users with another namespace (of an issuer that is not "
-                    "trusted, or a former one of a trusted issuer), or without "
-                    "namespace, but with '|' in their subject"
-                )
+            elif None not in namespaces:
+                bare = adapter.has_stored_bare_users(prefix)
     except PyMongoError as exc:
         logger.warning(
             "Could not check for stored policy rules with unknown users: %s", exc
+        )
+    found = []
+    if bare:
+        found.append(
+            "users without any namespace (of a trusted or a former "
+            "issuer, for example, stored up to FOCA 0.22)"
+        )
+    if other:
+        found.append(
+            "users with another namespace (of an issuer that is not "
+            "trusted, or a former one of a trusted issuer), or without "
+            "namespace, but with '|' in their subject"
         )
     if not found:
         return
