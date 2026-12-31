@@ -68,7 +68,7 @@ jobs:
           echo "Scanning ${image}"
           echo "image=${image}" >> "${GITHUB_OUTPUT}"
       - name: Scan image
-        uses: elixir-cloud-aai/.github/actions/scan-image@bf3840c9c072aaf37d6cafe199aaa1994087d1ef # v1.2.0
+        uses: elixir-cloud-aai/.github/actions/scan-image@dcd7fa1486ed33b3d7f680d00510de71bfbfb82e # v1.3.0
         with:
           image: ${{ steps.image.outputs.image }}
           category: release-image-py${{ matrix.python-version }}
