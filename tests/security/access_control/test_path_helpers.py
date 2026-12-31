@@ -1040,6 +1040,25 @@ REFUSED_RULES = {
 }
 
 
+def _foca_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """Get the messages that FOCA logged during a test.
+
+    Other libraries log, too, for example, PyMongo from background threads that
+    connect to a database that an earlier test used.
+
+    Args:
+        caplog: Pytest fixture for captured log records.
+
+    Returns:
+        Messages of the loggers of FOCA, in order.
+    """
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.name.split(".")[0] == "foca"
+    ]
+
+
 class TestRefusedRules:
     """Tests of `api_refused_rules` via the permissions API."""
 
@@ -1182,7 +1201,7 @@ class TestRefusedRules:
         caplog.clear()
         config.api_enabled = False
         _check_refused_rules_model(config)
-        assert caplog.text == ""
+        assert _foca_messages(caplog) == []
 
     @pytest.mark.parametrize(
         "policy_types,warned", [([], True), (["g"], True), (["g2"], False)]
@@ -1211,7 +1230,7 @@ class TestRefusedRules:
                 api_refused_rules=RefusedRulesConfig(paths=["/tasks/*"]),
             )
         _check_refused_rules_model(config)
-        assert caplog.text == ""
+        assert _foca_messages(caplog) == []
 
     @pytest.mark.parametrize(
         "matcher,warned",
