@@ -68,8 +68,9 @@ dependencies = [
     "requests>=2.33.0,<3",  # 2.33.0 fixes CVE-2026-25645
     "swagger-ui-bundle>=1.1,<2",
     # foca/utils/http.py: guarded connections; 2.8 fixes CVE-2026-97688,
-    # CVE-2026-97689 (they defeat the deadline and size limit)
-    "urllib3>=2.8,<3",
+    # CVE-2026-97689, 2.8.1 fixes CVE-2026-141413, CVE-2026-141414 (they defeat
+    # the deadline and size limit)
+    "urllib3>=2.8.1,<3",
     "Werkzeug>=3.1.9,<4",  # 3.1.9 fixes CVE-2026-27199, CVE-2026-102598
 ]
 
