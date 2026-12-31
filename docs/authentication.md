@@ -283,7 +283,8 @@ claims of the token are not namespaced either.
     0.23.0](migration-0.23.md#subjects-are-always-namespaced-by-issuer)
     (e.g., with `foca namespace-subjects`, cf. [command-line
     tool](cli.md#namespace-subjects)). Don't change the namespace of an
-    issuer once subjects are stored with it: they then no longer apply.
+    issuer once subjects are stored with it: they then no longer apply (see
+    [stored users of no trusted issuer](#stored-users-of-no-trusted-issuer)).
 
 Identity providers also differ in the audiences of their tokens, their
 group claims and the claims they release only via user info: issuers may
@@ -337,6 +338,68 @@ which replace `audience`, `access_control.claim_groups` and
     `token_types` instead; note that a generic type such as `JWT` does not
     tell access tokens apart from ID tokens either, so that the `audience`
     is then the only safeguard.
+
+### Stored users of no trusted issuer
+
+On startup, FOCA warns if stored policy rules that aren't configured name users
+without the namespace of a trusted issuer. With the models that FOCA ships, these
+rules apply to nobody, so the users have lost their roles. What to do depends on
+whose users they are, so look at the stored rules first, for example, with the
+[permissions API](access-control.md#listing-permissions):
+
+| Users in stored rules | Whose they are | What to do |
+| --- | --- | --- |
+| Without any namespace, for example, `user:alice` | Users of the issuer whose subjects were bare, for example, the single trusted issuer up to FOCA 0.22 | [Namespace them](#namespacing-stored-users), or, only if nobody has used the new version yet, [keep them bare](#keeping-stored-users-bare) |
+| With another namespace, for example, `user:https://login.example.com/oidc/|alice` | Users of an issuer that isn't trusted (anymore), or whose `namespace` changed | [Trust the issuer again, or delete the rules](#users-of-another-issuer) |
+| With `|` in the subject, for example, `user:auth0|123` | Either of the two: FOCA can't tell them apart, but you can, if you know the subjects of your issuer | As above |
+
+If the rules name both, users of your issuer and of another one, resolve those of the
+other issuer first: every migration takes all users that lack the namespace of a trusted
+issuer for users of the issuer that you name.
+
+#### Namespacing stored users
+
+Which command to use depends on where the app stores users:
+
+- **Only in policy rules:** run
+  [`foca namespace-subjects`](cli.md#namespace-subjects).
+- **Also elsewhere,** for example, as owners in documents, in counters or in
+  invitations: `foca namespace-subjects` rewrites only the rules, so the rest of the
+  users' data would stay behind. If the app has a migration of its own, run that one
+  instead; the warning names it if the app sets it (see below). Otherwise, also rewrite
+  the other data yourself, as described in [Migrating to
+  0.23.0](migration-0.23.md#subjects-are-always-namespaced-by-issuer).
+
+If you develop an app that stores users outside of the policy rules, give it a migration
+that rewrites all of them, including the rules, and name its command in the
+configuration that you ship with the app. FOCA only shows the command and never runs it:
+
+```yaml
+security:
+  access_control:
+    users_migration: python -m my_app.namespace_users
+```
+
+#### Keeping stored users bare
+
+With `namespace: ""` for the issuer, stored bare users apply again without a migration.
+**Choose the namespace before users use the new version:** from then on, the app stores
+their data with namespaced subjects, which no longer match once you set `namespace: ""`,
+and no command turns them back. The same applies after a migration. If it is too late,
+keep the namespace and namespace the stored users instead.
+
+#### Users of another issuer
+
+Neither a migration nor `namespace: ""` is right for users of another issuer: a migration
+would turn them into users of the trusted issuer, so that a different person with the
+same subject could get their roles, and `namespace: ""` doesn't bring them back.
+Instead, either:
+
+- trust the issuer again, with the `namespace` that its users are stored with; or
+- delete the rules, for example, with the permissions API, if its users should no longer
+  have access.
+
+If only the `namespace` of a trusted issuer changed, set it back to the former one.
 
 ## Service tokens
 

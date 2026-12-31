@@ -89,6 +89,12 @@ base path. The permissions API isn't exported.
 
 ### `namespace-subjects`
 
+!!! warning "Rewrites policy rules only"
+    If the app stores users elsewhere, too, for example, as owners in documents, use its
+    own migration instead, if it has one, and check first whose users the rules name: see
+    [Stored users of no trusted
+    issuer](authentication.md#stored-users-of-no-trusted-issuer).
+
 Rewrites the bare users of stored policy rules (`user:<subject>`) to users of a trusted
 issuer, namespaced as `user:<namespace>|<subject>` (see [several trusted
 issuers](authentication.md#several-trusted-issuers)), e.g., the users that an app

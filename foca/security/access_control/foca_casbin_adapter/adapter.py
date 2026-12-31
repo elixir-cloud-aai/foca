@@ -903,6 +903,28 @@ class Adapter(persist.Adapter):
         }
         return self._collection.count_documents(query, limit=1) > 0
 
+    def has_stored_bare_users(self, prefix: str) -> bool:
+        """Check whether a rule that is not configured names a user without `|`.
+
+        Such users have no namespace, whatever the trusted issuers. Bare users
+        whose subjects contain `|` don't count, as they can't be told apart
+        from users of other issuers.
+
+        Args:
+            prefix: Prefix of users in rules (`access_control.subject_prefix`).
+
+        Returns:
+            Whether a stored rule that is not configured has a subject (its
+            first value, as in :py:meth:`has_stored_unknown_users`) naming
+            such a user.
+        """
+        separator = re.escape(NAMESPACE_SEPARATOR)
+        query = {
+            CONFIGURED_FIELD: {"$ne": True},
+            "v0": {"$regex": f"^{re.escape(prefix)}[^{separator}]*$"},
+        }
+        return self._collection.count_documents(query, limit=1) > 0
+
     def namespace_users(
         self,
         prefix: str,

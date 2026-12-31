@@ -73,7 +73,9 @@ refused](migration-0.24.md#users-of-no-trusted-issuer-are-refused)). Stored
 ones can still be deleted or revoked, and stored owners still count as owners
 (e.g., the last one can't be revoked, and other owners aren't revoked while
 only such users would be left).
-Choose one of these before you upgrade:
+Choose one of these before you upgrade: once users have used the new version,
+the first is no longer possible (see [keeping stored users
+bare](authentication.md#keeping-stored-users-bare)):
 
 1. **Keep the subjects bare:** set `namespace: ""` for the trusted issuer, so
    that its subjects stay bare as before, also if another issuer is trusted
@@ -106,8 +108,9 @@ Choose one of these before you upgrade:
        `policies`), so that admins aren't lost unnoticed (with a custom
        `model` that isn't a copy of one that FOCA ships, it only warns), and
        warns on startup of stored rules naming such users.
-    2. Rewrite the stored rules with the [command-line
-       tool](cli.md#namespace-subjects), first with `--dry-run` to count them,
+    2. If your app has a migration of its own for stored users, run that one
+       instead of this step and the next. Otherwise, rewrite the stored rules
+       with the [command-line tool](cli.md#namespace-subjects), first with `--dry-run` to count them,
        before the new version serves requests (e.g., in a Helm `pre-upgrade`
        hook, or right after the upgrade; until then, the stored users lose
        their roles, and roles on resources that are changed meanwhile keep

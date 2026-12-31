@@ -1269,6 +1269,12 @@ class AccessControlConfig(FOCABaseConfig):
         sync_policies_on_startup: Replace the stored configured rules with
             `policies` on startup. If `False`, run `foca sync-policies` instead (cf.
             :py:mod:`foca.cli`).
+        users_migration: Command of the app's own migration that namespaces
+            stored users, for example, `python -m my_app.namespace_users`, for
+            apps that store users not only in policy rules. FOCA doesn't run
+            it, but names it instead of `foca namespace-subjects` when it warns
+            on startup of stored rules naming users of no trusted issuer. To
+            be set by the app, not by its deployments.
         log_traffic: Whether requests to the permissions API and their
             responses are logged (cf.
             :py:func:`foca.utils.logging.log_traffic`).
@@ -1319,6 +1325,8 @@ class AccessControlConfig(FOCABaseConfig):
         policies_revision: Revision of `policies`.
         policies_force: Change the stored rules also if their revision is newer.
         sync_policies_on_startup: Replace the stored configured rules on startup.
+        users_migration: Command of the app's own migration that namespaces
+            stored users.
         log_traffic: Whether requests to the permissions API and their
             responses are logged.
 
@@ -1376,6 +1384,7 @@ class AccessControlConfig(FOCABaseConfig):
     policies_revision: int | None = Field(default=None, ge=0, le=2**63 - 1, strict=True)
     policies_force: bool = False
     sync_policies_on_startup: bool = True
+    users_migration: str | None = Field(default=None, min_length=1)
     log_traffic: bool = True
     # Database and collection names of the policy collection added by FOCA,
     # and whether FOCA also added the database; set on registration

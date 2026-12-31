@@ -40,6 +40,7 @@ from foca.security.access_control.constants import (
     DEFAULT_MODEL_FILE,
     GRANTED_RIGHTS_MODEL_FILE,
     RESOURCE_ROLE_MODEL_FILE,
+    STORED_USERS_DOCS_URL,
 )
 from foca.security.access_control.foca_casbin_adapter.adapter import Adapter
 from foca.security.access_control.register_access_control import (
@@ -971,6 +972,8 @@ class TestWarnDefaultBasePath:
 ISSUER = "https://login.example.org/oidc/"
 UNKNOWN_USERS = "Configured policy rules at positions"
 STORED_UNKNOWN_USERS = "Stored policy rules name users without the namespace"
+BARE_USERS = "users without any namespace"
+OTHER_USERS = "users with another namespace"
 
 
 def _auth(*issuers: Any) -> AuthConfig:
@@ -1186,7 +1189,81 @@ class TestPolicyUsers:
         warnings = [w for w in _warnings(caplog) if w.startswith(STORED_UNKNOWN_USERS)]
         assert bool(warnings) is warned
         if warned:
-            assert check.call_args.args == ("user:", [ISSUER])
+            assert check.call_args.args == ("user:", [None, ISSUER])
+
+    @pytest.mark.parametrize(
+        "issuers,subjects,found",
+        [
+            ([ISSUER], ["alice"], [BARE_USERS]),
+            ([ISSUER], ["https://login.example.com/|alice"], [OTHER_USERS]),
+            # can't be told apart from users of another issuer
+            ([ISSUER], ["auth0|123"], [OTHER_USERS]),
+            (
+                [ISSUER],
+                ["https://login.example.com/|alice", "bob"],
+                [BARE_USERS, OTHER_USERS],
+            ),
+            ([ISSUER], [f"{ISSUER}|alice"], []),
+            # bare users are known if an issuer keeps its subjects bare
+            (
+                [{"issuer": ISSUER, "namespace": ""}, "https://login.example.com/"],
+                ["alice", "auth0|123"],
+                [OTHER_USERS],
+            ),
+            (
+                [{"issuer": ISSUER, "namespace": ""}, "https://login.example.com/"],
+                ["alice"],
+                [],
+            ),
+        ],
+    )
+    @pytest.mark.parametrize("migration", [None, "python -m my_app.namespace_users"])
+    def test_stored_text(
+        self,
+        caplog: pytest.LogCaptureFixture,
+        issuers: list[Any],
+        subjects: list[str],
+        found: list[str],
+        migration: str | None,
+    ) -> None:
+        """The warning says which users were found, and names the app's migration."""
+        adapter = Adapter(mongomock.MongoClient().db.policy_rules)
+        for subject in subjects:
+            adapter.add_policy("g", "g", [f"user:{subject}", "admin"])
+        conf = AccessControlConfig(users_migration=migration)
+        with caplog.at_level(logging.WARNING):
+            register_access_control_module._check_stored_users(
+                adapter, conf, _auth(*issuers)
+            )
+        warnings = _warnings(caplog)
+        assert len(warnings) == bool(found)
+        if not found:
+            return
+        message = warnings[0]
+        assert message.startswith(STORED_UNKNOWN_USERS)
+        assert "'user:<namespace>|<subject>'" in message
+        for kind in (BARE_USERS, OTHER_USERS):
+            assert (kind in message) is (kind in found)
+        # the cases are in the docs, instead of a single remedy
+        assert STORED_USERS_DOCS_URL in message
+        assert "namespace: " not in message
+        if migration is None:
+            assert "migration" not in message
+            assert "namespace-subjects" not in message
+        else:
+            assert f"the app's own migration ('{migration}')" in message
+            assert "not 'foca namespace-subjects'" in message
+        # users are personal data
+        assert not any(subject in message for subject in subjects)
+
+    def test_stored_docs(self) -> None:
+        """The section of the docs that the warning links to exists."""
+        page, anchor = STORED_USERS_DOCS_URL.split("/latest/")[1].split("/#")
+        text = (Path(__file__).parents[3] / "docs" / f"{page}.md").read_text(
+            encoding="utf-8"
+        )
+        headings = re.findall(r"^#+ (.+)$", text, re.MULTILINE)
+        assert anchor in [heading.lower().replace(" ", "-") for heading in headings]
 
     def test_stored_unknown(
         self, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
