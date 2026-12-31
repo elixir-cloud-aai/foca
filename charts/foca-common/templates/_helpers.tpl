@@ -503,10 +503,10 @@ worker, separated by spaces. Call with the context dict.
 {{- end -}}
 
 {{/*
-Checksum of the data of the Secrets in `<valuesKey>.rolloutOnSecrets`, for an
-annotation that rolls the pods when they change; empty if none of them is
-found. `lookup` finds nothing in `helm template` and in Argo CD, as they don't
-read from a cluster. Call with the context dict.
+Checksum of the names and resource versions of the Secrets in
+`<valuesKey>.rolloutOnSecrets`. The annotation is visible to readers of pods,
+so keep Secret data out of the checksum. Empty if none are found, including
+in `helm template` and Argo CD. Call with the context dict.
 */}}
 {{- define "foca-common.rolloutChecksum" -}}
 {{- $root := .root -}}
@@ -515,18 +515,18 @@ read from a cluster. Call with the context dict.
 {{- if not (or (kindIs "invalid" $names) (kindIs "slice" $names)) -}}
 {{- fail (printf "%s.rolloutOnSecrets must be a list of names of Secrets" $key) -}}
 {{- end -}}
-{{- $data := dict -}}
+{{- $versions := dict -}}
 {{- range $names -}}
 {{- if not (and (kindIs "string" .) .) -}}
 {{- fail (printf "%s.rolloutOnSecrets must be a list of names of Secrets" $key) -}}
 {{- end -}}
 {{- $secret := lookup "v1" "Secret" $root.Release.Namespace . -}}
 {{- if $secret -}}
-{{- $_ := set $data . $secret.data -}}
+{{- $_ := set $versions . $secret.metadata.resourceVersion -}}
 {{- end -}}
 {{- end -}}
-{{- if $data -}}
-{{- toJson $data | sha256sum -}}
+{{- if $versions -}}
+{{- toJson $versions | sha256sum -}}
 {{- end -}}
 {{- end -}}
 
