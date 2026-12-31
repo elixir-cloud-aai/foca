@@ -356,7 +356,8 @@ of the database if no admin is left. Back up the database before you change anyt
 
 There is no such warning if the only trusted issuer keeps its subjects bare
 (`namespace: ""`): any stored user may then be one of its users, also with `|` in the
-subject.
+subject. So check the stored rules yourself if the app stored users with a namespace
+before you set `namespace: ""`: those rules no longer apply.
 
 If the rules name users of several issuers, or users with a former namespace, resolve
 those first: a migration takes all users that lack the namespace of a trusted issuer for

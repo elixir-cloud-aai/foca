@@ -897,7 +897,8 @@ class Adapter(persist.Adapter):
             configured that names a user that no trusted issuer has (cf.
             :py:func:`unknown_user_pattern`), `None` if there is none. Only
             the first value of rules is checked, as it is the only one whose
-            users get rights under FOCA's models.
+            users get rights under FOCA's models; users that others inherit
+            rights from (second value of `g` rules) are not looked at.
         """
         query = {
             CONFIGURED_FIELD: {"$ne": True},
