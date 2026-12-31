@@ -354,15 +354,17 @@ of the database if no admin is left. Back up the database before you change anyt
 | With another namespace, for example, `user:https://login.example.com/oidc/|alice` | Users of an issuer that isn't trusted (anymore), or whose `namespace` changed | See [users of another issuer](#users-of-another-issuer) or [changed namespaces](#changed-namespaces) |
 | With `|` in the subject, for example, `user:auth0|123` | Either of the two: FOCA can't tell them apart, but you can, if you know the subjects of your issuers | If they have no namespace, as in the first row, but they can be kept bare only while no other issuer is trusted; otherwise, as in the second row |
 
-If the rules name users of several issuers, resolve those of other issuers first: a
-migration takes all users that lack the namespace of a trusted issuer for users of the
-issuer that you name.
+If the rules name users of several issuers, or users with a former namespace, resolve
+those first: a migration takes all users that lack the namespace of a trusted issuer for
+bare users of the issuer that you name. After changing rules directly in the database,
+restart the app, as running instances [don't notice such
+changes](access-control.md#scaling).
 
 #### Namespacing stored users
 
 A migration puts the namespace of an issuer in front of the stored users. Run it only if
-all of them are users of that issuer: otherwise, a different person with the same subject
-gets their roles.
+all of them are bare users of that issuer: otherwise, a different person with the same
+subject gets their roles, or users with another namespace get a second one.
 
 Which command to use depends on where the app stores users:
 
@@ -408,7 +410,9 @@ second one in front of it, so that trusting their issuer again no longer helps. 
 either:
 
 - trust the issuer again, with the `namespace` that its users are stored with, or, if they
-  are bare, with a namespace to which you then migrate them; or
+  are bare, with a namespace to which you then migrate them (if bare users of several
+  issuers are mixed, no migration can tell them apart: rewrite or delete their rules one
+  by one); or
 - delete the rules, for example, with the permissions API. This can't be undone, and
   doesn't check for the last owner, so first give resources that only such users own
   another owner.
