@@ -62,6 +62,12 @@ MAX_RECORDED_CHANGES = 100
 # `foca.security.auth.namespace_subject`)
 NAMESPACE_SEPARATOR = "|"
 
+# Section of the docs on stored rules naming users of no trusted issuer
+STORED_USERS_DOCS_URL = (
+    "https://foca.readthedocs.io/en/latest/authentication/"
+    "#stored-users-of-no-trusted-issuer"
+)
+
 # Prefix of group claim values used as roles without `group_mapping`
 GROUP_PREFIX = "group:"
 # Prefix of service clients (client IDs) in policy rules

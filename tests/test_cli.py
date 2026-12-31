@@ -733,6 +733,26 @@ class TestNamespaceSubjects:
         ]
 
     @pytest.mark.mongodb
+    @pytest.mark.parametrize("migration", [None, "python -m my_app.namespace_users"])
+    @pytest.mark.parametrize("options", [[], ["--dry-run"]])
+    def test_own_migration(
+        self,
+        app_module: AppFactory,
+        database: str,
+        capsys: pytest.CaptureFixture[str],
+        migration: str | None,
+        options: list[str],
+    ) -> None:
+        """The output names the app's own migration, if it has one."""
+        conf = self._conf(database)
+        conf["security"]["access_control"]["users_migration"] = migration
+        args = ["--app", f"{app_module(conf)}:foca", "namespace-subjects", ISSUER]
+        assert main([*args, *options]) == 0
+        output = capsys.readouterr().out
+        assert ("migration of its own" in output) is (migration is not None)
+        assert migration is None or f"'{migration}'" in output
+
+    @pytest.mark.mongodb
     def test_invalid_kept(
         self,
         app_module: AppFactory,

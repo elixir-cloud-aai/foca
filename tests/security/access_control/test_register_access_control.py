@@ -40,6 +40,7 @@ from foca.security.access_control.constants import (
     DEFAULT_MODEL_FILE,
     GRANTED_RIGHTS_MODEL_FILE,
     RESOURCE_ROLE_MODEL_FILE,
+    STORED_USERS_DOCS_URL,
 )
 from foca.security.access_control.foca_casbin_adapter.adapter import Adapter
 from foca.security.access_control.register_access_control import (
@@ -971,6 +972,8 @@ class TestWarnDefaultBasePath:
 ISSUER = "https://login.example.org/oidc/"
 UNKNOWN_USERS = "Configured policy rules at positions"
 STORED_UNKNOWN_USERS = "Stored policy rules name users without the namespace"
+BARE_USERS = "users without any namespace"
+OTHER_USERS = "users with another namespace"
 
 
 def _auth(*issuers: Any) -> AuthConfig:
@@ -1171,8 +1174,8 @@ class TestPolicyUsers:
         warned: bool,
     ) -> None:
         """Stored rules naming unknown users are warned about."""
-        check = MagicMock(return_value=stored)
-        monkeypatch.setattr(Adapter, "has_stored_unknown_users", check)
+        check = MagicMock(return_value="user:alice" if stored else None)
+        monkeypatch.setattr(Adapter, "find_stored_unknown_user", check)
         cnx_app = create_connexion_app(
             Config(security=SecurityConfig(auth=_auth(*issuers)))
         )
@@ -1186,14 +1189,152 @@ class TestPolicyUsers:
         warnings = [w for w in _warnings(caplog) if w.startswith(STORED_UNKNOWN_USERS)]
         assert bool(warnings) is warned
         if warned:
-            assert check.call_args.args == ("user:", [ISSUER])
+            assert check.call_args_list[0].args == ("user:", [ISSUER])
+
+    @pytest.mark.parametrize(
+        "issuers,subjects,found",
+        [
+            ([ISSUER], ["alice"], [BARE_USERS]),
+            ([ISSUER], ["https://login.example.com/|alice"], [OTHER_USERS]),
+            # can't be told apart from users of another issuer
+            ([ISSUER], ["auth0|123"], [OTHER_USERS]),
+            (
+                [ISSUER],
+                ["https://login.example.com/|alice", "bob"],
+                [BARE_USERS, OTHER_USERS],
+            ),
+            ([ISSUER], [f"{ISSUER}|alice"], []),
+            # bare users are known if an issuer keeps its subjects bare
+            (
+                [{"issuer": ISSUER, "namespace": ""}, "https://login.example.com/"],
+                ["alice", "auth0|123"],
+                [OTHER_USERS],
+            ),
+            (
+                [{"issuer": ISSUER, "namespace": ""}, "https://login.example.com/"],
+                ["alice"],
+                [],
+            ),
+            # if no issuer namespaces its subjects, any subject is one that the
+            # issuer may have, also with `|`
+            (
+                [{"issuer": ISSUER, "namespace": ""}],
+                ["alice", "auth0|123", "https://login.example.com/|alice"],
+                [],
+            ),
+        ],
+    )
+    @pytest.mark.parametrize("migration", [None, "python -m my_app.namespace_users"])
+    def test_stored_text(
+        self,
+        caplog: pytest.LogCaptureFixture,
+        issuers: list[Any],
+        subjects: list[str],
+        found: list[str],
+        migration: str | None,
+    ) -> None:
+        """The warning says which users were found, and names the app's migration."""
+        adapter = Adapter(mongomock.MongoClient().db.policy_rules)
+        for subject in subjects:
+            adapter.add_policy("g", "g", [f"user:{subject}", "admin"])
+        conf = AccessControlConfig(users_migration=migration)
+        with caplog.at_level(logging.WARNING):
+            register_access_control_module._check_stored_users(
+                adapter, conf, _auth(*issuers)
+            )
+        warnings = _warnings(caplog)
+        assert len(warnings) == bool(found)
+        if not found:
+            return
+        message = warnings[0]
+        assert message.startswith(STORED_UNKNOWN_USERS)
+        assert "'user:<namespace>|<subject>'" in message
+        for kind in (BARE_USERS, OTHER_USERS):
+            assert (kind in message) is (kind in found)
+        # the cases are in the docs, instead of a single remedy
+        assert STORED_USERS_DOCS_URL in message
+        assert "namespace: " not in message
+        if migration is None:
+            assert "migration" not in message
+            assert "namespace-subjects" not in message
+        else:
+            assert f"the app's own migration ('{migration}')" in message
+            assert "not 'foca namespace-subjects'" in message
+        # users are personal data
+        assert not any(subject in message for subject in subjects)
+
+    @pytest.mark.parametrize(
+        "subject,kind",
+        [("alice", BARE_USERS), ("https://login.example.com/|alice", OTHER_USERS)],
+    )
+    def test_stored_partly_unknown(
+        self,
+        caplog: pytest.LogCaptureFixture,
+        monkeypatch: pytest.MonkeyPatch,
+        subject: str,
+        kind: str,
+    ) -> None:
+        """The first user found is still warned about if the check then fails."""
+        adapter = Adapter(mongomock.MongoClient().db.policy_rules)
+        adapter.add_policy("g", "g", [f"user:{subject}", "admin"])
+        failure = MagicMock(side_effect=PyMongoError("unavailable"))
+        monkeypatch.setattr(Adapter, "has_stored_bare_users", failure)
+        monkeypatch.setattr(Adapter, "has_stored_unknown_users", failure)
+        with caplog.at_level(logging.WARNING):
+            register_access_control_module._check_stored_users(
+                adapter, AccessControlConfig(), _auth(ISSUER)
+            )
+        failure.assert_called_once()
+        failed, found = _warnings(caplog)
+        assert failed.startswith("Could not check for stored policy rules")
+        assert found.startswith(STORED_UNKNOWN_USERS)
+        assert kind in found
+        assert subject not in failed + found
+
+    def test_stored_known_queried_once(
+        self, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without unknown users, all rules are read only once.
+
+        No index covers the check, so each query without a match reads all
+        rules, within a common timeout.
+        """
+        collection: Any = mongomock.MongoClient().db.policy_rules
+        adapter = Adapter(collection)
+        adapter.add_policy("g", "g", [f"user:{ISSUER}|alice", "admin"])
+        queries: list[str] = []
+        for name in ("find_one", "count_documents"):
+            method = getattr(collection, name)
+
+            def counted(
+                *args: Any, name: str = name, method: Any = method, **kwargs: Any
+            ) -> Any:
+                queries.append(name)
+                return method(*args, **kwargs)
+
+            monkeypatch.setattr(collection, name, counted)
+        with caplog.at_level(logging.WARNING):
+            register_access_control_module._check_stored_users(
+                adapter, AccessControlConfig(), _auth(ISSUER)
+            )
+        assert not _warnings(caplog)
+        assert len(queries) == 1
+
+    def test_stored_docs(self) -> None:
+        """The section of the docs that the warning links to exists."""
+        page, anchor = STORED_USERS_DOCS_URL.split("/latest/")[1].split("/#")
+        text = (Path(__file__).parents[3] / "docs" / f"{page}.md").read_text(
+            encoding="utf-8"
+        )
+        headings = re.findall(r"^#+ (.+)$", text, re.MULTILINE)
+        assert anchor in [heading.lower().replace(" ", "-") for heading in headings]
 
     def test_stored_unknown(
         self, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Startup continues if stored rules cannot be checked."""
         failure = MagicMock(side_effect=PyMongoError("unavailable"))
-        monkeypatch.setattr(Adapter, "has_stored_unknown_users", failure)
+        monkeypatch.setattr(Adapter, "find_stored_unknown_user", failure)
         cnx_app = create_connexion_app(
             Config(security=SecurityConfig(auth=_auth(ISSUER)))
         )
