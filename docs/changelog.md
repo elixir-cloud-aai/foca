@@ -16,6 +16,7 @@ followed by GitHub's generated list of changes (see
 - [0.18.0](releases/0.18.0.md)
 
 Breaking changes and how to adapt apps to them are described in
+[Migrating to 0.26.0](migration-0.26.md),
 [Migrating to 0.24.0](migration-0.24.md),
 [Migrating to 0.23.0](migration-0.23.md),
 [Migrating to 0.22.0](migration-0.22.md),

@@ -52,6 +52,8 @@ dependencies = [
     "Flask>=3.1.3,<4",
     "Flask-Cors>=6.0.5,<7",
     "idna>=3.15,<4",  # foca/utils/urls.py; 3.15 fixes CVE-2026-45409
+    # foca/api/service_page.py; 3.1.6 fixes CVE-2025-27516
+    "Jinja2>=3.1.6,<4",
     "jsonschema>=4.17.3,<5",
     "packaging>=23",  # foca/plugins: version pins of plugins
     "pycasbin>=2.8,<2.9",  # uses Casbin internals (_append_rule, _update_policy, DomainManager)
@@ -66,8 +68,9 @@ dependencies = [
     "requests>=2.33.0,<3",  # 2.33.0 fixes CVE-2026-25645
     "swagger-ui-bundle>=1.1,<2",
     # foca/utils/http.py: guarded connections; 2.8 fixes CVE-2026-97688,
-    # CVE-2026-97689 (they defeat the deadline and size limit)
-    "urllib3>=2.8,<3",
+    # CVE-2026-97689, 2.8.1 fixes CVE-2026-141413, CVE-2026-141414 (they defeat
+    # the deadline and size limit)
+    "urllib3>=2.8.1,<3",
     "Werkzeug>=3.1.9,<4",  # 3.1.9 fixes CVE-2026-27199, CVE-2026-102598
 ]
 
@@ -123,7 +126,7 @@ include = ["foca*"]
 [tool.setuptools.package-data]
 "foca" = ["py.typed"]
 "foca.plugins" = ["*.yaml"]
-"foca.api" = ["*.yaml"]
+"foca.api" = ["*.css", "*.html", "*.yaml"]
 "foca.utils" = ["*.yaml"]
 "foca.security.access_control.api" = ["*.yaml", "*.conf"]
 

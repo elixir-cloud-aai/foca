@@ -300,6 +300,20 @@ configuration models, see [Configuration](configuration/index.md).
         - build_service_info
         - check_service_info
 
+::: foca.api.service_page
+    options:
+      members:
+        - register_service_page
+
+::: foca.utils.service_page
+    options:
+      members:
+        - parse_markdown
+        - Block
+        - Span
+        - format_font_family
+        - get_contrast
+
 ::: foca.api.validation
     options:
       members:

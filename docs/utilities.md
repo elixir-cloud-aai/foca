@@ -426,6 +426,58 @@ and
 To log other values that may be controlled by clients, escape them with
 `escape_log_value()`.
 
+## Removing secrets in URLs from messages
+
+URLs in error messages may hold secrets: user info, tokens, or the signature
+of a presigned URL, which anyone who reads the message can use until it
+expires. Messages of HTTP libraries quote URLs, too (for example, connection
+errors of `requests`). Before you log, store or return such a message, pass it
+through `redact_urls()`:
+
+```python
+import logging
+
+import requests
+
+from foca.utils.misc import redact_urls
+
+logger = logging.getLogger(__name__)
+
+try:
+    requests.get(url, timeout=5).raise_for_status()
+except requests.RequestException as exc:
+    logger.warning("Input not read: %s", redact_urls(str(exc)))
+```
+
+```text
+Input not read: 403 Client Error: Forbidden for url: https://bucket.example.org/in?<redacted>
+```
+
+- URLs lose their user info, whatever their scheme. If a raw `?` or `#` in it
+  makes unclear where it ends, all that follows the scheme is removed.
+- HTTP(S) and WebSocket URLs lose their queries, with any fragment after them, and so do the
+  targets without scheme and host that `requests` and `urllib3` quote
+  (`with url: /in?...`).
+- Of other URLs (for example, `s3://` ones) and of paths, only the values of
+  parameters that sign URLs are removed: `Signature`, `sig`, and `Signature`,
+  `Credential` and `Security-Token` with the prefix `X-Amz-` or `X-Goog-`.
+- Scheme, host, path and the text around URLs stay, and texts without URLs are
+  returned unchanged.
+
+Not recognized are:
+
+- secrets outside of URLs, in their paths, or in fragments of URLs without a
+  query (`https://example.org/#access_token=...`);
+- secrets other than signatures in the queries of other URLs, also of those
+  without scheme (for example, `Invalid URL 'example.org/in?token=...'` of
+  `requests`) and of databases (`postgresql://...?password=...`);
+- what follows a raw space, double quote or angle bracket in a URL, unless it
+  is a signature: percent-encode URLs before you quote them.
+
+FOCA uses the function for the [exceptions](configuration/exceptions.md) it
+logs, for descriptions of invalid settings and for the [messages of
+plugins](plugins.md#secrets-in-messages).
+
 ## Sending requests to untrusted URLs
 
 URLs that come from users or service registries are server-side request

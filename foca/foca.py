@@ -11,6 +11,7 @@ from connexion import App
 
 from foca.api.register_openapi import register_openapi
 from foca.api.service_info import check_service_info
+from foca.api.service_page import register_service_page
 from foca.config.access import _get_app_config, _use_config
 from foca.config.config_parser import ConfigParser
 from foca.database.register_mongodb import register_mongodb
@@ -182,7 +183,9 @@ class Foca:
                 enforce access control policies, group settings keep all
                 group mappings from applying, or no admin is configured and
                 `security.access_control.require_admin` is set (cf.
-                :py:func:`foca.security.access_control.register_access_control.register_access_control`).
+                :py:func:`foca.security.access_control.register_access_control.register_access_control`),
+                or the service page cannot be served (cf.
+                :py:func:`foca.api.service_page.register_service_page`).
             RuntimeError: Other gateway settings, or the gateway settings
                 of another FOCA app, are configured in the process (cf.
                 :py:func:`foca.plugins.runtime.configure`).
@@ -230,6 +233,11 @@ class Foca:
         # Check service info, including fields computed at runtime, and that
         # it is configured if served
         check_service_info(cnx_app.app)
+
+        # Serve the page describing the service, once all other routes are
+        # registered, as it must not take the path of one
+        if self.conf.service_page.enabled:
+            register_service_page(cnx_app.app, self.conf.service_page)
 
         # Load the plugins once, so that problems stop the app on startup;
         # each process creates its own host on first use (after forks), so

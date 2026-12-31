@@ -1,0 +1,114 @@
+{#
+  Service page (cf. `foca/api/service_page.py`). All values are escaped, but the
+  style sheet, whose values are validated (`ServicePageThemeConfig`). URLs are
+  checked before. No scripts, `style` attributes or further external resources:
+  the page's Content Security Policy refuses them.
+#}
+{% macro spans(line) %}
+{% for span in line %}
+{% if span.kind == "link" %}
+<a href="{{ span.url }}">{{ span.text }}</a>
+{%- elif span.kind == "strong" %}
+<strong>{{ span.text }}</strong>
+{%- elif span.kind == "code" %}
+<code>{{ span.text }}</code>
+{%- else %}
+{{ span.text }}
+{%- endif %}
+{% endfor %}
+{% endmacro %}
+{% macro markdown(blocks) %}
+{% for block in blocks %}
+{% if block.kind == "list" %}
+<ul>
+{% for line in block.lines %}
+<li>{{ spans(line) }}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p>{{ spans(block.lines[0]) }}</p>
+{% endif %}
+{% endfor %}
+{% endmacro %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{ title }}</title>
+{% if favicon_url is not none %}
+<link rel="icon" href="{{ favicon_url }}">
+{% endif %}
+<style>{{ style | safe }}</style>
+</head>
+<body>
+<header>
+{% if logo_url is not none %}
+<picture>
+{% if logo_url_dark is not none %}
+<source srcset="{{ logo_url_dark }}" media="(prefers-color-scheme: dark)">
+{% endif %}
+<img src="{{ logo_url }}" alt="">
+</picture>
+{% endif %}
+<h1>{{ title }}</h1>
+{% if description %}
+<p class="description">{{ description }}</p>
+{% endif %}
+</header>
+<main>
+{% if operation %}
+<section aria-labelledby="usage">
+<h2 id="usage">Using this service</h2>
+{{ markdown(operation) }}
+</section>
+{% endif %}
+{% if apis %}
+<section aria-labelledby="apis">
+<h2 id="apis">API</h2>
+{% for api in apis %}
+<h3 id="api-{{ loop.index }}">{{ api.title }}</h3>
+<ul aria-labelledby="api-{{ loop.index }}">
+{% for link in api.links %}
+<li><a href="{{ link.url }}">{{ link.label }}</a></li>
+{% endfor %}
+</ul>
+{% endfor %}
+</section>
+{% endif %}
+{% if links %}
+<section aria-labelledby="links">
+<h2 id="links">Links</h2>
+<ul>
+{% for link in links %}
+<li><a href="{{ link.url }}">{{ link.label }}</a></li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
+</main>
+{% if organization or legal or footer %}
+<footer>
+{% if organization %}
+<p>Operated by
+{% if organization_url is not none %}
+<a href="{{ organization_url }}">{{ organization }}</a></p>
+{% else %}
+{{ organization }}</p>
+{% endif %}
+{% endif %}
+{% if legal %}
+<nav aria-label="Legal">
+<ul>
+{% for link in legal %}
+<li><a href="{{ link.url }}">{{ link.label }}</a></li>
+{% endfor %}
+</ul>
+</nav>
+{% endif %}
+{{ markdown(footer) }}
+</footer>
+{% endif %}
+</body>
+</html>

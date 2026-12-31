@@ -193,6 +193,17 @@ service_info:
     # Remove if served from `package`
     version: 1.0.0
 
+# SERVICE PAGE CONFIGURATION
+# Cf. https://foca.readthedocs.io/en/latest/configuration/service-page/
+# Static page at `/` that tells people what the service is, for apps without a
+# frontend; public, off by default
+service_page:
+  enabled: False
+  # Path of the page
+  path: /
+  # How to use this deployment, in a subset of Markdown; other content, links,
+  # legal texts, logo and colors: cf. docs
+  # operation: Request access at the [help desk](mailto:help@example.org).
 
 # CUSTOM APP CONFIGURATION
 # Available in apps via `foca.get_config()`
