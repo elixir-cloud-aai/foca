@@ -33,14 +33,14 @@ files update earlier ones, see [merging specification
 files](#merging-specification-files)). Root fields are added via `append`
 (here: a global security requirement), the controller module is added to every
 operation via `add_operation_fields` (operations that set the field
-themselves keep their value, e.g., to use another controller module), and
+themselves keep their value, for example, to use another controller module), and
 FOCA's
 [token validation](../authentication.md) is added to every security scheme via
 `add_security_fields`. `disable_auth: true` would remove all security
-requirements and schemes instead, e.g., for local development.
+requirements and schemes instead, for example, for local development.
 
 Options for registering a specification with Connexion are set via
-`connexion`, e.g., whether to validate requests strictly and responses at all,
+`connexion`, for example, whether to validate requests strictly and responses at all,
 and whether to serve the Swagger UI and the specification itself (both are
 served by default). The Swagger UI needs the specification, so with
 `serve_spec: false`, the UI is not served either, and `swagger_ui: true`
@@ -79,7 +79,7 @@ specifications should use named specifications.
 If `path` lists several files, each file is deep-merged into the result of
 the files before it: mappings are merged, while lists and other values
 replace earlier ones. Apps use this to add their own operations, schemas or
-extensions to a vendored specification (e.g., of a GA4GH API) without
+extensions to a vendored specification (for example, of a GA4GH API) without
 changing the vendored file.
 
 By default, `null` is a value like any other: `default: null` in a later file
@@ -87,7 +87,7 @@ sets the default to `null`. With `merge_null_removes: true`, `null` in the
 second and later files removes the key instead, at any depth, as in
 [patches](#patching-specifications) (JSON Merge Patch,
 [RFC 7396](https://www.rfc-editor.org/rfc/rfc7396)). Apps need this to
-change a vendored specification where a change has to remove a key, e.g., to
+change a vendored specification where a change has to remove a key, for example, to
 turn an API key scheme into an HTTP bearer scheme (Connexion rejects the
 `name` and `in` that the merged scheme would otherwise keep) or to replace a
 reference to another file or URL by a path item of their own (Connexion
@@ -123,7 +123,7 @@ paths:
 ```
 
 With the option set, later files can't set values to `null`: a `null` in
-them, also in mappings they add (e.g., `default: null` in a new schema),
+them, also in mappings they add (for example, `default: null` in a new schema),
 removes the key. Values that must be `null` go into the first file, or the
 option stays off. `null` in the first file is kept either way. As for
 patches, FOCA then fails to start if later files set or remove fields of a
@@ -178,7 +178,7 @@ patches. FOCA logs the patches applied to each specification, and warns of
   requirements, of the operation or the specification, without an empty
   alternative) or were subject to [access
   control](../access-control.md#enforcing-policies-with-oidc-tokens) before
-  the patches, but not after (e.g., because a patch sets `security: []` or
+  the patches, but not after (for example, because a patch sets `security: []` or
   `x-foca-access-control: false`, or removes `security` with `null`),
 - operations added by patches (also by renaming paths, via local references
   or by replacing a reference with a path item) that do not require
@@ -221,12 +221,12 @@ Beyond the checks of Connexion against the specification, FOCA refuses these wit
 - **Values with a newline after the end of a pattern**, in bodies and parameters:
   `$` in a `pattern` matches only at the end of the value, as in ECMA 262, to which
   JSON Schema and OpenAPI refer, so `^[0-9a-f]{24}$` refuses `"<24 hex digits>\n"`
-  (e.g., `?pageToken=...%0A`). Python's `re`, which Connexion and jsonschema use,
+  (for example, `?pageToken=...%0A`). Python's `re`, which Connexion and jsonschema use,
   also matches `$` before a newline at the end. Escaped dollar signs (`\$`) and those
   in sets (`[$]`) are literal, as before. Patterns are otherwise Python regular
   expressions, but `$` matches only at the end also with Python's inline flag `(?m)`,
   which ECMA 262 doesn't have. Controllers can rely on such patterns and need no
-  check of their own (e.g., with `re.fullmatch()`). Patterns of responses
+  check of their own (for example, with `re.fullmatch()`). Patterns of responses
   (`validate_responses`) and keys of `patternProperties` are checked as before. A
   custom `body` or `parameter` validator in `validator_map` takes the check of bodies
   or parameters over.

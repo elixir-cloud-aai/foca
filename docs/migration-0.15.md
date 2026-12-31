@@ -78,7 +78,7 @@ anything else; otherwise, the configuration fails validation on startup:
   removed rules: `True` only if it revoked a role.
 - Rules set via [`access_control.policies`](access-control.md#configuring-policies)
   are no longer removed by `remove_resource_role()`, `remove_resource()` or
-  single-rule removals via FOCA's Casbin adapter (e.g.,
+  single-rule removals via FOCA's Casbin adapter (for example,
   `enforcer.remove_grouping_policy()`; filtered removals still remove them),
   as they would be added again on the next start; a warning is logged instead, and
   `remove_resource_role()` returns `False`. Remove such rules from the
@@ -94,14 +94,14 @@ the same database. Rename one of them.
 ## Behaviour changes
 
 - `list_resource_roles()` returns each subject and role pair once, and
-  `remove_resource_role()` removes all stored copies of a rule (e.g., if it
+  `remove_resource_role()` removes all stored copies of a rule (for example, if it
   was stored twice by concurrent requests).
 - Access control policies load in linear time in the number of stored rules
   (previously quadratic), so enforced requests slow down much less as rules
   accumulate ([details](access-control.md#scaling)).
 - Exceptions logged in the formats `oneline` and `minimal`, and request
   paths, subjects and rule identifiers in access control and permissions API
-  logs, have non-printable characters escaped (e.g., a line break is logged
+  logs, have non-printable characters escaped (for example, a line break is logged
   as `\n`). Adjust log parsers that rely on the raw values.
 - New startup warnings: access control enabled with several trusted issuers
   (subjects and group claim values are not scoped by issuer; see
@@ -118,7 +118,7 @@ the same database. Rename one of them.
   responses are logged unless `service_info.log_traffic` is `false`.
 - [`exceptions.media_type`](configuration/exceptions.md#media-type): media
   type of all error responses (default: `application/problem+json`, as
-  before), e.g., `application/json` for GA4GH APIs declaring it. FOCA's
+  before), for example, `application/json` for GA4GH APIs declaring it. FOCA's
   default permissions API specification declares the configured media type;
   custom specifications must declare it themselves.
 - Roles on resources can be granted to groups
@@ -134,7 +134,7 @@ the same database. Rename one of them.
   `service_info.log_traffic` for the service info.
 - [`server.max_content_length`](configuration/server.md): rejects request
   bodies larger than this many bytes with `413` (default: no limit), also
-  bodies without `Content-Length` (e.g., chunked). See also
+  bodies without `Content-Length` (for example, chunked). See also
   [running in production](deployment.md#running-in-production).
 
 ## Dependencies

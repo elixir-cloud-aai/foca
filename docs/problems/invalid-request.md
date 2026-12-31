@@ -41,11 +41,11 @@ of their own:
 }
 ```
 
-Invalid parameters are named instead, e.g.,
+Invalid parameters are named instead, for example,
 `{"detail": "Must be at most 10.", "parameter": "limit", "code": "too-large"}`.
 `title` and `status` are as before, and clients that only show `detail`
 keep working: by default, it names the invalid fields by location and code,
-e.g., `Invalid fields: #/name (too-long)`. With
+for example, `Invalid fields: #/name (too-long)`. With
 `exceptions.validation_reasons: true`, it describes the first invalid field
 in the validator's words instead, which may quote the rejected value (see
 [Request-specific
@@ -57,16 +57,16 @@ in the format is specific to FOCA: generic RFC 9457 clients understand
 
 Each entry of `errors` has:
 
-- `detail`: a readable message. Messages are written from the schema (e.g.,
+- `detail`: a readable message. Messages are written from the schema (for example,
   the maximum length), never from the rejected value, which may hold secrets,
-  e.g., credentials in URLs. Locations, though, may have keys and parameter
-  names of the request, e.g., of unknown properties and parameters.
+  such as credentials in URLs. Locations, though, may have keys and parameter
+  names of the request, for example, of unknown properties and parameters.
 - `pointer`: the field in the request body, as a
   [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) in URI fragment form,
-  e.g., `#/organization/url` or `#/tags/0` (`#` for the whole body); or
+  for example, `#/organization/url` or `#/tags/0` (`#` for the whole body); or
   `parameter`: the name of the query, path, header, cookie or form data
   parameter.
-- `code`: a stable, kebab-case code of what is wrong, e.g., `too-long`.
+- `code`: a stable, kebab-case code of what is wrong, for example, `too-long`.
 
 There are at most 100 entries. Long messages, parameter names and pointers
 are shortened to `exceptions.max_detail_length` (pointers to the closest
@@ -81,7 +81,7 @@ FOCA's request validation uses these codes:
 | `required` | A required property or parameter is missing. |
 | `invalid-type` | The value has the wrong type. |
 | `invalid-value` | The value is not one of the allowed values (`enum`). |
-| `invalid-format` | The value doesn't have its format, e.g., `uri` or `date-time`. |
+| `invalid-format` | The value doesn't have its format, for example, `uri` or `date-time`. |
 | `too-long` | The string is too long (`maxLength`). |
 | `too-short` | The string is too short (`minLength`). |
 | `pattern-mismatch` | The string doesn't match its pattern. |
@@ -105,10 +105,10 @@ FOCA's request validation uses these codes:
 
 Requests to FOCA's [permissions API](../access-control.md#rule-values) are
 first checked against its specification, like all requests: fields that the
-schema rejects are reported with the codes above (e.g., `required` at
+schema rejects are reported with the codes above (for example, `required` at
 `#/rule/v0` for an empty `rule`, or `invalid-type` for a `page` that is not an
 integer). The permissions API then checks rules, identifiers and pages
-itself, which matters for what the schema can't check (e.g., the policy types
+itself, which matters for what the schema can't check (for example, the policy types
 and number of values of the app's model) and for custom `api_specs` with
 looser schemas. These checks stop at the first invalid field, so each
 response names one, with these codes:
@@ -126,14 +126,14 @@ response names one, with these codes:
 | `invalid-character` | `#/rule/vN`, parameter `id` | A value has a comma or line break, or starts with `#`; or `id` has characters other than those of `access_control.id_charset`. |
 | `invalid-pattern` | `#/rule/vN` | The action of a policy rule is not a valid regular expression. |
 | `opt-in-role` | `#/rule/v1` | A role rule grants an opt-in role. |
-| `unknown-user` | `#/rule/vN`; the subject's path parameter (e.g., `userId`) of the [endpoints for managing roles](../access-control.md#endpoints-for-managing-roles) | A value, or the subject of a role, names a user that no trusted issuer has, e.g., `user:alice` without the namespace of an issuer that namespaces its subjects (with the models that FOCA ships; see [Users of no trusted issuer are refused](../migration-0.24.md#users-of-no-trusted-issuer-are-refused)). |
+| `unknown-user` | `#/rule/vN`; the subject's path parameter (for example, `userId`) of the [endpoints for managing roles](../access-control.md#endpoints-for-managing-roles) | A value, or the subject of a role, names a user that no trusted issuer has, for example, `user:alice` without the namespace of an issuer that namespaces its subjects (with the models that FOCA ships; see [Users of no trusted issuer are refused](../migration-0.24.md#users-of-no-trusted-issuer-are-refused)). |
 | `refused-policy-type` | `#/policy_type` | The app refuses rules of the policy type in the API (`access_control.api_refused_rules.policy_types`). |
 | `refused-role` | `#/rule/v1` | A role rule grants a role that the app refuses in the API (`access_control.api_refused_rules.roles`). |
 | `refused-path` | `#/rule/vN` | A path of the rule may apply to a path that the app refuses in the API (`access_control.api_refused_rules.paths`). |
 | `invalid-length` | parameter `id` | `id` doesn't have the length `access_control.id_length`. |
 | `too-small`, `too-large` | parameters `page_size`, `page` | `page_size` is out of range, or `page` is negative or beyond the last page. |
 
-Apps add codes of their own for their own checks (see below), e.g.,
+Apps add codes of their own for their own checks (see below), for example,
 `scheme-not-allowed`; document them in their API specifications.
 
 ## What is collected
@@ -151,18 +151,18 @@ alone, and a warning is logged.
 Body and parameters are listed together with FOCA's validators only, not
 with validators of your own in the Connexion option `validator_map`. The
 app's own checks run on valid requests only.
-Requests rejected for other reasons, e.g., a body that is not valid JSON or
+Requests rejected for other reasons, for example, a body that is not valid JSON or
 has unpaired surrogates, or form fields of an OpenAPI 3 request body that
 can't be converted to their type, get no `errors`, even if parameters are
 invalid too, and, by default, the mapped `detail` or a fixed one (with
 `exceptions.validation_reasons: true`, the reason, as before). Otherwise,
-if any invalid field can't be listed (e.g., for an unexpected schema), the
+if any invalid field can't be listed (for example, for an unexpected schema), the
 request is rejected as before, without `errors`, and a warning is logged.
 
 ## Checks of your app
 
 Raise `foca.errors.InvalidFieldsProblem` with the invalid fields of checks of
-your own, e.g., of URLs, so that clients get them like those of the schema
+your own, for example, of URLs, so that clients get them like those of the schema
 validation:
 
 ```python
@@ -198,8 +198,8 @@ Invalid fields are part of the request-specific details of
 `exceptions.validation_details` (on by default; cf.
 [`exceptions`](../configuration/exceptions.md#request-specific-details)):
 without them, responses have the problem details mapped to the exception
-class only. A `type` or `code` mapped to the exception class (e.g., to
-`RequestValidationProblem`) is kept, e.g., for a problem type URI of your
+class only. A `type` or `code` mapped to the exception class (for example, to
+`RequestValidationProblem`) is kept, for example, for a problem type URI of your
 own. With `exceptions.public_members`, list
 `type`, `code` and `errors` there to send them; otherwise `detail` is the
 mapped `detail`, if any, or a fixed message, unless

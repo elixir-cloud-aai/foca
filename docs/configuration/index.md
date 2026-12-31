@@ -51,14 +51,14 @@ Relative file paths in the configuration (`api.specs[].path`,
 `security.access_control.model`) are resolved against the directory of the
 configuration file (the first one, if several are used, also for paths set
 in later files), so that an app finds its files irrespective of the
-directory it is started from. Without a configuration file (e.g., if the
+directory it is started from. Without a configuration file (for example, if the
 configuration is created in code), they are resolved against the current
 working directory. Use `Foca.config_dir` to resolve paths in your custom
 configuration the same way.
 
 ## Environment-specific configuration
 
-Settings that differ between environments (e.g., development and production)
+Settings that differ between environments (for example, development and production)
 can be kept in separate files that are merged into a base configuration, in
 order: mappings are merged recursively, while lists and other values
 (including `null`) replace those of earlier files.
@@ -71,7 +71,7 @@ foca = Foca(config_file=["config.yaml", "config.dev.yaml"])
 
 Files listed in the environment variable `FOCA_CONFIG_OVERLAY` (separated by
 `:` on Linux and macOS, `;` on Windows; relative to the current working
-directory) are merged afterwards, e.g., to select an overlay at deployment
+directory) are merged afterwards, for example, to select an overlay at deployment
 time, such as from a Kubernetes ConfigMap:
 
 ```bash
@@ -129,7 +129,7 @@ To keep mistakes from going unnoticed, FOCA refuses to start if a file
 - gives named entries for a section that earlier files set to a non-empty
   list (the entries of the list would be lost; give the complete list
   instead, which replaces the named entries, too),
-- removes (`null`) entries that are not set, e.g., because of a misspelled
+- removes (`null`) entries that are not set, for example, because of a misspelled
   name, or
 - changes an API specification that is not set (an entry of `api.specs`
   without `path`).
@@ -141,18 +141,18 @@ startup, also if no rules remain, i.e., if `policies` is no longer set (see
 [configuring policies](../access-control.md#configuring-policies)).
 
 Named entries also compose with other tools that merge mappings but replace
-lists, e.g., Helm when merging several values files (except for removals, see
+lists, for example, Helm when merging several values files (except for removals, see
 [the Helm chart](../helm-chart.md#values)). See [patching
 specifications](api.md#patching-specifications) and [configuring
 policies](../access-control.md#configuring-policies) for what to do with
 them.
 
 See [Deployment](../deployment.md) for how to split the configuration between
-the app and its deployments, e.g., with Helm on Kubernetes.
+the app and its deployments, for example, with Helm on Kubernetes.
 
 ## References to environment variables
 
-String values in configuration files can reference environment variables, e.g., to
+String values in configuration files can reference environment variables, for example, to
 keep secrets out of the files:
 
 ```yaml
@@ -189,7 +189,7 @@ Keep secrets in fields that hide them, i.e., of type
 ## Environment variables
 
 `MONGO_URI`, `MONGO_USERNAME`, `MONGO_PASSWORD`, `CELERY_BROKER_URL` and
-`CELERY_RESULT_BACKEND` can come from files, e.g., mounted secrets, as with Docker's
+`CELERY_RESULT_BACKEND` can come from files, for example, mounted secrets, as with Docker's
 official images: `MONGO_PASSWORD_FILE=/run/secrets/mongo-password` reads the password
 from that file, without its final line break. Setting both a variable and its `_FILE`
 variable is an error, as is a file that can't be read.
@@ -204,7 +204,7 @@ variable is an error, as is a file that can't be read.
 ## Accessing the configuration
 
 Once the app is created, use `foca.get_config()` to access the validated and
-typed configuration, e.g., in controllers, security handlers or Celery tasks,
+typed configuration, for example, in controllers, security handlers or Celery tasks,
 and `foca.get_collection()` for registered MongoDB collections:
 
 ```python
@@ -218,7 +218,7 @@ collection = get_collection(db="myDb", collection="myCollection")
 ```
 
 Inside an application context, `get_config()` returns the configuration of
-that app; otherwise (e.g., in Celery workers or scripts), that of the most
+that app; otherwise (for example, in Celery workers or scripts), that of the most
 recently created FOCA app. It raises a `RuntimeError` if no FOCA app has been
 created. Outside of apps, the configuration is also available as
 `Foca(...).conf`. Read it in apps only via `get_config()` and

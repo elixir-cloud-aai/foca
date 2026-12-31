@@ -18,7 +18,7 @@ error, so start the app after each step to see what is left.
 - Flask-PyMongo and flask-authz are no longer installed. Install them
   yourself if your app uses them directly.
 - MongoDB 4.4 or later: current PyMongo releases refuse to connect to older
-  servers (e.g., MongoDB 3.6). FOCA is tested with MongoDB 7.0 and 8.0. Note
+  servers (for example, MongoDB 3.6). FOCA is tested with MongoDB 7.0 and 8.0. Note
   that MongoDB 8.0 refuses to start on Linux kernels 6.19 to 7.0.13
   ([SERVER-121912](https://jira.mongodb.org/browse/SERVER-121912)); use
   MongoDB 7.0 on such hosts.
@@ -199,8 +199,8 @@ Errors are returned as [problem details](configuration/exceptions.md):
 - `api.specs[].path_out` is removed (modified specifications were never
   written).
 - `add_operation_fields` only applies to operations, not to other members of
-  path items (e.g., `parameters`), and no longer replaces fields that
-  operations set themselves (e.g., `x-openapi-router-controller` of an
+  path items (for example, `parameters`), and no longer replaces fields that
+  operations set themselves (for example, `x-openapi-router-controller` of an
   operation using another controller module).
 
 ## Databases
@@ -217,7 +217,7 @@ Errors are returned as [problem details](configuration/exceptions.md):
   ([details](configuration/db.md#environment-variables)).
 - `PymongoDirectionEnum` is removed.
 - Registered collections can be accessed with `foca.get_collection()`, also
-  outside of request contexts (e.g., in Celery tasks).
+  outside of request contexts (for example, in Celery tasks).
 
 ## Background jobs
 
@@ -252,7 +252,7 @@ USER 1000
 ```
 
 The image no longer contains build tools or utilities that apps may have
-relied on (e.g., `gcc`, `git`, `curl`, `jq`). Install utilities that your
+relied on (for example, `gcc`, `git`, `curl`, `jq`). Install utilities that your
 app needs at runtime in your own image, as `root`:
 
 ```dockerfile
@@ -263,10 +263,10 @@ RUN apt-get update \
 USER 1000
 ```
 
-Tools that are only needed to build your app (e.g., compilers) are better
+Tools that are only needed to build your app (for example, compilers) are better
 installed in a separate build stage that is not part of the final image.
 
-Release images are tagged with the FOCA version (e.g., `0.14.0`, or
+Release images are tagged with the FOCA version (for example, `0.14.0`, or
 `0.14.0-py3.12` for other Python versions), and `latest` only refers to the
 latest release; images of the `dev` branch keep their dated tags. To build
 the image yourself, pass the FOCA version with `--build-arg

@@ -47,7 +47,7 @@ max_size = get_config().custom.storage.max_size
 
 FOCA keeps the section as an untyped extra field of its configuration, so
 type checkers do not know the model. Use `get_custom_config()` to get it
-typed, e.g., in a helper of your app:
+typed, for example, in a helper of your app:
 
 ```python title="my_app/config.py"
 from foca import get_custom_config
@@ -68,7 +68,7 @@ Without `custom_config_model`, the section (like any other unknown top-level
 section) is passed through as is, as a dictionary.
 
 Do not put secrets into configuration files; [reference environment
-variables](#secrets) instead, or read them directly (e.g., with
+variables](#secrets) instead, or read them directly (for example, with
 [pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/)).
 
 ## Secrets

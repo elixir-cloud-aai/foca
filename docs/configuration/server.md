@@ -27,16 +27,16 @@ binds to the address and port it is configured with.
     Debug mode includes an interactive debugger that allows executing
     arbitrary code. It is off by default and should only be enabled for local
     development; FOCA logs a warning if it is enabled on a host other than a
-    loopback address (e.g., `0.0.0.0`).
+    loopback address (for example, `0.0.0.0`).
 
 ## Request body size
 
-Request bodies may be read (e.g., for request validation) before requests are
+Request bodies may be read (for example, for request validation) before requests are
 authenticated: Connexion parses the body of every request, also of
 operations without a body, before it checks the request's token. FOCA checks
 the tokens of operations that require [bearer tokens validated by
 FOCA](../authentication.md#tokens-are-checked-before-bodies-are-read) before
-the body is read; the bodies of other operations (e.g., with optional tokens,
+the body is read; the bodies of other operations (for example, with optional tokens,
 API keys or other validation functions) are still read before their requests
 are authenticated. FOCA therefore also limits the size of request bodies by
 default, and rejects larger bodies with `413` (problem details with the title
@@ -49,10 +49,10 @@ default, and rejects larger bodies with `413` (problem details with the title
 
 Sizes are in bytes. The lower limit applies to URL-encoded bodies, which
 Werkzeug parses all at once, without applying Flask's limits of form data.
-Set a limit to `null` to remove it, e.g., `max_content_length: null` if the
-reverse proxy or ingress in front of the app limits body sizes (e.g.,
+Set a limit to `null` to remove it, for example, `max_content_length: null` if the
+reverse proxy or ingress in front of the app limits body sizes (for example,
 `client_max_body_size` in NGINX), or raise it for apps that accept larger
-bodies (e.g., uploads).
+bodies (such as uploads).
 
 !!! warning "Bodies are parsed before authentication"
     On operations whose tokens FOCA doesn't check first (see above), bodies
@@ -62,17 +62,17 @@ bodies (e.g., uploads).
     `max_content_length`, before they are rejected as unauthenticated.
     Remove a limit only if a reverse proxy or ingress limits body sizes.
 
-Bodies are checked before requests are handled by Connexion (e.g.,
+Bodies are checked before requests are handled by Connexion (for example,
 authenticated or validated), also for operations that don't read their body,
 but after FOCA's check of bearer tokens, so that bodies of requests it
-rejects aren't read at all (e.g., anonymous requests with too large bodies
+rejects aren't read at all (for example, anonymous requests with too large bodies
 get `401`, not `413`):
 
 - Bodies with a larger declared size (`Content-Length`) are rejected without
   reading them.
-- Bodies without a declared size (e.g., `Transfer-Encoding: chunked`) are
+- Bodies without a declared size (for example, `Transfer-Encoding: chunked`) are
   read up to one byte more than the limit, to tell whether they are larger.
-  Such bodies are kept in memory for the request, and parsing them (e.g., as
+  Such bodies are kept in memory for the request, and parsing them (for example, as
   form data) may need about as much memory again.
 - Requests with an invalid declared size (not a plain decimal integer) are
   rejected with `400` without reading their body.
@@ -85,9 +85,9 @@ middleware with FOCA's release on ASGI.
 ## Public URL
 
 Behind a reverse proxy or ingress, the URL that clients use differs from the
-one the app sees (e.g., scheme, host, port and a path prefix of the proxy).
+one the app sees (for example, scheme, host, port and a path prefix of the proxy).
 Set `public_url` to the URL of the app as clients see it, so that the app
-can build URLs for clients, e.g., for `Location` headers or links in
+can build URLs for clients, for example, for `Location` headers or links in
 responses (cf. [public URLs](../utilities.md#building-public-urls)):
 
 ```yaml
@@ -96,13 +96,13 @@ server:
 ```
 
 The URL must be an absolute `http` or `https` URL, without user info, query
-or fragment, and is normalized (e.g., to
+or fragment, and is normalized (for example, to
 `https://api.example.org/my-app`; dot segments and repeated slashes are
 resolved; cf.
 [checking and normalizing URLs](../utilities.md#checking-and-normalizing-urls)).
 Include the path prefix of the proxy (here, `/my-app`) only if the proxy
 removes it from the requests it forwards; if the app gets it as its root
-path instead (`SCRIPT_NAME`, e.g., set by the WSGI server), leave it out, as
+path instead (`SCRIPT_NAME`, for example, set by the WSGI server), leave it out, as
 the root path is appended to public URLs. By default, `public_url` is not
 set, and building public URLs raises an error: FOCA does not build them
 from the `Host` and `X-Forwarded-*` headers of requests, which clients
@@ -130,7 +130,7 @@ header isn't used as the identifier. `header` can't be a standard header such as
 `Content-Length`.
 
 Set `trust_incoming: true` only if a proxy in front of the app replaces what clients
-send in the header or rejects it, and clients can't reach the app past that proxy, e.g.,
+send in the header or rejects it, and clients can't reach the app past that proxy, for example,
 to have the proxy's identifier in the app's logs. A proxy that only checks the format
 isn't enough. With the option on, the app takes the identifier from the request header
 if it has at most 128 letters, digits and `._:-`, and otherwise generates one. Without

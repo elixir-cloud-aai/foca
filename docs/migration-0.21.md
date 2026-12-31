@@ -38,10 +38,10 @@ workers](configuration/jobs.md#mongodb-in-workers)). Until now, pool processes
 used the client of the main process, and PyMongo warned `MongoClient opened
 before fork`.
 
-Clients, databases and collections kept from earlier (e.g., in a module-level
+Clients, databases and collections kept from earlier (for example, in a module-level
 variable, or in a handler of `worker_process_init` that runs before FOCA's) now
 raise `pymongo.errors.InvalidOperation: Cannot use MongoClient after close`.
-Get them when you need them instead, e.g., in the task:
+Get them when you need them instead, for example, in the task:
 
 ```python
 from celery import shared_task
@@ -54,7 +54,7 @@ def store(document: dict[str, str]) -> None:
     get_collection(db="myDb", collection="myCollection").insert_one(document)
 ```
 
-The same holds for workers started in the process of an app (e.g., with
+The same holds for workers started in the process of an app (for example, with
 `celery.contrib.testing.worker.start_worker` in tests): what the app keeps from
 its client, including FOCA's access control, can't be used afterwards. Create
 the app after the worker has started, or run the worker in a process of its own.
@@ -64,7 +64,7 @@ the app after the worker has started, or run the worker in a process of its own.
 Index conflicts, and stored documents that violate a unique index, raise
 `foca.database.register_mongodb.IndexConflictError`, a subclass of `ValueError`, with
 the error of PyMongo as its cause, so code catching `ValueError` still works. Other
-`OperationFailure`s when creating indexes (e.g., missing permissions) now stay what they
+`OperationFailure`s when creating indexes (for example, missing permissions) now stay what they
 are, instead of a `ValueError` claiming a conflict.
 
 ### Workers check the configuration
@@ -77,7 +77,7 @@ worker with such settings doesn't start anymore.
 
 A handler or logger in `log`, or its `root`, that names a filter or handler the section
 doesn't configure now fails validation, so the app doesn't start. Until now, FOCA fell
-back to its default logging with a warning. The error lists what's unknown, e.g.,
+back to its default logging with a warning. The error lists what's unknown, for example,
 `root: console` for an app that sets `handlers` to its own handler `stream`, as the
 default of `root` still names `console`. Other errors of logging settings, such as an
 unknown formatter or a handler class that can't be loaded, still fall back with a
@@ -100,9 +100,9 @@ values that don't fit the formats `date-time`, `date` or `uri` where your
 specification declares them, unpaired surrogates in JSON bodies, and, with
 `strict_validation`, query parameters of operations without parameters. The same
 format checks apply to responses with `validate_responses`, which then fail with
-`500`, also for what you stored earlier, e.g., timestamps without a time zone from
+`500`, also for what you stored earlier, for example, timestamps without a time zone from
 `datetime.isoformat()`, or `uri` values such as a URL with surrounding spaces. One
-such document fails the whole list that holds it, so that, e.g., a `GET` of a collection
+such document fails the whole list that holds it, so that, for example, a `GET` of a collection
 answers `500` until the document is repaired. Check what your specifications declare,
 what your clients send and what you have stored. Other formats are checked as before.
 
@@ -126,7 +126,7 @@ app](access-control.md#adopting-ownership-in-an-existing-app)).
 
 The packages of foca-plugins cap the version of FOCA, and at the time of this release
 none allows 0.21: foca-plugins 0.1.0 requires `foca<0.20`, and the 0.2.0 planned
-next `foca<0.21`. Apps with these plugins (e.g., proTES) can't install FOCA 0.21 until
+next `foca<0.21`. Apps with these plugins (for example, proTES) can't install FOCA 0.21 until
 then, as dependency resolution or `uv pip check` fails. So the order is the FOCA tag,
 then foca-plugins with `foca<0.22`, tested against 0.21, then the apps.
 
@@ -136,7 +136,7 @@ String values in configuration files now [reference environment
 variables](configuration/index.md#references-to-environment-variables). What you wrote as
 `${...}` now means that: an unset variable stops the app, and invalid forms do too, naming
 the key. `$$` now means a literal `$`. Write `$$` for each `$` that's meant literally in
-these two cases, e.g., `$${...}`. Other uses of `$`, such as at the end of a regular
+these two cases, for example, `$${...}`. Other uses of `$`, such as at the end of a regular
 expression, stay as they are. API specifications aren't affected.
 
 ### Secrets in the configuration
@@ -210,7 +210,7 @@ and alerts that match Connexion's message.
 The message on level `INFO` for a new MongoDB client no longer derives from the connection
 string as such. It was `Created MongoDB client for 'mongodb://mongodb:27017/my_db'.`, and is
 now `Created MongoDB client for 'mongodb:27017/my_db'.`, with the hosts and ports as
-PyMongo understands them (e.g., sorted, with default ports, and for `mongodb+srv` the
+PyMongo understands them (for example, sorted, with default ports, and for `mongodb+srv` the
 name or the resolved hosts) and the first configured database, even if `MONGO_URI` names
 another, which is only used to authenticate.
 
@@ -230,7 +230,7 @@ match the message.
 seconds, down from PyMongo's 30 and 20 seconds, so that with MongoDB down,
 requests and the startup of the app fail sooner, rather than blocking their
 threads. If MongoDB takes longer to become available or to answer in your
-deployment, e.g., during failovers of a replica set, set them in
+deployment, for example, during failovers of a replica set, set them in
 [`db.client_options`](configuration/db.md#client-options) or `MONGO_URI`. Clients
 also report a name to MongoDB now (`appname`), which appears in its logs.
 
@@ -252,7 +252,7 @@ Two things change without setting anything:
   which rolls its pods once. Setting `PORT` in `extraEnv` fails when rendering, and in
   `extraEnvFrom`, the chart's value wins.
 - Charts that add `extraEnv` in their own templates now render these variables twice,
-  e.g., proTES with `protes.extraEnv`. Remove that when adopting 0.5.0. The library's
+  for example, proTES with `protes.extraEnv`. Remove that when adopting 0.5.0. The library's
   checks then apply to these values, and rendering fails on them otherwise: remove
   variables that the chart sets, and move secrets in literal values to `valueFrom`.
 

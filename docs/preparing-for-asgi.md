@@ -4,7 +4,7 @@ The first release candidate of FOCA's ASGI release moves to Connexion 3
 `AsyncApp` and removes Flask and Flask-Cors. FOCA 0.22 is the preparation
 release: it removes nothing, warns about what it can, and adds replacements
 that already work on Connexion 2. FOCA's functions that take a Flask app warn
-when called; Flask's own objects (e.g., `flask.request` or `make_response()`)
+when called; Flask's own objects (for example, `flask.request` or `make_response()`)
 can't warn, so FOCA's ast-grep rule reports their imports instead (see
 [Finding what still has to move](#finding-what-still-has-to-move)). Move your
 app to the replacements now, on FOCA 0.22, so that the upgrade to the ASGI
@@ -64,7 +64,7 @@ config = get_config()
 ```
 
 `get_config()` returns the configuration of the current app or, outside app
-contexts, of the most recently created FOCA app; with several apps, e.g., in
+contexts, of the most recently created FOCA app; with several apps, for example, in
 tests, see [Configuration access](migration-0.22.md#configuration-access).
 
 ### Request objects
@@ -117,7 +117,7 @@ config = get_config()
 
 `set_app_config()` isn't needed for apps that FOCA creates
 (`Foca.create_app()`), which get their configuration attached. Scripts that
-attach a configuration to a Flask app of their own, e.g., to use
+attach a configuration to a Flask app of their own, for example, to use
 `get_config()` and `get_collection()` without creating the app, call
 `Foca.use_config()` instead, which needs neither Flask nor an app context:
 
@@ -147,7 +147,7 @@ run()
 policy rules if access control is enabled) without creating indexes and runs
 nothing else of the startup of apps, so it writes nothing to the database
 (see [Configuration access](migration-0.22.md#configuration-access)). There
-is no app context, so what only apps register isn't available (e.g.,
+is no app context, so what only apps register isn't available (for example,
 `current_app.config["casbin_adapter"]`): scripts that need it create the app,
 after `Foca.disable_startup_writes()` if they must not write.
 
@@ -243,7 +243,7 @@ celery_app = create_celery_app(app.app)
 # After
 from foca import Foca
 
-# With the same arguments as for the app, e.g., `custom_config_model`
+# With the same arguments as for the app, for example, `custom_config_model`
 celery_app = Foca(
     config_file="config.yaml", custom_config_model="my_app.config.CustomConfig"
 ).create_celery_app()

@@ -26,14 +26,14 @@ db:
 ```
 
 FOCA registers the databases and collections on app creation; use
-[`get_collection()`](index.md#accessing-the-configuration) to access them, e.g.,
+[`get_collection()`](index.md#accessing-the-configuration) to access them, for example,
 `get_collection(db="myDb", collection="myCollection")`.
 
 All databases (including the access control database) share a single
 [PyMongo](https://pymongo.readthedocs.io/) client per app. Configured indexes
 are created on startup if they do not exist yet; existing indexes, including
 ones created outside FOCA, are kept. If a configured index conflicts with an
-existing one (e.g., same name, different keys), FOCA refuses to start; drop
+existing one (for example, same name, different keys), FOCA refuses to start; drop
 or rename the existing index in that case.
 `foca.database.register_mongodb.IndexConflictError` tells that apart from
 other failures, such as missing permissions or lost connections, which stay
@@ -41,7 +41,7 @@ errors of PyMongo. To leave creating indexes to a step of your deployment, set
 `db.create_indexes_on_startup: false` and run
 [`foca create-indexes`](../cli.md#create-indexes).
 
-To use the configured collections outside an app (e.g., in scripts), call
+To use the configured collections outside an app (for example, in scripts), call
 `Foca.use_config()`: `get_collection()` then returns them, without an app or
 app context, and no indexes are created (see [Preparing for the ASGI
 release](../preparing-for-asgi.md#configuration)). For a client of your own,
@@ -60,7 +60,7 @@ db = create_mongo_client(host="mongodb", port=27017)[get_mongo_db_name("myDb")]
 
 `client_options` are passed to PyMongo's
 [`MongoClient`](https://pymongo.readthedocs.io/en/stable/api/pymongo/mongo_client.html),
-with PyMongo's names, e.g., for the size of the connection pool:
+with PyMongo's names, for example, for the size of the connection pool:
 
 ```yaml
 db:
@@ -86,7 +86,7 @@ Options in the connection string of `MONGO_URI` win over `client_options`, and
 FOCA logs a warning naming them. Note that this differs from PyMongo itself, where
 keyword arguments win. It lets a deployment change an option without changing the
 app's configuration, also for the defaults above, without a warning. Names in
-either place are not case-sensitive. Aliases aren't resolved (e.g., `ssl` for
+either place are not case-sensitive. Aliases aren't resolved (for example, `ssl` for
 `tls`), so use the same name in both places; PyMongo refuses `ssl` and `tls` with
 different values. `authSource` only counts as set if the connection string has
 that option: the database in its path is merely the default for it.
@@ -97,16 +97,16 @@ not `client_options`.
 
 ## Environment variables
 
-The connection can be configured through environment variables, e.g., to keep
+The connection can be configured through environment variables, for example, to keep
 credentials out of configuration files:
 
 `MONGO_URI`, `MONGO_USERNAME` and `MONGO_PASSWORD` can also [come from
-files](index.md#environment-variables), through `MONGO_URI_FILE` and so on, e.g., for
+files](index.md#environment-variables), through `MONGO_URI_FILE` and so on, for example, for
 mounted secrets.
 
 | Variable | Description |
 | --- | --- |
-| `MONGO_URI` | Full [connection string](https://www.mongodb.com/docs/manual/reference/connection-string/) (`mongodb://` or `mongodb+srv://`), e.g., for replica sets, TLS or other connection options. Takes precedence over the variables below, except `MONGO_DBNAME`. It is used as is, so a database in its path only acts as authentication database (as per MongoDB's defaults); each configured database is still accessed under its own name. |
+| `MONGO_URI` | Full [connection string](https://www.mongodb.com/docs/manual/reference/connection-string/) (`mongodb://` or `mongodb+srv://`), for example, for replica sets, TLS or other connection options. Takes precedence over the variables below, except `MONGO_DBNAME`. It is used as is, so a database in its path only acts as authentication database (as per MongoDB's defaults); each configured database is still accessed under its own name. |
 | `MONGO_HOST` | Host; overrides `db.host`. |
 | `MONGO_PORT` | Port; overrides `db.port`. |
 | `MONGO_USERNAME` | Username. |
@@ -127,7 +127,7 @@ warnings about options, and the error about a missing file of an option like
 If credentials are given via `MONGO_USERNAME` and `MONGO_PASSWORD`, the client
 authenticates against the database in `MONGO_DBNAME`, if set, otherwise
 against the first configured database. For other setups, use `MONGO_URI`
-(e.g., with option `authSource`).
+(for example, with option `authSource`).
 
 ::: foca.models.config.MongoConfig
     options:

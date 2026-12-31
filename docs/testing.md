@@ -25,7 +25,7 @@ It has:
   use `directConnection=true`.
 - **The fixture `mongodb`**, which makes FOCA use a MongoDB for tests, and returns
   a client of it: an empty in-memory MongoDB of mongomock for each test, or, with
-  the environment variable `MONGODB_TEST_URI` (e.g., in CI), that MongoDB.
+  the environment variable `MONGODB_TEST_URI` (for example, in CI), that MongoDB.
   Databases that a test writes to through this client or FOCA, and that weren't
   there before, are dropped afterwards, so its user needs the rights to list and
   drop databases.
@@ -100,7 +100,7 @@ with Client(app) as client:
 ### Requests without HTTP
 
 For unit tests of code that reads the request via `foca.context` and
-`foca.security.auth`, e.g., helpers of controllers, `foca.testing.request_context`
+`foca.security.auth`, for example, helpers of controllers, `foca.testing.request_context`
 sets up a request without sending it:
 
 ```python
@@ -178,7 +178,7 @@ issuer.set_userinfo(status=401)
 ## A local identity provider for development
 
 FOCA ships no identity provider image. For trying out an app locally, a standard
-mock OIDC server does the job, e.g., in `docker-compose.yaml`:
+mock OIDC server does the job, for example, in `docker-compose.yaml`:
 
 ```yaml
 services:
@@ -192,6 +192,6 @@ services:
 Its issuer for the name `default` is `http://localhost:8090/default`. Set this in
 `security.auth.issuers`, and get tokens from its login page. It's for development
 only: it issues tokens to anyone. Check its tokens against your
-[settings](configuration/auth.md), e.g., `audience` and `token_types`, as its
+[settings](configuration/auth.md), for example, `audience` and `token_types`, as its
 default claims and token type may need a `JSON_CONFIG` of the server or settings
 for development.

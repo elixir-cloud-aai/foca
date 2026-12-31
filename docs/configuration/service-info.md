@@ -32,7 +32,7 @@ service_info:
 and `version` are required, the other fields of the GA4GH `Service` schema
 are optional and only served if set (including `createdAt` and `updatedAt`,
 which must be [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) date-times),
-and any other fields (e.g., `x-logo`) are served as they are.
+and any other fields (for example, `x-logo`) are served as they are.
 
 ## Serving the service info
 
@@ -60,9 +60,9 @@ The controller set on the operation takes precedence over one added to all
 operations via [`add_operation_fields`](api.md). Without such a field, a full
 `operationId: foca.api.service_info.getServiceInfo` works as well. GA4GH API
 specifications usually define the operation already, with `operationId:
-GetServiceInfo` (e.g., WES and TES) or `getServiceInfo` (e.g., the
+GetServiceInfo` (for example, WES and TES) or `getServiceInfo` (for example, the
 service-info specification itself). FOCA's controller is available under both
-names, so it is enough to add `x-openapi-router-controller`, e.g., in a
+names, so it is enough to add `x-openapi-router-controller`, for example, in a
 [merged file](api.md). `security: []` makes the service info public;
 leave it out if your specification requires authentication for it.
 
@@ -72,7 +72,7 @@ configured, the app refuses to start (`Foca.create_app()` raises a
 
 Requests for the service info and their responses are logged (cf.
 [`log_traffic`](../utilities.md#logging-requests-and-responses)); set
-`log_traffic: false` to not log them, e.g., if health checks or monitoring
+`log_traffic: false` to not log them, for example, if health checks or monitoring
 poll the service info:
 
 ```yaml
@@ -81,24 +81,24 @@ service_info:
   service: ...
 ```
 
-Do not wrap FOCA's controller with your own `log_traffic` (e.g., in a
+Do not wrap FOCA's controller with your own `log_traffic` (for example, in a
 controller of your own calling it); use `service_info.log_traffic` instead,
 as requests are otherwise logged twice.
 
 ## Version
 
 `version` is the version of the deployed app. Set `package` to the name of
-your app's distribution package (as installed, e.g., with `pip install`, and
+your app's distribution package (as installed, for example, with `pip install`, and
 as in the `name` of its `pyproject.toml`) to serve its version, unless
 `service.version` is set. The package must then be installed; otherwise the
-app refuses to start. `version: null` (e.g., in a [config
+app refuses to start. `version: null` (for example, in a [config
 overlay](index.md#environment-specific-configuration), or returned by the
 `runtime_fields` function) counts as not set, so the version is then taken
 from the next source (the function, then `package`).
 
 ## Fields computed at runtime
 
-For fields that are only known at runtime (e.g., from the environment, or
+For fields that are only known at runtime (for example, from the environment, or
 from other services), set `runtime_fields` to the dotted path of a function
 that returns them as a dictionary:
 
@@ -110,13 +110,13 @@ def runtime_fields() -> dict:
     return {"environment": os.environ.get("DEPLOYMENT", "dev")}
 ```
 
-The function is called without arguments, in an app context (e.g., with
+The function is called without arguments, in an app context (for example, with
 access to [`get_config()`](index.md#accessing-the-configuration)), on startup
 and for each request; keep it fast. FOCA does not time it out, so if it calls
 other services, set timeouts on those calls (or cache their results), so that
 a slow service neither delays startup nor ties up workers. Fields are taken, in order of
 precedence, from `service`, the function and the package version. Fields and
-list items set to `null` (e.g., in a [config
+list items set to `null` (for example, in a [config
 overlay](index.md#environment-specific-configuration)) are removed, also if
 the function or the package set them (except for `version`, cf.
 [above](#version)). Exceptions raised by the function are raised as
@@ -127,7 +127,7 @@ its cause).
 
 Fields in `service` take precedence over those of the function, so that a
 [config overlay](index.md#environment-specific-configuration) can override them.
-That isn't what you want for fields that the app computes, e.g., from its
+That isn't what you want for fields that the app computes, for example, from its
 configuration, as they would then be wrong. List these in `locked_fields`:
 
 ```yaml
@@ -149,7 +149,7 @@ service-info specification, version 1.0.0, which is bundled with FOCA:
 
 - When the configuration is validated, the configured fields (and the
   package version) raise a `pydantic.ValidationError` naming the first
-  invalid field, e.g., ``Invalid service info in
+  invalid field, for example, ``Invalid service info in
   `service_info.service.organization.url`: 'example.org' is not a 'uri'``.
   Required fields may be missing if `runtime_fields` is set.
 - When the app is created (`Foca.create_app()`), the complete service info,
@@ -162,7 +162,7 @@ service-info specification, version 1.0.0, which is bundled with FOCA:
   problem details; unless it maps `foca.errors.InternalServerError`
   itself), and the error is logged.
 
-The service info must also be serializable as JSON (e.g., no dates as
+The service info must also be serializable as JSON (for example, no dates as
 values: quote date-times in YAML, and return them as strings from the
 function).
 
@@ -181,17 +181,17 @@ runtime) that still have such values:
 
 - `id`, if it is in such a domain in reverse domain name notation, i.e.,
   starts with `com.example`, `net.example`, `org.example` or `example.`
-  (e.g., `org.example.my-service`);
+  (for example, `org.example.my-service`);
 - `organization.url`, `contactUrl` and `documentationUrl`, if their host
   (for `mailto:` URLs, the domain of the address) is `example.com`,
   `example.net`, `example.org` or a subdomain of one, or in the top-level
-  domain `example` (e.g., `https://docs.example.org`,
+  domain `example` (for example, `https://docs.example.org`,
   `mailto:support@example.org`).
 
 FOCA also logs a warning if the service info reports the placeholder version
 `0.0.0.dev0`, as clients then can't tell which version is deployed.
 
-The app still starts. Set these fields to describe the deployment, e.g., in
+The app still starts. Set these fields to describe the deployment, for example, in
 a [config overlay](index.md#environment-specific-configuration).
 
 ## Migrating an app
@@ -199,12 +199,12 @@ a [config overlay](index.md#environment-specific-configuration).
 Upgrading an app that used `service_info` as a section of its own? See
 [Migrating to 0.15.0](../migration-0.15.md#service-info).
 
-Apps that implemented the service info themselves, e.g., with
+Apps that implemented the service info themselves, for example, with
 `POST /service-info` storing it in a database, can serve it from the
 configuration instead:
 
 1. Move the service info into `service_info.service` of the configuration
-   (e.g., from a `custom` section or the database). Set `package` instead of
+   (for example, from a `custom` section or the database). Set `package` instead of
    `service.version` to serve the app's version, and move code computing
    fields into a `runtime_fields` function.
 2. Route `GET /service-info` to `foca.api.service_info.getServiceInfo` (cf.

@@ -3,7 +3,7 @@
 FOCA 0.20.0 removes pip from the FOCA image, changes how gateway plugins
 key some of their stored data and lets operators key the plugin store's
 hashes with a secret.
-Apps whose images install packages on top of the FOCA image (e.g., with
+Apps whose images install packages on top of the FOCA image (for example, with
 `pip install` in their `Dockerfile`) need to install them with uv instead
 (first breaking change below). Gateway apps that record failed runs
 (`plugins.provenance.record_failed`) and read these records by their `_id`
@@ -44,19 +44,19 @@ USER 1000
    digest together).
 2. Replace each `pip install` of the final stage with `uv pip install
    --system`, as above; `requirements.txt` lists all packages that the image
-   adds to the FOCA image, with their hashes (e.g., `uv export` from a lock
+   adds to the FOCA image, with their hashes (for example, `uv export` from a lock
    file, without FOCA and its dependencies). Install the app's own wheel
    with `--no-index --no-deps` and without `--require-hashes` (see
    [installing Python
    packages](getting-started.md#installing-python-packages)). Build stages
-   may keep pip (e.g., in a virtual environment created with `python -m
+   may keep pip (for example, in a virtual environment created with `python -m
    venv`); on Python 3.11 and 3.12, this installs an old pip with known
    vulnerabilities, so upgrade it first (`pip install --upgrade "pip>=26.2"`)
    or use uv (`uv pip install --python <environment> <packages>`).
 3. Remove the entries for packages vendored by pip from `.trivyignore.yaml`
    (in FOCA 0.19.0: setuptools 70.3.0, urllib3 2.7.0 and msgpack 1.1.2).
 4. Images that add plugins to an app's image install them the same way.
-   Recipes that run pip in a running container of the image (e.g., an init
+   Recipes that run pip in a running container of the image (for example, an init
    script) fail too, and need uv in the image or another way to add the
    packages. The plugins of foca-plugins allow FOCA 0.20 only from their
    first release after it: until then, installing them with FOCA 0.20 fails
@@ -79,7 +79,7 @@ Nothing needs to be changed in the app itself. Code, queries or
 dashboards that look up failure records by `_id` and a request ID need to
 query the field `request_id` instead (add an index on it if you query
 often). Records written by FOCA 0.19.0 keep their old keys until they are
-deleted (e.g., by the TTL index of the collection, cf.
+deleted (for example, by the TTL index of the collection, cf.
 `foca.plugins.provenance.FAILURE_INDEXES`; without one, never), so while
 they exist, lookups by request ID must cover both: `_id` (old records) and
 `request_id` (all records).
@@ -115,13 +115,13 @@ other errors than before:
   `InvalidRequestURL`.
 - A redirect whose body can't be decoded: `RequestMaybeSent`, as for other
   responses, previously returned without its body.
-- `auth` with response hooks (e.g., `HTTPDigestAuth`) or hooks on the session:
+- `auth` with response hooks (for example, `HTTPDigestAuth`) or hooks on the session:
   `InvalidRequest`, as they read bodies without limit. Use a
   `(user, password)` tuple or a handler that only sets headers.
 
 ### Secret for the keys of the plugin store
 
-`ctx.store.key_for()` hashes parts that may be personal data (e.g., a
+`ctx.store.key_for()` hashes parts that may be personal data (for example, a
 user's identifier) with plain SHA-256: anyone with access to the database
 or a backup who knows an identifier can compute the key and find that
 user's entries. The new setting `plugins.defaults.store.key_secret` (or,
@@ -135,11 +135,11 @@ to rotate it.
   plugins declare stored data (`data_stored`) and keep their store entries
   in the database log a warning at startup.
 - **Setting the secret makes existing entries that plugins keyed with
-  `key_for()` unreachable** (e.g., per-user budgets start anew), as their
+  `key_for()` unreachable** (for example, per-user budgets start anew), as their
   keys change; they expire after at most `max_ttl` (default: 30 days). The
   same holds when you change or remove the secret later.
 - All processes and replicas of the app must have the same secret; set it
-  from a secret store (e.g., a Kubernetes Secret as environment variable),
+  from a secret store (for example, a Kubernetes Secret as environment variable),
   never in a committed configuration file. Roll all replicas at once or
   accept that, during the update, processes with the old and the new secret
   don't see each other's entries.

@@ -3,7 +3,7 @@
 Gateway apps such as proTES (TES) and, later, proWES (WES) accept requests
 from clients and forward them to backends. FOCA's plugin engine
 (`foca.plugins`) lets operators process these requests with installed
-plugins: change tasks (e.g., add inputs or executors), reject them (e.g., by
+plugins: change tasks (for example, add inputs or executors), reject them (for example, by
 policy), choose and order the backends, and adapt each forwarded request.
 The same engine and the same plugins serve all gateway apps.
 
@@ -113,7 +113,7 @@ default (cf. [per-request
 choices](configuration/plugins.md#per-request-choices)):
 
 - `gateway.pipeline`: the name of a preset (`plugins.presets`), or a
-  pipeline as JSON, e.g.,
+  pipeline as JSON, for example,
   `[{"plugin": "org.example.tes.data.decrypt"}, {"id": "route", "alternatives": [{"plugin": "org.example.tes.routing.distance", "params": {"max_km": 2000}}]}]`;
   steps of clients cannot set `timeout`, `on_failure` or
   `if_missing_phase`;
@@ -130,7 +130,7 @@ choices](configuration/plugins.md#per-request-choices)):
   can only narrow or reorder the configured and verified backends; listed
   backends that are not candidates are discarded (and recorded, cf.
   [provenance](#provenance)), never added. An `allow` of identifiers only,
-  none of which names a backend of the app (e.g., a mistyped identifier,
+  none of which names a backend of the app (for example, a mistyped identifier,
   or that of a backend at the gateway's own URL), is refused with `400`
   (`invalid-backends`, "None of the chosen backends is known") by
   `run.route()`, before the `route` phase, instead of ending without a
@@ -138,7 +138,7 @@ choices](configuration/plugins.md#per-request-choices)):
   `allow` with a URL is never refused, as it may name a backend of a
   registry that is unavailable for now (discovered backends have their URL
   as identifier). An `allow` of known backends that routing removes, or
-  that don't accept the request, still ends without a backend (e.g.,
+  that don't accept the request, still ends without a backend (for example,
   `503`). `order` and `forbid` are never refused for unknown items. The
   `400` tells clients which identifiers the gateway has, even of backends
   that routing would keep from them, as the service info usually does.
@@ -162,17 +162,17 @@ that is not available to the caller (unknown, not installed, disabled, not
 so that clients cannot probe the setup). Presets may use plugins that are
 not `client_selectable`, but need the plugins' `roles` too (unknown presets
 and presets that need a role get the same message). Messages name fields
-(including keys, e.g., of params), settings and the positions of steps
+(including keys, for example, of params), settings and the positions of steps
 (from 0), never the client's values, like the invalid fields of requests
 (cf.
 [`exceptions.validation_reasons`](configuration/exceptions.md#request-specific-details)),
-e.g., `Invalid pipeline: 0.alternatives.0.plugin (value_error)` (steps in
-the short form are located by their keys, e.g., `0.params (dict_type)`,
+for example, `Invalid pipeline: 0.alternatives.0.plugin (value_error)` (steps in
+the short form are located by their keys, for example, `0.params (dict_type)`,
 but invalid plugin identifiers as their one alternative; errors of a whole
-step, e.g., of its `id` or of both `plugin` and `alternatives`, as `0
+step, for example, of its `id` or of both `plugin` and `alternatives`, as `0
 (value_error)`), `Plugin not available in
 step 1` or `Preset not available`. Errors of the JSON parser itself
-(e.g., on integers with too many digits) are described as `Invalid
+(for example, on integers with too many digits) are described as `Invalid
 pipeline: JSON cannot be parsed`, unless
 [`exceptions.validation_reasons`](configuration/exceptions.md#request-specific-details)
 is on. Messages of a plugin's own checks of
@@ -184,7 +184,7 @@ requests](#wes-requests)); apps of other APIs pass them explicitly
 (`host.start(..., tags=...)`). Presets and client pipelines are
 framed by the admin's steps (`client_pipelines.prepend` and `append`),
 which clients can neither remove nor reorder; appended steps with
-`if_missing_phase` (e.g., a default `route` step) are added only if no other
+`if_missing_phase` (for example, a default `route` step) are added only if no other
 step implements that phase. Requests without the pipeline tag get the
 default pipeline (`plugins.pipeline`), without frame.
 
@@ -198,9 +198,9 @@ above.
 The app tries the candidates in order. For each, it reports the outcome of
 the attempt:
 
-- **not accepted** (e.g., connection refused, `4xx`): the next backend is
+- **not accepted** (for example, connection refused, `4xx`): the next backend is
   tried;
-- **outcome unknown** (e.g., read timeout, `5xx`, as proxies answer `502`
+- **outcome unknown** (for example, read timeout, `5xx`, as proxies answer `502`
   to `504` also when the backend got the request): no other backend is
   tried, so that the request is not executed twice;
 - **accepted**: the `response` phase runs.
@@ -243,7 +243,7 @@ the engine.
 ## Backend lists
 
 Gateway apps configure their backends as one ordered list of typed
-entries, under a key of their own (e.g., proTES: `custom.tes.backends`),
+entries, under a key of their own (for example, proTES: `custom.tes.backends`),
 validated by `foca.plugins.backends.BackendListConfig`. Backends of TES
 gateways have `type: ga4gh-tes`, those of WES gateways `type: ga4gh-wes`
 (the `entry_type` of the API in `foca.plugins.backends.API_TYPES`); service
@@ -286,7 +286,7 @@ itself): absolute, of unreserved characters only, without `.` or `..`
 segments, and stored without trailing slash. FOCA doesn't use it itself;
 apps send their requests there (`entry_for(backend).api_path` for configured
 backends; discovered ones serve the API at their URL plus the API's path).
-Apps may subclass `ServiceEntry` for settings of their own (e.g., another
+Apps may subclass `ServiceEntry` for settings of their own (for example, another
 default `api_path`, or fewer `auth` modes). Apps name the key with
 `GatewayApp(backends=lambda conf: conf.custom.tes.backends)`: `create_app()`
 then checks the list (lists with registry entries need `server.public_url`,
@@ -294,7 +294,7 @@ so that the gateway never discovers itself), and
 `foca.plugins.runtime.get_backend_list()` returns it, with the app's API and
 public URL. `BackendList(entries, api="tes", public_url=...)` (or
 `api="wes"`) turns the entries into the candidates of a request, in order;
-it refuses backend entries of another API's type (e.g., `ga4gh-wes` in a
+it refuses backend entries of another API's type (for example, `ga4gh-wes` in a
 list of a TES gateway), so that `create_app()` fails on them:
 
 - `expand()`: configured backends and the backends discovered in each
@@ -304,17 +304,17 @@ list of a TES gateway), so that `create_app()` fails on them:
   port and path, any scheme; default ports count as the same) are left
   out. `Backend.auth` names the credentials (registry entries pass theirs to
   their backends).
-- `entry_for(backend)`: the entry behind a candidate, e.g., for its
+- `entry_for(backend)`: the entry behind a candidate, for example, for its
   credentials (`get_credentials()`), when the app adds them after the `forward`
   phase.
 - `find(url)`: a backend by URL, re-reading the registries (at most every
-  10 s) if no candidate has it, e.g., for status polling and cancellation in
+  10 s) if no candidate has it, for example, for status polling and cancellation in
   other processes.
 - `snapshots()`: the time of the last good registry reads; for the reads
-  that candidates come from, e.g., for provenance, pass a mapping:
+  that candidates come from, for example, for provenance, pass a mapping:
   `expand(snapshots=reads)`.
 - `describe()`: identifier, URL, source, group and labels of each
-  candidate, without credentials, e.g., for the service info.
+  candidate, without credentials, for example, for the service info.
 
 Registries are the trust anchor: only services that the registry lists as
 verified (`GET /verifications`, an extension of the Cloud Registry, whose
@@ -328,12 +328,12 @@ them (unless a new version makes the service pending, which removes it), so
 these filters select by what the registry lists now, not by what an admin
 checked. Registries are read without access token and without
 following redirects, at public addresses only unless
-`registry_allow_private_addresses` (e.g., a registry in the same cluster), so
+`registry_allow_private_addresses` (for example, a registry in the same cluster), so
 a registry that requires login for reads can't be used: it answers `401`,
 which is logged, and counts as unreachable.
 The registry's TLS certificate is always verified, by default with the
 public certificate authorities. For a registry with a certificate of a
-private certificate authority (e.g., an internal Cloud Registry), set
+private certificate authority (for example, an internal Cloud Registry), set
 `registry_ca_bundle` to that authority: a file (PEM) or a directory (with
 hashed names, as by `openssl rehash`) in the app's file system. The
 registry is then verified with the authorities of the bundle only; to trust
@@ -376,7 +376,7 @@ them, the same way for TES and WES gateways:
 - `none`: no credentials.
 
 The gateway's client is configured next to its backend list
-(`ClientCredentialsConfig`, e.g., `custom.tes.client_credentials`):
+(`ClientCredentialsConfig`, for example, `custom.tes.client_credentials`):
 
 ```yaml
 client_credentials:
@@ -391,12 +391,12 @@ client_credentials:
 ```
 
 Its client ID and secret come from environment variables that the gateway
-names (e.g., `PROTES_CLIENT_ID` and `PROTES_CLIENT_SECRET`), never from the
+names (for example, `PROTES_CLIENT_ID` and `PROTES_CLIENT_SECRET`), never from the
 config. As for other secrets of FOCA, `<name>_FILE` may name a file with the
-value instead (e.g., a mounted Secret); so may the variables of `basic`.
+value instead (for example, a mounted Secret); so may the variables of `basic`.
 
 With `audience_parameter`, each backend gets a token for its own audience,
-which the others don't accept: the `audience` of its entry (e.g., the
+which the others don't accept: the `audience` of its entry (for example, the
 backend's client ID; only with `auth: client_credentials`), or else its URL
 (always for discovered backends). Audiences requested as `resource` must be
 absolute URIs without query and fragment. Without `audience_parameter`, all
@@ -430,7 +430,7 @@ class Wes(BaseModel):
 
 Each gateway creates one `TokenProvider` per process, with the names of its
 variables, and resolves the credentials of each request (so that
-long-running jobs, e.g., Celery tasks, get fresh tokens):
+long-running jobs, for example, Celery tasks, get fresh tokens):
 
 ```python
 from foca.plugins.backends import BackendSession, TokenProvider, get_credentials
@@ -468,7 +468,7 @@ token is fetched, or for 5 seconds after its fetch failed, a cached token
 that hasn't expired yet is used; without one, callers wait for the fetch (at
 most three times `timeout`), or get the error of the failed one (so that an
 unreachable identity provider doesn't hold up each request in turn).
-Forked processes (e.g., workers) start without fetches in progress. The
+Forked processes (for example, workers) start without fetches in progress. The
 client secret is read for each fetch, so cached tokens stay usable while it
 is unavailable; refresh margins are those of the calling client.
 
@@ -477,7 +477,7 @@ goes to the token endpoint only; the discovery document is read without
 credentials, its `issuer` must be the configured one, and a discovered token
 endpoint must have a scheme of the calling client's `url_schemes`. URLs of
 the identity provider must not have user info, queries or fragments. The
-requests use the proxies and CA certificates of the environment (e.g.,
+requests use the proxies and CA certificates of the environment (for example,
 `REQUESTS_CA_BUNDLE`), but no `.netrc`.
 
 The credentials (`Credentials`, a `requests` auth object) replace any
@@ -501,11 +501,11 @@ addresses only when the registry is read, so send requests to them with a
 URLs](utilities.md#sending-requests-to-untrusted-urls)), with the credentials
 as `auth` or applied to its `headers`: it checks the address of each
 connection and follows no redirects, so that a backend whose name later
-resolves to a private address (e.g., the cloud's metadata service) doesn't
+resolves to a private address (for example, the cloud's metadata service) doesn't
 get the gateway's token there. Pass `allow_private_addresses` of the
 registry entry (`backend_list.entry_for(backend)`), which then also turns
 off these checks for its backends. Unlike `BackendSession`, `GuardedClient`
-ignores the proxies and CA certificates of the environment (e.g.,
+ignores the proxies and CA certificates of the environment (for example,
 `HTTPS_PROXY`, `REQUESTS_CA_BUNDLE`): pass a `ca_bundle` for backends behind
 a private certificate authority; it sends no requests through proxies.
 Registries yield `https` backends only, so the client's default
@@ -520,7 +520,7 @@ backend has or discovered backends get `auth: client_credentials`, and those
 of each `basic` entry), if the list doesn't fit the client or the API, if
 registries are listed without `server.public_url`, or if configured
 backends are at or below it, or if HTTP Basic credentials are invalid
-(e.g., a user name with a colon). It warns about backends without token
+(for example, a user name with a colon). It warns about backends without token
 authentication (`basic` and `none`), registries whose backends get no
 tokens or may have private addresses, and `http` URLs, and logs which
 backends get the gateway's tokens (URLs only).
@@ -535,12 +535,12 @@ registry among themselves (`random.SystemRandom`), so that the registry's
 own order does not decide the load; there is no round-robin state. Its
 parameters:
 
-- `labels`: labels that candidates must have (e.g.,
+- `labels`: labels that candidates must have (for example,
   `{"region": "eu-north"}`). Labels in `plugins.pipeline` don't bind
   client pipelines and presets, which replace it, and
   `client_pipelines.prepend` frames only those, not `plugins.pipeline`
   (which runs for requests without a pipeline tag): pinning that must
-  always hold belongs in both (e.g., a step that rejects or filters).
+  always hold belongs in both (for example, a step that rejects or filters).
   `if_missing_phase` of appended steps looks at the client's or preset's
   own steps only, so a route step in `prepend` keeps the appended
   router;
@@ -548,7 +548,7 @@ parameters:
   the plugin's admin setting `allow_seed` is on.
 
 The candidates are then tried in that order: the next one only if a backend
-certainly did not accept the request, none after an unknown outcome (e.g.,
+certainly did not accept the request, none after an unknown outcome (for example,
 a `5xx` or read timeout), until the list or `forward_timeout` ends (`503`).
 Provenance records the candidates before and after routing, the registry
 read times (`run.route(candidates, snapshots=backend_list.snapshots())`)
@@ -558,7 +558,7 @@ Built-in plugins (identifiers starting with `foca.`, which are reserved)
 need no entry in `plugins.available`; an entry sets only `enabled`,
 `roles`, `client_selectable`, `config` and `store` (no pins). With
 `enabled: false`, a default pipeline that still lists the router stops the
-app at startup. Other route plugins (e.g., distance routing) replace it in
+app at startup. Other route plugins (for example, distance routing) replace it in
 `pipeline` or presets.
 
 ## WES requests
@@ -566,7 +566,7 @@ app at startup. Other route plugins (e.g., distance routing) replace it in
 WES clients submit runs (`POST /runs`) as `multipart/form-data`, with the
 workflow's files as `workflow_attachment` parts. Plugins of WES gateways
 get every run in the same shape, defined in `foca.plugins.wes`, so that
-`wes` plugins (e.g., ones that fetch workflows from TRS or Git) work with
+`wes` plugins (for example, ones that fetch workflows from TRS or Git) work with
 every gateway: the payload of the inbound request is a `dict` of the form
 fields, with
 
@@ -581,7 +581,7 @@ Fields that the client did not send are absent, except
 immutable value with the file's relative path, its content as `bytes` and
 its media type (default `application/octet-stream`); `size` and `digest`
 (`sha256:...`) are derived from the content. Plugins read the files, and add,
-replace or remove them in the list, e.g., to run a workflow from a TRS:
+replace or remove them in the list, for example, to run a workflow from a TRS:
 
 ```python
 from foca.plugins import Attachment, Context, InboundRequest, NotApplicable
@@ -614,12 +614,12 @@ Safe filenames are relative paths below the run's directory, with `/` as
 separator: not empty, not absolute (no leading `/`, no drive such as `C:`),
 without backslashes, without empty, `.` or `..` segments or segments
 ending in a dot or space (which Windows drops), without control
-or format characters (e.g., NUL, line breaks and line separators,
+or format characters (for example, NUL, line breaks and line separators,
 bidirectional overrides), valid UTF-8 of at most 1024 bytes, with segments
 of at most 255 bytes; their NFKC normalization must be safe too, also in
-size (so that, e.g., fullwidth dots cannot become `..`). Plugins that add
+size (so that, for example, fullwidth dots cannot become `..`). Plugins that add
 files from elsewhere keep limits of their own (at most those of the
-gateway), and reject runs that exceed them, e.g., with `Rejected(..., 413)`,
+gateway), and reject runs that exceed them, for example, with `Rejected(..., 413)`,
 so that clients learn why.
 
 Apps build the payload from the multipart request, check it before the
@@ -641,7 +641,7 @@ host = get_host()  # the app's plugin host
 try:
     run = parse_run_request(
         # limit the request body in the web server first (see below)
-        form,  # the text fields, e.g., {"workflow_url": "main.cwl", "tags": "{}"}
+        form,  # the text fields, for example, {"workflow_url": "main.cwl", "tags": "{}"}
         [  # the uploaded files; filenames are checked below
             Attachment(f.filename or "", f.read(), f.mimetype or "text/plain")
             for f in files
@@ -745,7 +745,7 @@ Rules:
   `ctx.store`, not on `self`.
 - `setup()` may run more than once per process, so it must be idempotent.
 - Identifiers of plugins outside FOCA's own repositories start with a
-  prefix of their own (e.g., `org.example.`).
+  prefix of their own (for example, `org.example.`).
 - Hooks are plain functions (`def`); FOCA 1.0 will also accept `async def`
   with the same arguments.
 
@@ -891,7 +891,7 @@ plugins](#testing-plugins)).
 
 ### Plugin store
 
-`ctx.store` keeps small JSON data across requests, e.g., a cache of
+`ctx.store` keeps small JSON data across requests, for example, a cache of
 lookups, or counters for a per-user budget of a third-party API:
 
 ```python
@@ -911,13 +911,13 @@ def locate(self, host: str, ctx: Context) -> dict[str, float]:
         "lookups", ctx.principal.subject_type, ctx.principal.subject
     )
     budget = self.config.daily_lookups
-    # a StoreError here (e.g., a full store) fails the call: no lookup
+    # a StoreError here (for example, a full store) fails the call: no lookup
     if ctx.store.increment(user, ttl=86400, limit=budget) is None:
         raise NotApplicable("daily lookup budget used up")
-    location = self.lookup(host, ctx)  # e.g., with ctx.http
+    location = self.lookup(host, ctx)  # for example, with ctx.http
     try:
         ctx.store.set(f"geo:{host}", location, ttl=3600)
-    except StoreError:  # e.g., StoreFullError: go on without caching
+    except StoreError:  # for example, StoreFullError: go on without caching
         pass
     return location
 ```
@@ -956,11 +956,11 @@ def locate(self, host: str, ctx: Context) -> dict[str, float]:
   refused for size. Plugins that cache catch it and go on without
   caching; give cached entries a `ttl` that fits their use, so that they
   make room again. All plugins of a distribution share the namespace and
-  its limit: entries keyed by client input (e.g., a cache of hosts of
-  inputs) can fill it, and new counters (e.g., budgets of new users) then
-  fail too. Bound such caches yourself (e.g., cache only what the plugin
+  its limit: entries keyed by client input (for example, a cache of hosts of
+  inputs) can fill it, and new counters (such as budgets of new users) then
+  fail too. Bound such caches yourself (for example, cache only what the plugin
   looked up within a budget), and decide what a budget does when the
-  store fails (e.g., fail closed: no lookup).
+  store fails (for example, fail closed: no lookup).
 - Entries are in a namespace per distribution: plugins of one
   distribution share them, plugins of others can't read them; FOCA's
   built-in plugins use `foca`.
@@ -972,15 +972,15 @@ def locate(self, host: str, ctx: Context) -> dict[str, float]:
   `max_namespace_size` per namespace. A plugin whose store is off
   doesn't see the entries of the other plugins of its distribution (the
   app logs a warning).
-- The store works with mongomock too (e.g., in apps' tests), which
+- The store works with mongomock too (for example, in apps' tests), which
   removes entries by the TTL index in real time.
 - Calls are bounded by the deadline of the hook; database errors and
   timeouts raise `foca.plugins.StoreError` (invalid arguments
   `ValueError`; full namespaces its subclass `StoreFullError`), which fails
   the call like any other error: catch it where the plugin can go on
-  without the store (e.g., a cache).
+  without the store (for example, a cache).
 - Keys and values are data the operator stores: keep personal data out,
-  or pseudonymize it, e.g., user identifiers with
+  or pseudonymize it, for example, user identifiers with
   `ctx.store.key_for(*parts)` (a hash of the namespace and the parts:
   `hk:` and an HMAC-SHA256 if the operator set
   [`plugins.defaults.store.key_secret`](configuration/plugins.md#plugin-store),
@@ -991,7 +991,7 @@ def locate(self, host: str, ctx: Context) -> dict[str, float]:
   changes, adds or removes the secret: earlier entries are then no longer
   found (they expire), so don't rely on them surviving. Don't store request
   payloads or secrets.
-- Declare what the plugin stores in `data_stored`, e.g.,
+- Declare what the plugin stores in `data_stored`, for example,
   `data_stored = ("geolocations of backend hosts", "daily lookup counts
   per user (hashed)")`, as in `data_transfers` for third parties: the
   [plugin listing](#plugin-listing) shows it to clients, with the
@@ -1043,10 +1043,10 @@ def test_contract():
   (`result.run.executions`, `result.run.provenance()`; the harness's `run`
   stays the first stage's); `executions` holds the hook calls
   (outcome, error type, annotations, changes) and `run` the whole run
-  (e.g., `run.provenance()`). Other arguments of `PluginHost` pass through
-  (e.g., the app's `validate`).
+  (for example, `run.provenance()`). Other arguments of `PluginHost` pass through
+  (for example, the app's `validate`).
 - `ctx.store` keeps its entries in memory, shared by the runs of the
-  harness; `harness.store` gives tests the same entries (e.g., to add a
+  harness; `harness.store` gives tests the same entries (for example, to add a
   cached value, or check a counter). Pass `store_backend=` (cf.
   `foca.plugins.store`) to use another backend.
 - Builders give valid inputs: `make_principal()` (with `subject_type`
@@ -1061,7 +1061,7 @@ def test_contract():
   `http=`, and check `http.calls`; requests without a response fail, and
   the deadline applies as with the real client. The harness passes it to
   `PluginHost(http_client=...)`, a factory of the `ctx.http` clients: a
-  deliberate injection point for tests (e.g., apps' tests with fake
+  deliberate injection point for tests (for example, apps' tests with fake
   clients), which code sets and configuration cannot.
 - `check_plugin_contract(PluginClass, ...)` raises a `ContractViolation`
   that lists every problem: invalid class or metadata (cf. `apis`,
@@ -1100,10 +1100,10 @@ def test_contract():
 
 ### Releasing plugins
 
-- Publish the distribution (e.g., on PyPI) with its entry points; admins
+- Publish the distribution (for example, on PyPI) with its entry points; admins
   pin it in `plugins.available.<id>` (`distribution`, `version`), and
   provenance records the version, the `RECORD` digest and the image
-  digest. The `RECORD` file depends on the installer (e.g., pip or uv) and
+  digest. The `RECORD` file depends on the installer (for example, pip or uv) and
   the install location, so the same version can have different digests.
 - Raise `api_version` only for a new major version of the plugin API;
   set `maturity = "deprecated"` (and say what replaces the plugin in its
@@ -1111,7 +1111,7 @@ def test_contract():
 - Run the contract check in the plugin's CI, against the oldest and the
   newest FOCA version it supports.
 - Declare the oldest FOCA version whose plugin API the plugin uses in
-  its dependencies, e.g., `foca>=0.19` for plugins that use `ctx.store` or
+  its dependencies, for example, `foca>=0.19` for plugins that use `ctx.store` or
   declare `data_stored`: older versions load such plugins, but their hooks
   fail (`ctx` has no `store`) and listings don't show `data_stored`.
 
@@ -1141,25 +1141,25 @@ app = foca.create_app()  # loads the plugins once, to fail fast
 
 - `validate` runs after each successful `request` hook: if it raises, the
   hook's output counts as invalid, and the next alternative is tried.
-- `sanitize` runs before `validate`: its exceptions (e.g., `413` for too
+- `sanitize` runs before `validate`: its exceptions (for example, `413` for too
   much inline content) stop the request and reach the app unchanged.
 - `validate_outbound` checks each attempt's outbound request after the
-  `forward` phase (e.g., that the app can serialize it): if it raises, the
+  `forward` phase (for example, that the app can serialize it): if it raises, the
   attempt counts as not accepted (`invalid_outbound`).
 - These callbacks (and the `build` function of `run.attempts()`) are
   trusted app code: they run in the request's thread, outside the plugin
   deadlines, so they must be fast and must not do I/O.
 - A process serves one gateway app: every `Foca(gateway=...)` in the
-  process, e.g., also in a Celery worker module whose tasks use the host,
+  process, for example, also in a Celery worker module whose tasks use the host,
   must pass the same `GatewayApp`, also before the host is created. Define
-  it once and import it: settings with other callables (e.g., a new
+  it once and import it: settings with other callables (for example, a new
   `lambda`) count as other settings and fail. `Foca(...)` without
   `gateway=` leaves the settings alone.
 - Hosts and backend lists are built from the configuration of the first
   `Foca(gateway=...)` of the process, not of the FOCA app created last, and
   `create_app()` serves only that app: create the gateway app's `Foca(...)`
   before importing modules that create others. `create_app()` of another
-  `Foca(gateway=...)` fails, e.g., when retried after a failed startup, or
+  `Foca(gateway=...)` fails, for example, when retried after a failed startup, or
   in tests: there, `foca.plugins.runtime.reset()` closes the host and
   forgets the settings. The host is closed at exit.
 - Configurations with keys of earlier middleware stacks (`middlewares`,
@@ -1206,15 +1206,15 @@ attempt as usual; apps that count or log per backend should expect it.
 `InvalidSelection` (`400`, cf. [per-request pipelines and
 backends](#per-request-pipelines-and-backends)), with the run (`error.run`)
 for the record of failed runs. Apps that pass only some of their backends
-to `run.route()` (e.g., the ones that can run the request) pass the others
+to `run.route()` (for example, the ones that can run the request) pass the others
 as `known` (`run.route(candidates, known=others)`), so that an `allow` of
 one of them isn't refused as unknown, but ends without a backend, which
 the app can explain.
 
 The app's client raises `NotAccepted(reason)` when a backend certainly did
-not accept the request (e.g., `connect_error`, `tls_error`, `not_public`,
+not accept the request (for example, `connect_error`, `tls_error`, `not_public`,
 `no_credentials`, `http_403`), and `OutcomeUnknown(reason)` when it may have
-(e.g., `read_timeout`, `connection_lost`, `http_502`); the loop then stops
+(for example, `read_timeout`, `connection_lost`, `http_502`); the loop then stops
 after `OutcomeUnknown` without raising, with `run.final_reason` set to
 `outcome_unknown`.
 
@@ -1238,14 +1238,14 @@ ownership helpers:
   quotas or records on both fields, as a client and a user may have the
   same identifier;
 - `acting_for`: the user that a service client acts for (header
-  `auth.on_behalf_of_header`), who owns the resources it creates (e.g.,
+  `auth.on_behalf_of_header`), who owns the resources it creates (for example,
   tasks); service clients that may not act for users get `403`, invalid
   names `400` (the header of other callers is ignored here, but rejected
   by the ownership helpers);
 - `groups`: the roles that access control applies
   (`foca.security.access_control.get_current_roles()`): the role mapped
   from the service client (`access_control.client_mapping`) and from group
-  claims, and roles granted via global role rules (`g`, e.g.,
+  claims, and roles granted via global role rules (`g`, for example,
   `g, user:<namespace>|alice, admin`), also transitively; none for unidentified
   callers. So `roles` in the plugin configuration are access control
   roles.
@@ -1359,12 +1359,12 @@ task["stage_provenance"].append(store.save(result.run))  # cf. "Provenance"
 
 Each run records what was requested and resolved (prospective) and what
 actually ran (retrospective). `run.provenance()` returns it as plain JSON
-data for the app to store with its resource (e.g., the task):
+data for the app to store with its resource (for example, the task):
 
 - `engine`: versions of FOCA, the plugin API and the app (`app`: name and
   version from `GatewayApp(name=..., version=...)`, the host's `app_info`);
 - `pipeline`: `source` (`default`, `preset` or `client`), `preset`,
-  `requested` (a reference to the client's tag, e.g.,
+  `requested` (a reference to the client's tag, for example,
   `tags[gateway.pipeline]`, as the tag is stored with the task anyway),
   `resolved` (steps with all parameters) and `resolved_hash`
   (`sha256:` of its RFC 8785 canonical JSON);
@@ -1402,16 +1402,16 @@ Records hold no IP addresses, tokens, header values or claims, and hashes
 leave out credentials, client addresses (`Forwarded`, `X-Forwarded-For`,
 `X-Real-IP`), `Set-Cookie` of responses and
 `plugins.provenance.secret_headers`. Hashes of values with
-little entropy (e.g., short API keys, user names) can be guessed, so put
+little entropy (for example, short API keys, user names) can be guessed, so put
 such headers in `secret_headers`, and declare secret plugin parameters as
 `pydantic.SecretStr`, which records show as `**********`. Changed paths
 are capped in number and length per call, and in size per run. Changed
-paths name the keys of maps (e.g., of `env` or `tags`), so keys should
+paths name the keys of maps (for example, of `env` or `tags`), so keys should
 hold no personal data. Records take at most 1 MiB of JSON
 (`foca.plugins.provenance.MAX_RECORD_SIZE`): larger ones lose, in this
 order, the changed paths, the annotations and the `resolved` pipeline
 (`resolved_hash` stays), and get `truncated: true`. Plugins must
-not `record()` personal data. Data that is no I-JSON (e.g., integers beyond
+not `record()` personal data. Data that is no I-JSON (for example, integers beyond
 2^53 - 1) is recorded as `error: not_json` instead of hashes (and of the
 `resolved` pipeline); building and storing records never fails the
 request. A record, shortened:
@@ -1465,10 +1465,10 @@ except GatewayError as error:
   writing them fails, the record keeps the pipeline and the build
   documents (`builds`) inline, with `stored: false`.
 - Writes are synchronous: their timeouts are those of the app's MongoDB
-  client (e.g., `serverSelectionTimeoutMS`, `socketTimeoutMS` and
+  client (for example, `serverSelectionTimeoutMS`, `socketTimeoutMS` and
   `w`/`wtimeoutMS` in the connection string, cf. `MONGO_URI`), and add
   to the time of the request.
-- Failed runs (e.g., rejected requests, which have no task) are stored
+- Failed runs (for example, rejected requests, which have no task) are stored
   only with `plugins.provenance.record_failed: true`; give the collection
   a TTL index (`foca.plugins.provenance.FAILURE_INDEXES`, 30 days by
   default) for the retention you need. Failure records hold the same data
@@ -1478,7 +1478,7 @@ except GatewayError as error:
   is kept as the field `request_id`), so storing a
   record of the same run again replaces it. Records written by FOCA 0.19
   are keyed by request ID and keep their keys until they expire.
-- The image digest of the app (env var `FOCA_IMAGE_DIGEST`, e.g., set by a
+- The image digest of the app (env var `FOCA_IMAGE_DIGEST`, for example, set by a
   Helm chart) is stored with the builds, if set.
 
 ## Gateway tags
@@ -1497,7 +1497,7 @@ default `gateway.`), so that clients and dashboards see it with
 | `gateway.backend` | base URL of the backend that accepted (or may have) | after forwarding |
 | `gateway.backend_task_id` | identifier at the backend, if it accepted | after forwarding |
 | `gateway.forwarded_at` | RFC 3339 UTC time of that attempt | after forwarding |
-| `gateway.attempts` | number of attempts, e.g., `3` | after forwarding |
+| `gateway.attempts` | number of attempts, for example, `3` | after forwarding |
 | `gateway.route` | compact JSON of the last `max_route_entries` attempts: `url`, `outcome`, `reason`, and `retry_of` for a retry of a refused attempt (see [Forwarding](#forwarding)) | after forwarding |
 | `gateway.route_truncated` | `true` if `gateway.route` omits earlier attempts or cuts the URL of the latest | after forwarding |
 
@@ -1534,12 +1534,12 @@ cf. [WES requests](#wes-requests)); apps of other APIs apply
 
 Clients may set only `gateway.pipeline` and `gateway.backends`; requests
 with other keys under the prefix are refused (`400`). Clients that submit
-a fetched task again (e.g., to re-run it) must drop the other `gateway.*`
+a fetched task again (for example, to re-run it) must drop the other `gateway.*`
 keys first.
 
 ## Plugin listing
 
-Clients that choose pipelines per request (e.g., SDKs, dashboards) list
+Clients that choose pipelines per request (for example, SDKs, dashboards) list
 what they may choose with `GET <base>/plugins` and
 `GET <base>/plugins/{plugin_id}`, both authenticated. The listing holds
 exactly what selection accepts from the caller: the plugins it may use in
@@ -1590,7 +1590,7 @@ app = foca.create_app()
 ```
 
 With access control enforced, allow the listing in the app's policies;
-FOCA adds no policies of its own, e.g.:
+FOCA adds no policies of its own, for example:
 
 ```yaml
 security:
@@ -1601,9 +1601,9 @@ security:
       - [p, user, "/ga4gh/tes/v1/tasks/:id/provenance", GET]
 ```
 
-These patterns need a model that matches paths with `keyMatch2` (e.g.,
+These patterns need a model that matches paths with `keyMatch2` (for example,
 FOCA's `resource_role_model.conf`), where `:plugin_id` matches one path
-segment (a trailing `*`, e.g., `plugins*`, does not match
+segment (a trailing `*`, for example, `plugins*`, does not match
 `/plugins/<id>`); with `default_model.conf`, which matches paths exactly,
 list each path explicitly.
 
@@ -1619,7 +1619,7 @@ their `service_info.runtime_fields` function, which gives
 
 without plugin identifiers, distributions or versions, which would map the
 code a gateway runs to unauthenticated callers. Before the plugin host of
-the process is in use (e.g., when FOCA checks the service info on app
+the process is in use (for example, when FOCA checks the service info on app
 creation), the capabilities come from the plugin classes, so that no
 plugin is set up before workers fork.
 

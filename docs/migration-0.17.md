@@ -23,11 +23,11 @@ collection.
 
 - **Stored configured rules are removed if `policies` is not set.** FOCA
   removes them on startup, with a warning; before, they were left in
-  effect. To remove a rule that an overlay added (e.g., a [named
+  effect. To remove a rule that an overlay added (for example, a [named
   entry](configuration/index.md#named-entries)), remove it from the overlay.
   Unset `policies` thus requires MongoDB at startup, as set `policies`
   does: if checking for stored configured rules (within 5 seconds) or
-  removing them fails, e.g., as MongoDB is not available yet, the app
+  removing them fails, for example, as MongoDB is not available yet, the app
   refuses to start, with an error (before, apps without `policies` started
   without MongoDB). Orchestrators such as Kubernetes restart it until
   MongoDB is available; with Docker Compose, use a restart policy.
@@ -107,7 +107,7 @@ examples per setup in [Exposing the app](helm-chart.md#exposing-the-app):
   `nginx.ingress.kubernetes.io/proxy-body-size` to the app's limit
   (`config.server.max_content_length`). With ingress-nginx, its default
   limit of 1 MiB then applies at the proxy; for apps that accept larger
-  bodies, set the annotation in `<valuesKey>.ingress.annotations`, e.g.,
+  bodies, set the annotation in `<valuesKey>.ingress.annotations`, for example,
   `nginx.ingress.kubernetes.io/proxy-body-size: 8m` (see
   [ingress-nginx](helm-chart.md#ingress-nginx)). Other controllers ignored
   the annotation. The app's own limit applies as before; rendering still
@@ -122,7 +122,7 @@ examples per setup in [Exposing the app](helm-chart.md#exposing-the-app):
   the policy set their peers (see [NetworkPolicy
   peers](helm-chart.md#networkpolicy-peers)).
 - **OpenShift Route:** `<valuesKey>.route.enabled: false` turns off the
-  Route, which serves all paths, e.g., for a Route or HTTPRoute of your own
+  Route, which serves all paths, for example, for a Route or HTTPRoute of your own
   that serves only some paths. Values without it (as for 0.1.0) keep the
   Route.
 
@@ -140,7 +140,7 @@ empty claim, before it deletes the Deployment, whose data was in an
 !!! warning "Queued tasks are lost once"
     Tasks queued in the broker of 0.1.0 are lost on this upgrade, as are
     results of the `rpc://` result backend. Upgrade when no tasks are
-    queued, e.g., stop submitting tasks and wait until the queues are empty:
+    queued, for example, stop submitting tasks and wait until the queues are empty:
 
     ```bash
     kubectl exec deployment/my-app-broker -- \
@@ -167,7 +167,7 @@ The claim is part of the release:
   rotating the broker's credentials, change them in RabbitMQ, too (see the
   [deployment notes](helm-chart.md#deployment-notes)).
 - RabbitMQ now keeps its data across updates of `broker.image`; follow
-  RabbitMQ's [upgrade guide](https://www.rabbitmq.com/docs/upgrade), e.g.,
+  RabbitMQ's [upgrade guide](https://www.rabbitmq.com/docs/upgrade), for example,
   for the versions it can upgrade from.
 
 ### MongoDB persistence
@@ -197,7 +197,7 @@ In deployments, `mongodb.volumeSize` still works, but it is deprecated, and
 rendering fails if `mongodb.persistence.size` is set, too, as one of them
 would be ignored: rename it to `mongodb.persistence.size` in your values. If
 the app chart's own values still set `volumeSize`, unset it with `null`,
-e.g., `--set-json mongodb.volumeSize=null`.
+for example, `--set-json mongodb.volumeSize=null`.
 
 MongoDB's claim is annotated with `helm.sh/resource-policy: keep`
 (`mongodb.persistence.resourcePolicy: keep`, also if not set; empty to turn
@@ -206,7 +206,7 @@ database; delete it by hand to remove the data (`kubectl delete pvc <app
 name>-mongodb`). Reinstalling a release of the same name in the same
 namespace adopts the kept claim, with its data and the app user. A release
 of another name gets a new, empty claim, or fails on the kept one if its
-resource names are the same (e.g., with the same `fullnameOverride`); set
+resource names are the same (for example, with the same `fullnameOverride`); set
 the kept claim as its `existingClaim` to use the data. The broker's claim is still deleted with
 the release (`broker.persistence.resourcePolicy`).
 
@@ -223,7 +223,7 @@ the release (`broker.persistence.resourcePolicy`).
 
 `grant_role()` stores the new role before it removes the subject's other
 roles on the resource (in 0.16.0, it removed them first), so that the
-subject keeps a role throughout, e.g., a maintainer promoted to owner.
+subject keeps a role throughout, for example, a maintainer promoted to owner.
 Concurrent grants for the same subject and resource leave it with one role,
 that of the grant stored last, ordered by a timestamp of the database server
 in the new field `granted` of stored rules (rules stored by earlier versions
@@ -244,7 +244,7 @@ behind `grant_role()` ([details](access-control.md#resource-ownership)).
   template](https://github.com/elixir-cloud-aai/foca/blob/dev/templates/config.yaml)
   and the examples do, so that operators can adapt them.
 - **Spec patches:** `api.specs[].patches`, files or inline mappings
-  deep-merged into a specification, e.g., to require login for public reads
+  deep-merged into a specification, for example, to require login for public reads
   ([details](configuration/api.md#patching-specifications),
   [recipe](access-control.md#requiring-login-for-reads)).
   With the Helm chart, give them inline in the `config` value.
@@ -259,7 +259,7 @@ behind `grant_role()` ([details](access-control.md#resource-ownership)).
   before deploying.
 - **Citation:** cite FOCA with the metadata in
   [`CITATION.cff`](https://github.com/elixir-cloud-aai/foca/blob/dev/CITATION.cff),
-  e.g., via GitHub's "Cite this repository"; Zenodo archives each release.
+  for example, via GitHub's "Cite this repository"; Zenodo archives each release.
 
 ## Dependencies
 
