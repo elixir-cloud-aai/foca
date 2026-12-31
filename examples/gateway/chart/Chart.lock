@@ -1,6 +1,6 @@
 dependencies:
 - name: foca-common
   repository: file://../../../charts/foca-common
-  version: 0.8.0
-digest: sha256:5b0c421fb4a49864dcd3ef35d4a867c79166c217a792c19861872281f85fb934
-generated: "2026-12-23T03:27:52.825020486+01:00"
+  version: 0.8.1
+digest: sha256:b68a2a7e3bedd4b71129377a3db7025a6145a1a502d777ce50b3ee24e04aba67
+generated: "2026-12-27T02:25:01.824951+05:30"
