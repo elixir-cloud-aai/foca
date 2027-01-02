@@ -80,6 +80,7 @@ runs:
       shell: bash
       run: |
         kubectl create namespace "${NAMESPACE}"
+        kubectl create secret generic rollout-test -n "${NAMESPACE}" --from-literal=value=before
         kubectl create secret generic mongodb -n "${NAMESPACE}" \
             --from-literal=root-username=root \
             --from-literal=root-password="$(openssl rand -hex 16)" \
@@ -100,21 +101,48 @@ runs:
       run: |
         ct install --charts examples/petstore/chart --skip-clean-up \
             --namespace "${NAMESPACE}" --helm-extra-args "--timeout 600s"
-    # The release of `ci/celery-values.yaml` has `rolloutOnSecrets`: `lookup` finds
-    # the Secret when installing, unlike in `helm template` (the chart's tests),
-    # so that the Deployments of its app and worker have the annotation
-    - name: Check rollout annotation
+    # Only a live install can look up Secrets. Use a dedicated test Secret so
+    # that changing it does not invalidate any credentials.
+    - name: Check rollout on a Secret change
       env:
         NAMESPACE: ${{ inputs.namespace }}
+        APP: petstore-celery
       shell: bash
       run: |
-        count="$(kubectl get deployments -n "${NAMESPACE}" -o json \
-            | jq '[.items[].spec.template.metadata.annotations["checksum/secrets"] // empty] | length')"
-        echo "Deployments with the annotation: ${count}"
-        if [ "${count}" -ne 2 ]; then
-          echo "::error::Expected the app and the worker to have the annotation of rolloutOnSecrets"
+        set -o pipefail
+        release="$(kubectl get deployment "${APP}" -n "${NAMESPACE}" -o json \
+            | jq -er '.metadata.labels["app.kubernetes.io/instance"]')"
+        # Match the exact checksum of the name and resource version. A hash
+        # of the Secret data would also change, but must fail this check.
+        checksum() {
+          kubectl get secret rollout-test -n "${NAMESPACE}" -o json \
+              | jq -cj '{"rollout-test": .metadata.resourceVersion}' \
+              | sha256sum | cut -d' ' -f1
+        }
+        check_rollout() {
+          for deployment in "${APP}" "${APP}-worker"; do
+            kubectl rollout status "deployment/${deployment}" -n "${NAMESPACE}" --timeout=300s
+          done
+          # Only the two opted-in Deployments should carry the annotation.
+          kubectl get deployments -n "${NAMESPACE}" -o json \
+              | jq -e --arg app "${APP}" --arg expected "$1" '
+                  [.items[] | {key: .metadata.name,
+                               value: .spec.template.metadata.annotations["checksum/secrets"]}
+                   | select(.value != null)] | from_entries
+                  == {($app): $expected, ($app + "-worker"): $expected}'
+        }
+        before="$(checksum)"
+        check_rollout "${before}"
+        kubectl patch secret rollout-test -n "${NAMESPACE}" --type=merge \
+            -p '{"stringData":{"value":"after"}}'
+        after="$(checksum)"
+        if [ "${before}" = "${after}" ]; then
+          echo "::error::The test Secret did not change"
           exit 1
         fi
+        helm upgrade "${release}" examples/petstore/chart -n "${NAMESPACE}" \
+            --reuse-values --wait --timeout 600s
+        check_rollout "${after}"
     # The release of `ci/test-values.yaml` has autoscaling: the only autoscaler
     # of the namespace finds its Deployment, which is rendered without `replicas`,
     # and raises it to `minReplicas` (without metrics, as it is below that)

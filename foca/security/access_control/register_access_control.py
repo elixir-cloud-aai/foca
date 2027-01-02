@@ -55,6 +55,8 @@ from foca.security.access_control.constants import (
     DEFAULT_API_SPEC_PATH,
     GROUP_PREFIX,
     ME_API_SPEC_PATH,
+    NAMESPACE_SEPARATOR,
+    STORED_USERS_DOCS_URL,
 )
 from foca.security.access_control.enforcement import AccessControlResolver
 from foca.security.access_control.foca_casbin_adapter.adapter import (
@@ -410,8 +412,11 @@ def _check_stored_users(
 
     Covers rules that are not configured, for example, written via the permissions
     API, or stored with bare users up to FOCA 0.22; configured ones are
-    checked by :py:func:`_check_policy_users`. Only gives a hint, so startup
-    continues if the check fails.
+    checked by :py:func:`_check_policy_users`. What to do depends on whose
+    users they are, so the warning says which kinds were found and links to
+    the docs, and names the app's own migration, if it has one
+    (`users_migration`). Only gives a hint, so startup continues if the check
+    fails.
 
     Args:
         adapter: Casbin adapter of the app.
@@ -420,27 +425,62 @@ def _check_stored_users(
             trusted issuers.
     """
     namespaces = list(auth_config.get_namespaces().values())
+    # Then subjects are used as they are, also with a separator, so that any
+    # stored user may be one of the only trusted issuer
     if not any(namespaces):
         return
     prefix = access_control_config.subject_prefix
+    bare = other = False
     try:
         with pymongo.timeout(CONFIGURED_POLICIES_CHECK_TIMEOUT):
-            stored = adapter.has_stored_unknown_users(prefix, namespaces)
+            # A query without a match reads all rules, so there is only one if
+            # there are no unknown users
+            user = adapter.find_stored_unknown_user(prefix, namespaces)
+            if user is None:
+                return
+            other = NAMESPACE_SEPARATOR in user.removeprefix(prefix)
+            bare = not other
+            if bare:
+                # With `None`, only users with a separator count as unknown
+                other = adapter.has_stored_unknown_users(prefix, [None, *namespaces])
+            # Bare users are known if an issuer keeps its subjects bare
+            elif None not in namespaces:
+                bare = adapter.has_stored_bare_users(prefix)
     except PyMongoError as exc:
         logger.warning(
             "Could not check for stored policy rules with unknown users: %s", exc
         )
-        return
-    if stored:
-        logger.warning(
-            "Stored policy rules name users without the namespace of a "
-            "trusted issuer ('%s<namespace>|<subject>'), so they apply to "
-            "nobody, e.g., bare users stored up to FOCA 0.22: namespace "
-            "them with 'foca namespace-subjects', or set "
-            "'security.auth.issuers[].namespace: \"\"' for the issuer whose "
-            "subjects they are.",
-            prefix,
+    found = []
+    if bare:
+        found.append(
+            "users without any namespace (of a trusted or a former "
+            "issuer, for example, stored up to FOCA 0.22)"
         )
+    if other:
+        found.append(
+            "users with another namespace (of an issuer that is not "
+            "trusted, or a former one of a trusted issuer), or without "
+            "namespace, but with '|' in their subject"
+        )
+    if not found:
+        return
+    migration = access_control_config.users_migration
+    logger.warning(
+        "Stored policy rules name users without the namespace of a trusted "
+        "issuer ('%s<namespace>|<subject>'), so they apply to nobody. Found: "
+        "%s. What to do depends on whose users they are: see %s before you "
+        "change the rules or the configuration.%s",
+        prefix,
+        "; ".join(found),
+        STORED_USERS_DOCS_URL,
+        ""
+        if migration is None
+        else (
+            " If they are to be namespaced, use the app's own migration "
+            f"('{migration}'), not 'foca namespace-subjects', which rewrites "
+            "policy rules only."
+        ),
+    )
 
 
 def check_opt_in_roles(

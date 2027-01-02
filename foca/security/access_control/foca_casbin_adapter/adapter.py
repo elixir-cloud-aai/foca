@@ -879,10 +879,12 @@ class Adapter(persist.Adapter):
         }
         return self._collection.count_documents(query, limit=1) > 0
 
-    def has_stored_unknown_users(
+    def find_stored_unknown_user(
         self, prefix: str, namespaces: Iterable[str | None]
-    ) -> bool:
-        """Check whether a rule that is not configured names an unknown user.
+    ) -> str | None:
+        """Find an unknown user named by a rule that is not configured.
+
+        No index covers this query, so all rules are read if there is none.
 
         Args:
             prefix: Prefix of users in rules (`access_control.subject_prefix`).
@@ -891,15 +893,54 @@ class Adapter(persist.Adapter):
                 :py:meth:`foca.models.config.AuthConfig.get_namespaces`).
 
         Returns:
-            Whether a stored rule that is not configured has a subject (its
-            first value, where FOCA's models have users) naming a user that
-            no trusted issuer has (cf. :py:func:`unknown_user_pattern`).
-            Only the first value is checked, as the check runs on every
-            startup.
+            First subject found (with `prefix`) of a stored rule that is not
+            configured that names a user that no trusted issuer has (cf.
+            :py:func:`unknown_user_pattern`), `None` if there is none. Only
+            the first value of rules is checked, as it is the only one whose
+            users get rights under FOCA's models; users that others inherit
+            rights from (second value of `g` rules) are not looked at.
         """
         query = {
             CONFIGURED_FIELD: {"$ne": True},
             "v0": {"$regex": unknown_user_pattern(prefix, namespaces)},
+        }
+        document = self._collection.find_one(query, {"v0": 1})
+        return None if document is None else str(document["v0"])
+
+    def has_stored_unknown_users(
+        self, prefix: str, namespaces: Iterable[str | None]
+    ) -> bool:
+        """Check whether a rule that is not configured names an unknown user.
+
+        Args:
+            prefix: Prefix of users in rules (`access_control.subject_prefix`).
+            namespaces: Namespaces of the subjects of the trusted issuers (cf.
+                :py:meth:`find_stored_unknown_user`).
+
+        Returns:
+            Whether there is such a rule.
+        """
+        return self.find_stored_unknown_user(prefix, namespaces) is not None
+
+    def has_stored_bare_users(self, prefix: str) -> bool:
+        """Check whether a rule that is not configured names a user without `|`.
+
+        Such users have no namespace, whatever the trusted issuers. Bare users
+        whose subjects contain `|` don't count, as they can't be told apart
+        from users of other issuers.
+
+        Args:
+            prefix: Prefix of users in rules (`access_control.subject_prefix`).
+
+        Returns:
+            Whether a stored rule that is not configured has a subject (its
+            first value, as in :py:meth:`find_stored_unknown_user`) naming
+            such a user.
+        """
+        separator = re.escape(NAMESPACE_SEPARATOR)
+        query = {
+            CONFIGURED_FIELD: {"$ne": True},
+            "v0": {"$regex": f"^{re.escape(prefix)}[^{separator}]*$"},
         }
         return self._collection.count_documents(query, limit=1) > 0
 

@@ -1598,6 +1598,21 @@ def test_has_stored_unknown_users(
     assert adapter.has_stored_unknown_users("user:", namespaces)
 
 
+def test_has_stored_bare_users(
+    policy_collection: Collection[dict[str, Any]],
+) -> None:
+    """Only users without separator in stored rules not configured are bare."""
+    adapter = Adapter(policy_collection)
+    adapter.set_configured_policies([["g", "user:alice", "admin"]])
+    adapter.add_policy("g", "g", [f"user:{ISSUER_NAMESPACE}|a", "admin"])
+    adapter.add_policy("g", "g", ["user:auth0|123", "admin"])
+    adapter.add_policy("g", "g", ["group:a", "admin"])
+    adapter.add_policy("g", "g", ["admin", "user:bob"])
+    assert not adapter.has_stored_bare_users("user:")
+    adapter.add_policy("g", "g", ["user:bob", "admin"])
+    assert adapter.has_stored_bare_users("user:")
+
+
 class TestNamespaceUsers:
     """Tests for `Adapter.namespace_users()`."""
 

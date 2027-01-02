@@ -34,6 +34,7 @@ security:
       - [p, "*", /pets, "(GET)|(POST)"]
     policies_revision: 3
     policies_force: false
+    users_migration: python -m my_app.namespace_users
     api_swagger_ui: true
     api_serve_spec: true
     api_enabled: true
@@ -51,6 +52,10 @@ security:
 `policies_revision` and `policies_force` keep old pods from bringing back old
 rules during rolling upgrades (cf. [Configured policies in rolling
 upgrades](../deployment.md#configured-policies-in-rolling-upgrades)).
+
+`users_migration` names the app's own migration of stored users, if it has one, in the
+warning of [stored users of no trusted
+issuer](../authentication.md#stored-users-of-no-trusted-issuer).
 
 `api_enabled: false` removes the permissions API, and with it its Swagger UI and
 specification, while policies are still enforced. `api_base_path` moves it, unless
@@ -171,11 +176,14 @@ is enabled, `Foca.create_app()` checks them, and refuses to start
     - **Stored rules:** a warning is logged if a stored rule names such a
       user (for example, written via the permissions API, or stored before FOCA
       0.23.0, cf. [Migrating to
-      0.23.0](../migration-0.23.md#subjects-are-always-namespaced-by-issuer));
-      namespace them with [`foca
-      namespace-subjects`](../cli.md#namespace-subjects). This check runs
-      where stored configured rules are replaced (on startup, or with
-      [`foca sync-policies`](../cli.md#sync-policies)).
+      0.23.0](../migration-0.23.md#subjects-are-always-namespaced-by-issuer)).
+      It says whether users without any namespace, with another one, or both
+      were found; what to do depends on whose users they are (see [stored
+      users of no trusted
+      issuer](../authentication.md#stored-users-of-no-trusted-issuer)). This
+      check runs where stored configured rules are replaced (on startup, or with
+      [`foca sync-policies`](../cli.md#sync-policies)). It covers the subjects
+      of rules, that is, their first values.
 - **Opt-in roles:** the opt-in roles and their header are logged
   (`INFO`), and a warning is logged for opt-in roles that no group is
   mapped to (no user can opt in to them), and if CORS is enabled but

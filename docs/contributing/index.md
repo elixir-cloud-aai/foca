@@ -174,7 +174,9 @@ build tools with their hashes (`--require-hashes`), from
 - After changing dependencies in `pyproject.toml`, run the script, which keeps all
   pins that still fit. The job `Image constraints` fails if you forgot to.
 - `scripts/compile-image-requirements.sh --upgrade` updates all pins. Dependabot
-  updates them, too, one version and its hashes at a time.
+  updates them, too, one version and its hashes at a time. It may choose versions that
+  don't fit the oldest Python version, so that `Image constraints` fails: run the script
+  on its changes then, which replaces only the pins that don't fit.
 
 The base images are given by digest, one stage per Python version, which Dependabot
 updates, but it doesn't change the Python versions. Their system packages are
