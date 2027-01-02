@@ -49,7 +49,7 @@ def _reopen_clients(**kwargs: Any) -> None:
 
     Connected once, to Celery's worker signals, and kept alive deliberately;
     it holds the configurations weakly, so that they and their clients are
-    released with their apps (e.g., in tests that create many apps).
+    released with their apps (for example, in tests that create many apps).
 
     An error with one configuration is logged, and the others are still
     reopened, as with a handler per configuration (cf. `Signal.send`).

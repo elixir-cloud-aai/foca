@@ -17,7 +17,7 @@ security:
 ```
 
 By default, CORS is enabled for requests from any origin, without
-credentials (e.g., cookies). Bearer tokens in the `Authorization` header are
+credentials (for example, cookies). Bearer tokens in the `Authorization` header are
 not affected by `allow_credentials`. Credentials can only be allowed for
 explicitly listed origins, as allowing them for any origin would let any
 website make authenticated requests on behalf of users.

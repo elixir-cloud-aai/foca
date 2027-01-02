@@ -1,7 +1,7 @@
 """Command-line tool for admin tasks of FOCA apps.
 
-Run admin tasks once, e.g., before a deployment, rather than at the startup of each
-worker of each replica. Exit codes are 0 on success, 1 on errors of the
+Run admin tasks once, for example, before a deployment, rather than at the startup of
+each worker of each replica. Exit codes are 0 on success, 1 on errors of the
 configuration or the task, and 2 on errors of usage.
 """
 

@@ -36,7 +36,7 @@ security:
 
 `cache_ttl` is the time (in seconds) for which discovery documents, public keys
 and user info are cached. `userinfo_cache_ttl` sets another time for user info
-only (by default, that of `cache_ttl`), e.g., so that a group revocation applies
+only (by default, that of `cache_ttl`), for example, so that a group revocation applies
 sooner than the next refresh of the keys (see [caching of user
 info](../authentication.md#caching-of-user-info)).
 
@@ -56,7 +56,7 @@ identity provider, such as ID tokens, cannot be used as access tokens; to
 accept tokens of other types, list them in `token_types`, or set
 `verify_token_type: false` if the identity provider does not set the `typ`
 header of its access tokens. To accept only tokens obtained by specific
-clients (`client_id` claim, or `azp` claim if there is none), e.g., by a
+clients (`client_id` claim, or `azp` claim if there is none), for example, by a
 gateway in front of the app, list their IDs in `clients`, in addition to
 `audience` or instead of it (with `verify_audience: false`). Clients calling
 the app with client-credentials tokens of their own are listed as
@@ -67,7 +67,7 @@ tokens](../authentication.md#service-tokens)). See
 [Authentication](../authentication.md) for how tokens are validated and how to
 require them for operations.
 
-Issuers are listed as URLs, or with settings of their own, e.g., to choose
+Issuers are listed as URLs, or with settings of their own, for example, to choose
 the namespace of their subjects, which is the issuer by default, also with a
 single issuer, or to keep them bare (`namespace: ""`, an opt-out for one
 issuer whose subjects an existing deployment stored bare, to be reconsidered

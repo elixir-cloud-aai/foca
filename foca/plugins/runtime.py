@@ -19,7 +19,7 @@ in each process, i.e., after Gunicorn or Celery forked their workers, so
 that no worker inherits threads of its parent; it is closed at exit.
 
 A process serves one gateway app: every `Foca(gateway=...)` must pass the
-same settings, and `Foca(...)` without `gateway=` (e.g., in a Celery worker
+same settings, and `Foca(...)` without `gateway=` (for example, in a Celery worker
 module) leaves them alone. Hosts are built from the configuration of the
 gateway app, not of the FOCA app created last (cf. :py:func:`configure`).
 """
@@ -61,15 +61,15 @@ class GatewayApp:
     """Settings of a gateway app for its plugin host.
 
     Attributes:
-        api: API of the app, e.g., `tes` or `wes`.
+        api: API of the app, for example, `tes` or `wes`.
         validate: Payload check (cf. :py:class:`foca.plugins.PluginHost`).
         sanitize: Payload sanitation (cf. :py:class:`foca.plugins.PluginHost`).
         validate_outbound: Outbound check (cf.
             :py:class:`foca.plugins.PluginHost`).
-        name: Name of the app, for provenance (e.g., `proTES`).
+        name: Name of the app, for provenance (for example, `proTES`).
         version: Version of the app, for provenance.
         backends: Function that gets the entries of the app's backend list
-            from the FOCA configuration, e.g.,
+            from the FOCA configuration, for example,
             `lambda conf: conf.custom.tes.backends` (cf.
             :py:func:`get_backend_list`).
     """
@@ -97,7 +97,7 @@ class _Runtime:
         self.lock = threading.Lock()
 
     def forget(self) -> None:
-        """Forget the host, e.g., in a forked process (without closing it)."""
+        """Forget the host, for example, in a forked process (without closing it)."""
         self.host = None
         self.lock = threading.Lock()
 
@@ -111,7 +111,7 @@ def configure(app: GatewayApp, config: Config, *, serve: bool = False) -> None:
 
     The first `Foca(gateway=...)` of the process binds both; later instances
     must pass the same settings and keep the bound configuration, so that
-    hosts never depend on which FOCA app was created last (e.g., a Celery
+    hosts never depend on which FOCA app was created last (for example, a Celery
     worker module imported while the gateway app is created).
     `Foca.create_app()` serves only the app whose configuration is bound.
 
@@ -122,7 +122,7 @@ def configure(app: GatewayApp, config: Config, *, serve: bool = False) -> None:
 
     Raises:
         RuntimeError: Other settings are bound (one gateway app per process;
-            settings with other callables, e.g., a new `lambda`, are other
+            settings with other callables, for example, a new `lambda`, are other
             settings), or `serve` is set and the configuration of another
             FOCA app is bound (cf. :py:func:`reset`).
     """
@@ -149,7 +149,7 @@ def configure(app: GatewayApp, config: Config, *, serve: bool = False) -> None:
 
 
 def reset() -> None:
-    """Close the host of the process and forget the settings, e.g., in tests.
+    """Close the host of the process and forget the settings, for example, in tests.
 
     Raises:
         RuntimeError: Restoring the default resolver settings would change

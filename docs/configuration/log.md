@@ -65,7 +65,7 @@ fields to the records of all handlers without their own `filters`. To opt out, s
 | Field | Value |
 |-------|-------|
 | `request_id` | [Identifier of the request](server.md#request-ids), or of the Celery task |
-| `operation_id` | Operation of the request, as in the specification (or as resolved, if it has no `operationId`); empty for routes that aren't operations of APIs added via Connexion (e.g., routes added via Flask, the Swagger UI, automatic answers to `OPTIONS`) |
+| `operation_id` | Operation of the request, as in the specification (or as resolved, if it has no `operationId`); empty for routes that aren't operations of APIs added via Connexion (for example, routes added via Flask, the Swagger UI, automatic answers to `OPTIONS`) |
 | `subject` | Subject of the validated token |
 | `client` | Client of the validated token (claim `client_id` or `azp`) |
 
@@ -90,7 +90,7 @@ so use `logging.getLogger(__name__)` in tasks to have the context.
 
 With the built-in formatter `json`
 (`foca.utils.logging.JsonFormatter`), each record
-is written as one JSON object per line, e.g., for log aggregators:
+is written as one JSON object per line, for example, for log aggregators:
 
 ```yaml
 log:
@@ -121,7 +121,7 @@ bodies by default.
 
 Values that clients send are logged at `DEBUG` only, as far as FOCA knows
 them: request logs and denials of access control name the route of the
-request (the path template of the operation, e.g.,
+request (the path template of the operation, for example,
 `/ga4gh/tes/v1/tasks/{id}`, or `<unknown route>`), not its path, which may
 hold identifiers or other values in path parameters; the path is logged at
 `DEBUG`. Requests rejected by request validation are logged with their
@@ -138,19 +138,19 @@ false`, request validation exceptions are logged like other exceptions, at
 ### Deprecations
 
 Python hides `DeprecationWarning`s outside of `__main__`, so apps served by,
-e.g., Gunicorn don't show them. FOCA therefore also logs each of its
+for example, Gunicorn don't show them. FOCA therefore also logs each of its
 deprecations once per process (i.e., once per Gunicorn worker, also if the
 master process logged it before forking), at `WARNING`, on the logger
-`foca.deprecation`, e.g.:
+`foca.deprecation`, for example:
 
 ```text
 [2026-11-06 12:00:00,000: WARNING ] 'get_app_config()' is deprecated and removed in the ASGI release; use 'foca.get_config()'. [foca.deprecation]
 ```
 
-The warnings themselves are emitted as before, e.g., for tests run with
+The warnings themselves are emitted as before, for example, for tests run with
 `-W error::DeprecationWarning`, where the record is logged before the
 warning is raised. To silence the log records, raise the level of the logger,
-e.g., to `ERROR` (40):
+for example, to `ERROR` (40):
 
 ```yaml
 log:
@@ -199,7 +199,7 @@ or restored are logged, too.
 | `permission.delete` | `ptype`, `rule`, unless the rule was stored only just before |
 | `resource_role.grant` | `subject`, `subject_type`, `role`, `ptype`; for `grant_role()`, also `replacing` (the roles it replaces, as the subject held them just before) and `already_granted` |
 | `resource_role.revoke` | `subject`, `subject_type`, `role`, `ptype` |
-| `resource_role.revoke_all` | `rules` (with their prefixed subjects), `ptype`, `swept` (whether rules that grant no role were removed, e.g., invalid ones or stored copies of configured ones, or rules stored meanwhile), `part` and `parts` (the rules come in events of up to 50), `incomplete` (whether removing failed, so the rest may remain), `uncertain` (the rule being removed when that happened, which may be gone) |
+| `resource_role.revoke_all` | `rules` (with their prefixed subjects), `ptype`, `swept` (whether rules that grant no role were removed, for example, invalid ones or stored copies of configured ones, or rules stored meanwhile), `part` and `parts` (the rules come in events of up to 50), `incomplete` (whether removing failed, so the rest may remain), `uncertain` (the rule being removed when that happened, which may be gone) |
 
 Each event also has:
 
@@ -207,7 +207,7 @@ Each event also has:
 |-------|-------|
 | `action` | What was done |
 | `target` | What it was done to: the identifier of the rule, or the path of the resource |
-| `actor` | `subject` and `client` of the validated token, and the user that a service client names in the header [`auth.on_behalf_of_header`](auth.md) (`on_behalf_of`); `null` where not available, e.g., for changes outside of requests |
+| `actor` | `subject` and `client` of the validated token, and the user that a service client names in the header [`auth.on_behalf_of_header`](auth.md) (`on_behalf_of`); `null` where not available, for example, for changes outside of requests |
 | `request_id` | [Identifier of the request](server.md#request-ids) or Celery task, or `null`; with [`trust_incoming`](server.md#request-ids), it comes from the request header, so clients can choose it unless a proxy replaces it |
 
 These are in the `audit` field of the record, so that the [formatter `json`](#json-logs)

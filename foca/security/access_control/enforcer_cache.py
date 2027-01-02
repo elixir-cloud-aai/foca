@@ -1,13 +1,13 @@
 """Casbin enforcers cached per app instance.
 
 Loading all policy rules for each request makes requests slower the more
-rules are stored (e.g., with roles on many resources). Instead, each app
+rules are stored (for example, with roles on many resources). Instead, each app
 instance (i.e., each worker process) keeps one enforcer, shared by its
 threads, and checks before each use whether stored rules changed, via the
 changes recorded by the adapter (cf.
 :py:class:`foca.security.access_control.foca_casbin_adapter.adapter.PolicyChanges`).
 Changed rules are loaded again and applied to the enforcer; all rules are
-loaded again only if the changes cannot be applied, e.g., because more
+loaded again only if the changes cannot be applied, for example, because more
 changes were made since the last check than are recorded.
 """
 
@@ -430,7 +430,7 @@ class EnforcerCache:
     :py:meth:`get_enforcer`). Before each use, the version of the changes
     recorded by the adapter is read (one small read); if it changed, the
     changed rules are loaded and applied. A rule granted or revoked via the
-    adapter (e.g., via FOCA's helpers or the permissions API) thus applies
+    adapter (for example, via FOCA's helpers or the permissions API) thus applies
     from the next use of the enforcer, in any app instance.
 
     Args:

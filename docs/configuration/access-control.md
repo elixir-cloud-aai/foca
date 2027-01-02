@@ -65,7 +65,7 @@ configure an endpoint telling callers who they are (cf. [The current
 caller](../access-control.md#the-current-caller)).
 
 From FOCA 0.24.0 on, `api_refused_rules` lists policy types, roles and paths
-of rules that the permissions API refuses to create or update (`400`), e.g., so
+of rules that the permissions API refuses to create or update (`400`), for example, so
 that admins can't grant themselves access to the resources of others; by
 default, none (cf. [Refusing rules in the
 API](../access-control.md#refusing-rules-in-the-api)). Earlier versions refuse
@@ -74,12 +74,12 @@ full request paths (`*` only after `/`) and may start with `{base_path}`; the
 app refuses to start (`ValueError`) if one does but the app has no API.
 Warnings are logged for refused policy types that the model doesn't define, for
 refused paths if the model has no fields that are paths or groups paths via a
-role definition whose policy type isn't refused (e.g., `g2` of
+role definition whose policy type isn't refused (for example, `g2` of
 `default_model.conf`), and, without the API (`api_enabled: false`), for the
 setting, which then has no effect.
 
 `resource_roles_cover_custom_methods` is off by default. Set to `true`, roles on a
-resource also cover its custom methods (e.g., a role on `/tasks/1` covers
+resource also cover its custom methods (for example, a role on `/tasks/1` covers
 `POST /tasks/1:cancel`; cf. [resource-scoped
 roles](../access-control.md#resource-scoped-roles)).
 
@@ -90,9 +90,9 @@ authentication. `client_mapping` maps [service
 clients](../authentication.md#service-tokens) (`security.auth.service_clients`)
 to roles; other clients cannot be mapped. `opt_in_roles` lists roles
 (of `group_mapping`) that apply only to requests asking for them in the header
-`opt_in_header` (default: `X-Request-Roles`), e.g., for an admin mode (see
+`opt_in_header` (default: `X-Request-Roles`), for example, for an admin mode (see
 [opt-in roles](../access-control.md#opt-in-roles)); by default, there are
-none. Roles that no group is mapped to yet are allowed (e.g., in an app's
+none. Roles that no group is mapped to yet are allowed (for example, in an app's
 base config), with a warning on startup. `resource_roles` are the roles
 that the [resource ownership](../access-control.md#resource-ownership) helpers
 grant and revoke. `policies` can also be given as named rules, so that
@@ -115,18 +115,18 @@ is enabled, `Foca.create_app()` checks them, and refuses to start
 
 - **Admins:** the groups (via `group_mapping`) and service clients (via
   `client_mapping`) mapped to the role `admin` are logged (`INFO`). If none
-  is mapped to it and no rule of `policies` grants it (e.g., `[g,
+  is mapped to it and no rule of `policies` grants it (for example, `[g,
   "user:https://login.example.org/oidc/|alice", admin]`), a warning is logged, as nobody is then an admin
   via mappings or configured rules. Rules for groups (`group:<value>`)
   count only if `claim_groups` is set and group claim values are used as
   group subjects (see below). Only direct
-  grants are checked: a rule granting `admin` to a role (e.g., `[g, ops,
+  grants are checked: a rule granting `admin` to a role (for example, `[g, ops,
   admin]`) or to a service client (`client:<client ID>`) counts, whether
   or not any subject can get that role or is that client. Roles
-  granted via stored policy rules (e.g., via the permissions API) are not
+  granted via stored policy rules (for example, via the permissions API) are not
   checked, and still apply. With `require_admin: true`, the app refuses to
   start (`ValueError`) instead, before anything is stored; set it if the
-  app needs admins, e.g., to manage resources of others. It defaults to
+  app needs admins, for example, to manage resources of others. It defaults to
   `false` and requires `enabled: true`.
 - **Model:** `model` is a path, or `foca:<file>` for a model that FOCA ships:
   `default_model.conf`, `resource_role_model.conf` or, for admins with only granted
@@ -152,29 +152,29 @@ is enabled, `Foca.create_app()` checks them, and refuses to start
   groups](../access-control.md#granting-roles-to-groups) don't apply, and
   the resource ownership helpers refuse to grant them. This is logged as a
   warning if a rule has a group as its subject, in `policies` or stored
-  (e.g., written via the permissions API), otherwise at `INFO`, as apps that
+  (for example, written via the permissions API), otherwise at `INFO`, as apps that
   only map groups to roles lose nothing. Set `keep_group_subjects: true` if
   the app grants roles to groups.
 - **Users:** users are named in rules with the namespace of their issuer
   (`user:<namespace>|<subject>`, cf. [several trusted
   issuers](../authentication.md#several-trusted-issuers)). Users without
   namespace are fine only if an issuer keeps its subjects bare (`namespace:
-  ""`). Rules naming a user that no trusted issuer has, e.g., without
+  ""`). Rules naming a user that no trusted issuer has, for example, without
   namespace (`user:alice`), apply to nobody, so that a missed migration
-  (e.g., of admins) would go unnoticed.
+  (for example, of admins) would go unnoticed.
     - **Configured rules:** the app refuses to start if a rule of `policies`
       names such a user. The error names the rules (by name for [named
       rules](../access-control.md#configuring-policies), otherwise by
-      position), but not the users. Name the users with namespace (e.g.,
+      position), but not the users. Name the users with namespace (for example,
       `user:https://login.example.org/oidc/|alice`), or keep the subjects
       of the issuer bare.
     - **Custom models:** with a `model` that is neither one that FOCA ships
       (`foca:<file>`) nor a copy of one (compared without whitespace and
       comments), configured rules naming such users are only warned about,
-      as the model may match users in other ways (e.g., `user:*` with
+      as the model may match users in other ways (for example, `user:*` with
       `keyMatch`).
     - **Stored rules:** a warning is logged if a stored rule names such a
-      user (e.g., written via the permissions API, or stored before FOCA
+      user (for example, written via the permissions API, or stored before FOCA
       0.23.0, cf. [Migrating to
       0.23.0](../migration-0.23.md#subjects-are-always-namespaced-by-issuer)).
       It says whether users without any namespace, with another one, or both
@@ -189,7 +189,7 @@ is enabled, `Foca.create_app()` checks them, and refuses to start
   mapped to (no user can opt in to them), and if CORS is enabled but
   doesn't allow the header. This also runs without access control, as
   gateway plugins use the roles, too. Opt-in settings under which roles
-  could apply without opt-in (e.g., rules granting them) already fail
+  could apply without opt-in (for example, rules granting them) already fail
   validation of the configuration (see [opt-in
   roles](../access-control.md#opt-in-roles)).
 - `keep_group_subjects` without `group_mapping` (no effect) and several

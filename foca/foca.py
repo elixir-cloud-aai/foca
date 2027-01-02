@@ -73,7 +73,7 @@ class Foca:
                 of the first file. Cf. :py:class:`foca.models.config.Config`
                 for required file structure.
             custom_config_model: Path to model to be used for custom config
-                parameter validation, supplied in "dot notation", e.g.,
+                parameter validation, supplied in "dot notation", for example,
                 ``myapp.config.models.CustomConfig`, where ``CustomConfig``
                 is the actual importable name of a `pydantic` model for
                 your custom configuration, deriving from ``BaseModel``.
@@ -83,7 +83,7 @@ class Foca:
                 that default values are supplied for each config
                 parameters, so as to make it easier for others to
                 write/modify their app configuration.
-            gateway: Settings of a gateway app (e.g., proTES) for its plugin
+            gateway: Settings of a gateway app (for example, proTES) for its plugin
                 host (cf. :py:mod:`foca.plugins.runtime`); configurations
                 with keys of earlier middleware stacks are then refused.
                 A process serves one gateway app: all instances with
@@ -106,7 +106,7 @@ class Foca:
                 directory if no file was passed. Apps can use it to resolve
                 paths in their custom configuration the same way.
             custom_config_model: Path to model to be used for custom config
-                parameter validation, supplied in "dot notation", e.g.,
+                parameter validation, supplied in "dot notation", for example,
                 ``myapp.config.models.CustomConfig`, where ``CustomConfig``
                 is the actual importable name of a `pydantic` model for
                 your custom configuration, deriving from ``BaseModel``.
@@ -307,15 +307,15 @@ class Foca:
         self.conf.security.access_control.sync_policies_on_startup = False
 
     def use_config(self) -> None:
-        """Use the configuration without creating an app, e.g., in scripts.
+        """Use the configuration without creating an app, for example, in scripts.
 
         Outside app contexts, :py:func:`foca.get_config` then returns this
         configuration, and :py:func:`foca.get_collection` its collections,
         including that of the stored policy rules if access control is
         enabled; neither an app nor an app context is needed. The databases
         are registered without creating indexes, and nothing else of the
-        startup of apps runs (e.g., no policies are synced), so nothing is
-        written to the database. What only apps register (e.g., the enforcer
+        startup of apps runs (for example, no policies are synced), so nothing is
+        written to the database. What only apps register (for example, the enforcer
         of access control) isn't available: scripts that need it create the
         app, with :py:meth:`foca.Foca.disable_startup_writes` if they must not
         write.

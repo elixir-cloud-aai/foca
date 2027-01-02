@@ -15,7 +15,7 @@ class NotAccepted(Exception):
     """The backend certainly did not accept the request; for apps' clients.
 
     Attributes:
-        reason: Reason code, e.g., `connect_error`, `tls_error`,
+        reason: Reason code, for example, `connect_error`, `tls_error`,
             `not_public`, `no_credentials` or `http_<status>` (4xx, 3xx).
     """
 
@@ -38,7 +38,7 @@ class NotAccepted(Exception):
 class OutcomeUnknown(NotAccepted):
     """The backend may have accepted the request; for apps' clients.
 
-    Raised, e.g., on read timeouts, lost connections after sending, and
+    Raised, for example, on read timeouts, lost connections after sending, and
     `5xx` statuses (reasons `read_timeout`, `connection_lost`,
     `http_<status>`); no other backend is then tried.
     """

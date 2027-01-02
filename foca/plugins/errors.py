@@ -20,7 +20,7 @@ class GatewayError(Exception):
             :py:func:`foca.utils.misc.redact_urls`).
         problem_type: URI of the problem type.
         run: Run of the request (:py:class:`foca.plugins.engine.PipelineRun`),
-            e.g., for provenance; `None` before it started.
+            for example, for provenance; `None` before it started.
     """
 
     code = 500
@@ -125,7 +125,7 @@ class InvalidSelection(GatewayError):
             detail: Description of the problem, for the client.
             slug: Last part of the problem type: `invalid-pipeline`,
                 `invalid-backends` or `reserved-tag`.
-            run: Run of the request, if started (e.g., a choice of
+            run: Run of the request, if started (for example, a choice of
                 backends refused by `route()`).
         """
         self.slug = slug

@@ -1,7 +1,7 @@
 """Key-value store of plugins (`ctx.store`).
 
 Plugins keep small data across requests, processes and replicas in a
-store: e.g., caches of lookups and counters for budgets of third-party
+store: for example, caches of lookups and counters for budgets of third-party
 APIs. Each distribution of plugins has a namespace of its own (FOCA's
 built-in plugins: `foca`), so plugins cannot read the data of other
 distributions.
@@ -87,7 +87,7 @@ MAX_KEY_LENGTH = 256
 STORE_ENTRY_OVERHEAD = 64
 """Bytes that each entry counts towards the size of its namespace, besides
 its key and value (UTF-8; counters: 8 bytes), for the space that an entry
-takes beyond them (e.g., its expiry and identifier)."""
+takes beyond them (for example, its expiry and identifier)."""
 
 _COUNTER_SIZE = 8
 
@@ -104,7 +104,7 @@ _SEPARATOR = "\x1f"
 
 
 class StoreError(PluginError):
-    """The store failed, e.g., the database is unreachable or too slow.
+    """The store failed, for example, the database is unreachable or too slow.
 
     Raised by `ctx.store`; like any other exception of a hook, it fails the
     alternative.
@@ -182,7 +182,7 @@ class StoreBackend(Protocol):
     shared: bool
 
     def setup(self) -> None:
-        """Prepare the backend, e.g., create indexes, at startup."""
+        """Prepare the backend, for example, create indexes, at startup."""
 
     def cap_expiry(self, ns: str, expires_at: datetime, timeout: float) -> None:
         """Cut the expiry of a namespace's entries that expire later.
@@ -289,7 +289,7 @@ class StoreBackend(Protocol):
 def _counter_conflict() -> StoreError:
     """Build the error for increments of values that are no counters.
 
-    The message leaves out the key, which may hold personal data (e.g., a
+    The message leaves out the key, which may hold personal data (for example, a
     user identifier), as errors of plugins are logged.
 
     Returns:
@@ -603,7 +603,7 @@ class MongoStoreBackend:
     its first write to it, every `_RECOUNT_INTERVAL` seconds, and when a
     write does not fit, at most every `_RECOUNT_RETRY_INTERVAL` seconds,
     retrying the write then. Counts take at most half the time left for
-    the write; if one fails (e.g., a large namespace and a short step
+    the write; if one fails (for example, a large namespace and a short step
     timeout), the write goes on with the size kept so far (the failure is
     logged), and a thread of the process counts the namespace again in the
     background, within `_BACKGROUND_TIMEOUT` seconds, so that the size
@@ -1266,8 +1266,8 @@ class Store:
         Args:
             settings: Settings of the plugin's store.
             deadline: `time.monotonic()` value by which calls must end;
-                none if `None` (e.g., in tests).
-            clock: Function returning the current time (UTC), e.g., for
+                none if `None` (for example, in tests).
+            clock: Function returning the current time (UTC), for example, for
                 tests.
         """
         self._settings = settings
@@ -1286,7 +1286,7 @@ class Store:
         `ttl` of :py:meth:`set` and :py:meth:`increment`, and the time to
         live of entries without one, for the entries this plugin writes
         (other plugins of the distribution may have another). Read-only;
-        e.g., for plugins that count over a window of their own, which
+        for example, for plugins that count over a window of their own, which
         must not be longer.
 
         Returns:
@@ -1366,7 +1366,7 @@ class Store:
 
         Args:
             key: Key.
-            value: JSON data (I-JSON: e.g., integers up to 2^53 - 1); at
+            value: JSON data (I-JSON: for example, integers up to 2^53 - 1); at
                 most `max_entry_size` bytes as compact JSON. Mappings need
                 string keys; tuples are stored as lists.
             ttl: Time to live, in seconds; at most the operator's
@@ -1439,10 +1439,10 @@ class Store:
         ttl: float | None = None,
         limit: int | None = None,
     ) -> int | None:
-        """Increment a counter atomically, e.g., for budgets.
+        """Increment a counter atomically, for example, for budgets.
 
         A counter that is absent or expired starts at 0 and gets the time to
-        live; later increments keep its expiry (a fixed window, e.g., "per
+        live; later increments keep its expiry (a fixed window, for example, "per
         day" with `ttl=86400`).
 
         Args:
@@ -1489,7 +1489,7 @@ class Store:
         ctx.principal.subject)` for per-user counters. The key is a hash of
         the namespace and the parts. With the operator's secret
         (`plugins.defaults.store.key_secret`), it is an HMAC-SHA256, so that
-        nobody without the secret (e.g., with access to the database or a
+        nobody without the secret (for example, with access to the database or a
         backup) can recompute it from a guessed identifier; without, it is
         a plain SHA-256, which only pseudonymizes the parts (identifiers
         can be guessed and hashed again). Either way, the entries remain
@@ -1498,7 +1498,7 @@ class Store:
         most `max_ttl`).
 
         Args:
-            parts: Parts, e.g., a purpose and an identifier.
+            parts: Parts, for example, a purpose and an identifier.
 
         Returns:
             Key: `hk:` and the hexadecimal HMAC with the operator's

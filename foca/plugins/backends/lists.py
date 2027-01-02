@@ -45,7 +45,7 @@ class BackendList:
 
     Attributes:
         entries: Entries, in order.
-        api: API of the backends, e.g., `tes`.
+        api: API of the backends, for example, `tes`.
         public_url: Public URL of the gateway, normalized, if known:
             backends at or below it are never candidates.
     """
@@ -62,12 +62,12 @@ class BackendList:
         Args:
             entries: Entries, in order, as models or mappings (validated by
                 :py:class:`BackendListConfig`).
-            api: API of the backends, e.g., `tes`.
-            public_url: Public URL of the gateway (e.g.,
+            api: API of the backends, for example, `tes`.
+            public_url: Public URL of the gateway (for example,
                 `server.public_url`).
 
         Raises:
-            TypeError: The entries are not ordered (e.g., a set).
+            TypeError: The entries are not ordered (for example, a set).
             ValueError: The API has no backend type, an entry of a backend
                 has the type of another API, or two entries have the same
                 identifier.
@@ -96,7 +96,7 @@ class BackendList:
         Such backends are never candidates (cf. :py:meth:`expand`).
         Schemes are ignored: URLs of the same host, effective port and path
         are the gateway's, and so are those with the default port of their
-        scheme if the gateway's URL has the default port of its own (e.g.,
+        scheme if the gateway's URL has the default port of its own (for example,
         `http://host` for `https://host`).
 
         Args:
@@ -134,7 +134,7 @@ class BackendList:
             refresh: Whether to read the registries now (rate-limited).
             snapshots: Mapping that gets the time of the registry read that
                 the candidates of each registry entry come from (cf.
-                :py:meth:`snapshots`), e.g., for provenance.
+                :py:meth:`snapshots`), for example, for provenance.
 
         Returns:
             Candidates.
@@ -189,7 +189,7 @@ class BackendList:
 
         Returns:
             RFC 3339 UTC time of the last good read (`None` before it), by
-            registry entry identifier, e.g., for provenance.
+            registry entry identifier, for example, for provenance.
         """
         return {
             entry.id: get_cache(entry, self.api).read_at
@@ -198,7 +198,7 @@ class BackendList:
         }
 
     def entry_for(self, backend: Backend) -> ServiceEntry | RegistryEntry:
-        """Get the entry behind a candidate, e.g., for its credentials.
+        """Get the entry behind a candidate, for example, for its credentials.
 
         Args:
             backend: Candidate (cf. :py:meth:`expand`).
@@ -217,7 +217,7 @@ class BackendList:
         raise KeyError(f"No backend entry for {backend.id!r}")
 
     def find(self, url: str, refresh: bool = True) -> Backend | None:
-        """Look a backend up by URL, e.g., in another process than routing.
+        """Look a backend up by URL, for example, in another process than routing.
 
         Args:
             url: Base URL of the backend (normalized here).
@@ -247,7 +247,7 @@ class BackendList:
         return any(isinstance(entry, RegistryEntry) for entry in self.entries)
 
     def describe(self) -> list[dict[str, Any]]:
-        """Describe the candidates for clients, e.g., in the service info.
+        """Describe the candidates for clients, for example, in the service info.
 
         Returns:
             Identifier, URL, source, group and labels of each candidate,

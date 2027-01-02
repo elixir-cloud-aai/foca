@@ -109,12 +109,12 @@ development only. In production, run the app with a WSGI server such as
 Gunicorn (see [running in production](deployment.md#running-in-production)).
 
 Images are published for each supported Python version (3.11 to 3.15).
-Images of releases are tagged with the FOCA and Python versions (e.g.,
-`{{ version }}-py3.12`); the FOCA version alone (e.g., `{{ version }}`) tags
+Images of releases are tagged with the FOCA and Python versions (for example,
+`{{ version }}-py3.12`); the FOCA version alone (for example, `{{ version }}`) tags
 the image of the default Python version, currently 3.13, and `latest` that
 of the highest stable release (not an alpha, beta or release candidate).
 Images built from the `dev` branch are tagged with their date and the
-Python version (e.g., `20261019-py3.13`).
+Python version (for example, `20261019-py3.13`).
 
 The default Python version is the newest one in its security-fix phase (cf.
 the [status of Python versions](https://devguide.python.org/versions/));
@@ -132,14 +132,14 @@ images built on FOCA's image inherit them.
 
 The image contains no build tools and runs as non-root user `foca` (UID
 `1000`, group `0`); `/app` and the home directory are writable by group `0`,
-so that the image also runs under arbitrary user IDs (e.g., on OpenShift).
+so that the image also runs under arbitrary user IDs (for example, on OpenShift).
 To install system or Python packages in derived images, switch to `root` and
 back.
 
 ### Installing Python packages
 
 From FOCA 0.20.0 on, the image has no pip: pip vendors copies of other
-packages (e.g., urllib3, msgpack and setuptools), which image scans report,
+packages (for example, urllib3, msgpack and setuptools), which image scans report,
 in every image built on FOCA, although only pip uses them, and only at build
 time. Install Python packages with [uv](https://docs.astral.sh/uv/) instead,
 from a stage of its own that is pinned by digest, and mount it into the
@@ -162,7 +162,7 @@ COPY ./ /app
 - `--system` installs into the image's Python (`/usr/local`), where FOCA
   is, not into a virtual environment.
 - `--require-hashes` installs only packages whose hashes are in
-  `requirements.txt` (e.g., exported from a lock file with `uv export` or
+  `requirements.txt` (for example, exported from a lock file with `uv export` or
   written by `uv pip compile --generate-hashes`), `--only-binary :all:`
   only wheels, so that nothing is built.
 - `--no-deps` installs nothing that is not listed, so `requirements.txt`
@@ -198,7 +198,7 @@ This also applies to images that add [plugins](plugins.md) to an app's
 image: list the plugin distributions and their dependencies that the app's
 image doesn't have, with their hashes, and install them as above.
 
-Build stages may use pip, e.g., in a virtual environment (`python -m venv`,
+Build stages may use pip, for example, in a virtual environment (`python -m venv`,
 which installs the pip that the image's Python bundles), as long as the
 final stage doesn't. On Python 3.11 and 3.12, the bundled pip is old and has
 known vulnerabilities, so upgrade it first (`pip install --upgrade

@@ -1,13 +1,13 @@
 """Engine that runs the plugin pipelines of gateway requests.
 
 Apps create one :py:class:`PluginHost` per process, at startup, and one
-:py:class:`PipelineRun` per gateway request (e.g., `POST /tasks`), after
+:py:class:`PipelineRun` per gateway request (for example, `POST /tasks`), after
 authentication, validation, access control and their own sanitation:
 
 ```python
 host = PluginHost.from_config(get_config(), api="tes", validate=check_task)
 
-run = host.start(inbound, principal)          # e.g., from foca.plugins.adapter
+run = host.start(inbound, principal)          # for example, from foca.plugins.adapter
 inbound = run.request()                       # phase `request`
 candidates = run.route(backends)              # phase `route`
 for attempt in run.attempts(candidates):      # phase `forward`, per backend
@@ -20,7 +20,7 @@ for attempt in run.attempts(candidates):      # phase `forward`, per backend
     break
 if run.final_reason == "outcome_unknown":     # a backend may have it
     ...
-record = run.provenance()                     # e.g., with ProvenanceStore
+record = run.provenance()                     # for example, with ProvenanceStore
 ```
 
 Semantics:
@@ -28,7 +28,7 @@ Semantics:
 - Each alternative of a step works on a copy of its input, which is kept
   only if the alternative succeeds; otherwise the next alternative runs on
   the unchanged input.
-- `NotApplicable`, other exceptions, timeouts and invalid output (e.g., a
+- `NotApplicable`, other exceptions, timeouts and invalid output (for example, a
   payload that the app's `validate` rejects) make the engine try the next
   alternative; `Rejected` stops the request at once.
 - When all alternatives of a step failed, the request fails
@@ -264,7 +264,7 @@ def _store_namespace(plugin: LoadedPlugin) -> str:
     Returns:
         `foca` for built-in plugins; otherwise the normalized name of the
         plugin's distribution (PEP 503), shared by all plugins of the
-        distribution; without known distribution (e.g., in tests),
+        distribution; without known distribution (for example, in tests),
         `plugin:` and the plugin identifier, which no distribution name
         can be.
     """
@@ -489,7 +489,7 @@ class PluginHost:
 
     Attributes:
         conf: Plugin configuration.
-        api: API of the app, e.g., `tes`.
+        api: API of the app, for example, `tes`.
         plugins: Loaded plugins, by identifier.
         public_url: Public URL of the gateway, normalized, if known.
         gateway_id: Name of the gateway in `Via` headers, if known.
@@ -524,37 +524,37 @@ class PluginHost:
 
         Args:
             conf: Plugin configuration.
-            api: API of the app (e.g., `tes`, `wes`), which plugins must
+            api: API of the app (for example, `tes`, `wes`), which plugins must
                 support.
             validate: Function that checks the payload of an inbound request
-                (e.g., against the app's model), raising an exception if it
+                (for example, against the app's model), raising an exception if it
                 is invalid; called after each successful `request` hook. If
                 it raises, the hook's output counts as invalid, and the next
                 alternative is tried.
             sanitize: Function that returns the payload of an inbound
-                request after the app's sanitation (e.g., removing
+                request after the app's sanitation (for example, removing
                 credentials from URLs); called after each successful
-                `request` hook, before `validate`. Its exceptions (e.g., a
+                `request` hook, before `validate`. Its exceptions (for example, a
                 `413` for too much inline content) stop the request and
                 reach the caller unchanged.
             validate_outbound: Function that checks the outbound request of
-                an attempt after the `forward` phase (e.g., that the app can
+                an attempt after the `forward` phase (for example, that the app can
                 serialize its payload), raising an exception if it is
                 invalid; the attempt then counts as not accepted (reason
                 `invalid_outbound`), and the next backend is tried.
-            public_url: Public URL of the gateway, normalized (e.g.,
+            public_url: Public URL of the gateway, normalized (for example,
                 `server.public_url`).
-            plugins: Loaded plugins, e.g., for tests (cf.
+            plugins: Loaded plugins, for example, for tests (cf.
                 :py:mod:`foca.plugins.testing`); by default, the plugins of
                 the allowlist are loaded from their entry points.
-            app_info: Name and version of the app, for provenance (e.g.,
+            app_info: Name and version of the app, for provenance (for example,
                 `{"name": "proTES", "version": "0.4.0"}`).
             http_client: Factory of the `ctx.http` clients of calls, called
                 with the keyword arguments of
-                :py:class:`foca.utils.http.GuardedClient` (e.g., a fake for
+                :py:class:`foca.utils.http.GuardedClient` (for example, a fake for
                 tests, cf. :py:class:`foca.plugins.testing.FakeHttp`).
             store_backend: Backend of the plugins' stores (`ctx.store`),
-                e.g., :py:class:`foca.plugins.store.MongoStoreBackend`; by
+                for example, :py:class:`foca.plugins.store.MongoStoreBackend`; by
                 default, each process keeps the entries in memory. Plugins
                 whose store is turned off (`store.enabled`) keep theirs in
                 memory anyway.
@@ -719,7 +719,7 @@ class PluginHost:
         return self._stores[plugin_id]
 
     def store(self, plugin_id: str, deadline: float | None = None) -> Store:
-        """Get the store of a loaded plugin, e.g., for tests and maintenance.
+        """Get the store of a loaded plugin, for example, for tests and maintenance.
 
         Args:
             plugin_id: Identifier of the plugin.
@@ -791,7 +791,7 @@ class PluginHost:
 
         Database errors are logged, not raised, so that the app starts
         anyway (cf. `_store_setup_log`): if the indexes cannot be created
-        (e.g., the database is down, an index conflicts with an existing
+        (for example, the database is down, an index conflicts with an existing
         one, or the database user may not create indexes), writes create
         them first; capping is tried anyway, and fails per namespace, within
         one deadline for all (`_STORE_SETUP_TIMEOUT`).
@@ -986,7 +986,7 @@ class PluginHost:
             LoopDetected: The request already passed this gateway.
             foca.plugins.selection.InvalidSelection: The tags are not a
                 mapping, or the client's choices are invalid or not allowed
-                (`400`), e.g., as the caller is not authenticated.
+                (`400`), for example, as the caller is not authenticated.
             TypeError: `tags` is not given for an API other than those of
                 :py:data:`PAYLOAD_TAG_APIS`.
         """
@@ -1033,7 +1033,7 @@ class PluginHost:
 
         Raises:
             foca.plugins.selection.InvalidSelection: The choice is invalid
-                or not allowed, e.g., as the caller is not authenticated
+                or not allowed, for example, as the caller is not authenticated
                 (whether choices are enabled at all is checked when the tags
                 are read, cf. :py:meth:`start`).
                 Plugins that are unknown, not installed, disabled, not
@@ -1217,7 +1217,7 @@ class PluginHost:
             snapshot: Snapshot of the request (cf.
                 :py:meth:`PipelineRun.forward_snapshot`).
             backend: Backend of the stage.
-            payload: Payload of the stage, e.g., the task.
+            payload: Payload of the stage, for example, the task.
             stage: Name and number of the stage.
             method: HTTP method; defaults to the request's.
             path: Path below the backend's URL; defaults to the request's.
@@ -1277,7 +1277,7 @@ class PluginHost:
             snapshot: Snapshot of the request (cf.
                 :py:meth:`PipelineRun.forward_snapshot`).
             backend: Backend of the stage.
-            payload: Payload of the stage, e.g., the task.
+            payload: Payload of the stage, for example, the task.
             stage: Name and number of the stage.
             method: HTTP method; defaults to the request's.
             path: Path below the backend's URL; defaults to the request's.
@@ -1544,7 +1544,7 @@ class PluginHost:
         return self._executor.call(function, timeout)
 
     def close(self) -> None:
-        """Close the plugins and stop the thread pool, e.g., at shutdown."""
+        """Close the plugins and stop the thread pool, for example, at shutdown."""
         close_plugins(self.plugins.values())
         self._executor.shutdown()
 
@@ -1674,7 +1674,7 @@ class Attempt:
         reason is in `plugins.defaults.refusal_retry_reasons`.
 
         Args:
-            reason: Reason code, e.g., `connect_error`, `tls_error`,
+            reason: Reason code, for example, `connect_error`, `tls_error`,
                 `http_403` or `no_credentials`.
         """
         self._report("not_accepted", reason, None)
@@ -1683,10 +1683,10 @@ class Attempt:
         """Report that the backend may have accepted the request.
 
         The engine then tries no other backend, so that the request is not
-        executed twice (e.g., after a read timeout or a `5xx` status).
+        executed twice (for example, after a read timeout or a `5xx` status).
 
         Args:
-            reason: Reason code, e.g., `read_timeout` or `http_502`.
+            reason: Reason code, for example, `read_timeout` or `http_502`.
         """
         self._report("unknown", reason, None)
 
@@ -1803,7 +1803,7 @@ class PipelineRun:
             selection: Client's choices, from the reserved tags.
             task_id: Identifier of the gateway's resource, if known.
             stage: Later stage that the run is for, if any.
-            states: States of the plugins to start with (copied), e.g.,
+            states: States of the plugins to start with (copied), for example,
                 from a snapshot; none by default.
         """
         self.host = host
@@ -1972,8 +1972,8 @@ class PipelineRun:
                 caller's token, the states exceed
                 :py:data:`foca.plugins.stages.MAX_SNAPSHOT_STATES_SIZE`
                 bytes, the snapshot holds the caller's token elsewhere
-                (e.g., in parameters), or parameters of a step change in
-                JSON (e.g., secrets, which JSON masks, or excluded fields);
+                (for example, in parameters), or parameters of a step change in
+                JSON (for example, secrets, which JSON masks, or excluded fields);
                 messages name the plugin, never the token.
         """
         if self._accepted_states is None:
@@ -2202,7 +2202,7 @@ class PipelineRun:
                 from, by registry entry, for provenance (cf. `snapshots` of
                 :py:meth:`foca.plugins.backends.BackendList.expand`).
             known: Other backends of the app for the request's API, which it
-                left out of `candidates` (e.g., as they can't run the
+                left out of `candidates` (for example, as they can't run the
                 request), so that choosing them isn't refused as unknown.
 
         Returns:
@@ -2267,7 +2267,7 @@ class PipelineRun:
         """Run the `forward` phase for each candidate, until one accepts.
 
         Args:
-            candidates: Candidates, in order (e.g., from `route()`).
+            candidates: Candidates, in order (for example, from `route()`).
             build: Function building the outbound request for a backend
                 (cf. :py:func:`default_outbound`).
 

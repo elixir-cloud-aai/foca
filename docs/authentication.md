@@ -45,12 +45,12 @@ Requests to operations requiring a token are rejected with `401
 Unauthorized` if they carry no valid token, with a `WWW-Authenticate: Bearer`
 challenge (with `error="invalid_token"` if the token is invalid, cf.
 [Headers](configuration/exceptions.md#headers)). With `disable_auth: true` in a
-specification's config, its security requirements are removed, e.g., for
+specification's config, its security requirements are removed, for example, for
 local development.
 
 ### Tokens are checked before bodies are read
 
-Connexion reads and parses the body of every request (e.g., as JSON or form
+Connexion reads and parses the body of every request (for example, as JSON or form
 data) before it checks the request's token. So that anonymous clients can't
 make the app read, parse or validate bodies, FOCA checks bearer tokens
 before the body is read, on every operation whose effective security
@@ -69,18 +69,18 @@ before:
 
 - operations with optional tokens (an empty alternative, see below) or
   without security requirements;
-- operations with other schemes in any alternative, e.g., API keys, Basic
+- operations with other schemes in any alternative, for example, API keys, Basic
   authentication, OAuth 2.0 schemes, or bearer schemes validated by another
   function (also wrappers of `validate_token`).
 
 Their bodies are limited by the [body
 size](configuration/server.md#request-body-size) only. `OPTIONS` requests
-that Flask answers by itself (e.g., CORS preflight requests) aren't checked,
+that Flask answers by itself (for example, CORS preflight requests) aren't checked,
 as they don't reach the operation, and neither are routes that aren't
-operations (e.g., the served specification, the Swagger UI, or routes the
+operations (for example, the served specification, the Swagger UI, or routes the
 app adds), also if an operation's path template matches them. Tokens are
 validated with the function that Connexion resolved for the scheme when the
-API was added, so replacing `validate_token` while adding it (e.g., in tests)
+API was added, so replacing `validate_token` while adding it (for example, in tests)
 applies to this check, too.
 
 ## Optional tokens
@@ -99,7 +99,7 @@ paths:
 
 List the bearer scheme first: Connexion stops at the first requirement that is
 met, and the empty one always is, so a token listed after it isn't even
-validated. By default, a request with an invalid token (e.g., an expired one)
+validated. By default, a request with an invalid token (for example, an expired one)
 is handled as anonymous on such operations. The client isn't told that its
 token failed, and sees a public view that looks like missing data. With
 `reject_invalid_tokens`, these requests are answered with `401 Unauthorized`
@@ -118,7 +118,7 @@ With this option:
   scheme, stay anonymous.
 - It applies to operations with an empty security requirement and a scheme that
   names `foca.security.auth.validate_token` in `x-bearerInfoFunc`, whichever
-  order they have. Operations with other schemes (e.g., API keys, or your own
+  order they have. Operations with other schemes (for example, API keys, or your own
   validation function) don't change, as FOCA can't judge their tokens, nor do
   operations that require a token or are public (`security: []`). This includes
   functions that wrap `validate_token`. For operations with optional
@@ -127,12 +127,12 @@ With this option:
   `x-tokenInfoFunc`, even `validate_token`, as it's not used as a bearer scheme
   there. Reject invalid tokens in your own function, or use a scheme of type
   `http` and scheme `bearer` that names `validate_token` in `x-bearerInfoFunc`.
-  Functions set otherwise (e.g., via Connexion's `BEARERINFO_FUNC`) get no
+  Functions set otherwise (for example, via Connexion's `BEARERINFO_FUNC`) get no
   warning.
 - It only rejects: it never identifies a caller. If the empty requirement comes
   first, a valid token still leaves the request anonymous, so list the bearer
   scheme first.
-- If a token can't be validated for reasons other than the token itself (e.g.,
+- If a token can't be validated for reasons other than the token itself (for example,
   the identity provider is not available), the request stays anonymous, so that
   public operations keep working, and an `INFO` message is logged. Clients with
   such a token get the public view, as their token may well be valid.
@@ -153,7 +153,7 @@ With this option:
    are rejected without contacting the issuer.
 3. The issuer's [discovery document](https://openid.net/specs/openid-connect-discovery-1_0.html)
    and public keys (JWK set) are fetched and cached (`cache_ttl`). If a token
-   was signed with an unknown key (e.g., after key rotation), the keys are
+   was signed with an unknown key (for example, after key rotation), the keys are
    fetched again, at most every 30 seconds. Failed requests to an identity
    provider (and invalid JWK sets) are not repeated for every request either.
 4. The token's signature is verified locally with the issuer's public key,
@@ -222,12 +222,12 @@ Different issuers may issue the same subject to different users. The
 subjects used for [access
 control](access-control.md#identity-and-group-claims) are therefore
 namespaced by issuer, as `<namespace>|<subject>`: by default, the namespace
-is the issuer (e.g., `https://login.example.org/oidc/|alice`, in rules
+is the issuer (for example, `https://login.example.org/oidc/|alice`, in rules
 `user:https://login.example.org/oidc/|alice`). This applies with a single
 trusted issuer, too, so that trusting another issuer later changes no stored
 subject (up to FOCA 0.22, they were bare; see [Migrating to
 0.23.0](migration-0.23.md#subjects-are-always-namespaced-by-issuer)). Set the
-`namespace` of an issuer to choose a shorter one (e.g., `ls`, for
+`namespace` of an issuer to choose a shorter one (for example, `ls`, for
 `ls|alice`), or set it to `""` to keep the subjects of that issuer bare, so
 that an app that stored them bare before can upgrade without moving data
 (cf. [`security.auth`](configuration/auth.md)). Keeping subjects bare is an
@@ -243,8 +243,8 @@ such users are not identified (`401` on enforced operations, and
 characters; namespaced subjects that don't fit into policy rules (1024
 characters, with `user:`) are denied, as long subjects are without
 namespaces. Tokens of untrusted issuers are
-rejected anyway. Proxies that merge slashes in paths (e.g., nginx's
-`merge_slashes`) change subjects namespaced by issuer URLs in paths (e.g.,
+rejected anyway. Proxies that merge slashes in paths (for example, nginx's
+`merge_slashes`) change subjects namespaced by issuer URLs in paths (for example,
 of the [endpoints for managing
 roles](access-control.md#endpoints-for-managing-roles)): set namespaces
 without slashes then.
@@ -252,9 +252,9 @@ without slashes then.
 `get_current_subject()` returns the namespaced subject, and
 `get_on_behalf_of_user()` namespaces users named by a service client with
 the issuer of the service client. Name users of an issuer in rules, and when
-granting them roles (e.g., via `add_resource_role()`), in the same form,
-e.g., with `namespace_subject()` (in `foca.security.auth`). Other claims,
-e.g., group claim values (cf. [access
+granting them roles (for example, via `add_resource_role()`), in the same form,
+for example, with `namespace_subject()` (in `foca.security.auth`). Other claims,
+for example, group claim values (cf. [access
 control](access-control.md#identity-and-group-claims)) and client IDs
 (`clients`), are not namespaced: make sure that the issuers cannot issue the
 same values to different users or clients, or check the `iss` claim in your
@@ -264,7 +264,7 @@ claims of the token are not namespaced either.
 !!! tip "Trusting another issuer"
     As subjects are namespaced with a single trusted issuer, too, trusting
     another one changes no stored subject. An issuer that keeps its subjects
-    bare (`namespace: ""`, e.g., as the app stored them up to FOCA 0.22)
+    bare (`namespace: ""`, for example, as the app stored them up to FOCA 0.22)
     may keep doing so next to issuers whose subjects are namespaced. Users of
     that issuer whose subjects contain `|` are then no longer identified;
     check for such subjects first:
@@ -281,7 +281,7 @@ claims of the token are not namespaced either.
     To namespace the bare subjects instead, rewrite them as described in
     [Migrating to
     0.23.0](migration-0.23.md#subjects-are-always-namespaced-by-issuer)
-    (e.g., with `foca namespace-subjects`, cf. [command-line
+    (for example, with `foca namespace-subjects`, cf. [command-line
     tool](cli.md#namespace-subjects)). Don't change the namespace of an
     issuer once subjects are stored with it: they then no longer apply (see
     [stored users of no trusted issuer](#stored-users-of-no-trusted-issuer)).
@@ -328,7 +328,7 @@ which replace `audience`, `access_control.claim_groups` and
     issuers](#several-trusted-issuers)).
 
 !!! warning "Access tokens only"
-    Identity providers issue other JWTs than access tokens, e.g., ID tokens,
+    Identity providers issue other JWTs than access tokens, for example, ID tokens,
     which contain user information for the client and are not meant to be
     sent to resource servers. FOCA tells access tokens apart by their `typ`
     header, `at+jwt` or `application/at+jwt` as per RFC 9068 (both are
@@ -433,7 +433,7 @@ as it would put the new namespace in front of the former one.
 ## Service tokens
 
 Services call each other with tokens of their own, obtained via the OAuth 2.0
-client credentials grant: e.g., a workflow engine calls a task execution
+client credentials grant: for example, a workflow engine calls a task execution
 service. Such tokens represent the calling client, not a user, and the
 identity provider has no user info for them. List the clients that call the
 app with such tokens as `service_clients`:
@@ -457,7 +457,7 @@ A token is a service token of a service client if:
 - its subject (the `claim_identity` claim, default: `sub`) is the client's
   `subject` (default: its client ID).
 
-Other tokens issued to a service client, e.g., tokens it obtained for users,
+Other tokens issued to a service client, for example, tokens it obtained for users,
 are treated as user tokens. For service tokens, FOCA requests no user info (neither for
 `userinfo_claims` nor for `validate_userinfo`), and `token_info` has the
 client ID of the service client as `service_client` (`None` for other
@@ -473,7 +473,7 @@ are enforced on them with the subject `client:<client ID>`.
     client's subject as a user, and with `userinfo_claims` or
     `validate_userinfo`, user info is requested for its tokens, which
     usually fails. Conversely, make sure that no user can have the
-    `subject` of a service client in tokens obtained by that client (e.g.,
+    `subject` of a service client in tokens obtained by that client (for example,
     by using an identifier that the identity provider assigns to clients
     only); such tokens would be treated as service tokens.
 
@@ -488,7 +488,7 @@ As client IDs are only unique per issuer, each service client is tied to an
 issuer, one of the trusted `issuers`. With a single trusted issuer, it is
 implied and `issuer` may be omitted. With several trusted issuers, `issuer`
 is required for every service client, so that a client of another issuer
-with the same client ID cannot act as the service client (e.g., name users
+with the same client ID cannot act as the service client (for example, name users
 it acts for); FOCA refuses to start otherwise, and also if `issuer` is not
 a trusted issuer. Without trusted issuers, all tokens are rejected, so that
 service clients do not apply either.
@@ -508,17 +508,17 @@ For example, with this configuration, a token issued by
 `https://login.example.com/oidc/` with the client ID and subject
 `conquest-client-id` is a user token.
 
-Service clients with `on_behalf_of: true` (e.g., a gateway forwarding user
+Service clients with `on_behalf_of: true` (for example, a gateway forwarding user
 requests) may name the user they act for, in the `on_behalf_of_header` or in
 a request field that the app reads. Call
 `foca.security.access_control.get_on_behalf_of_user()` (optionally with the
-value of the field) to get that user, e.g., to make them the owner of a
+value of the field) to get that user, for example, to make them the owner of a
 resource the client creates. Requests of other callers naming a user are
 rejected with `403 Forbidden`, and names that are empty, blank, have
-surrounding whitespace or are not valid values of policy rules (e.g., with a
+surrounding whitespace or are not valid values of policy rules (for example, with a
 comma or a line break, or longer than 1024 characters with
 `access_control.subject_prefix`) with `400 Bad Request`, also where the app
-doesn't store them in rules (e.g., for listings or plugins). For names in the header, the
+doesn't store them in rules (for example, for listings or plugins). For names in the header, the
 response lists the header as the invalid field (cf. [Request-specific
 details](configuration/exceptions.md#request-specific-details)). FOCA logs
 a warning on the first validation if `on_behalf_of_header` is set, but no
@@ -528,7 +528,7 @@ handle. They can also list the resources of any user they name (cf.
 [resource ownership](access-control.md#resource-ownership)), so only allow
 fully trusted clients to act for users.
 
-Apps whose endpoints don't support service clients (e.g., as they take the
+Apps whose endpoints don't support service clients (for example, as they take the
 token's subject as the user) can refuse them on startup: call
 `foca.security.auth.require_no_service_clients()` after creating the app.
 It raises a `RuntimeError` if `service_clients` or `on_behalf_of_header`
@@ -562,7 +562,7 @@ any claims added from user info), the subject (`user_id`), the token's
 `scope` and, for [service tokens](#service-tokens), the client ID of the
 service client (`service_client`).
 
-Elsewhere, e.g., in helpers that controllers call, `current_token_info()` and
+Elsewhere, for example, in helpers that controllers call, `current_token_info()` and
 `current_claims()` of `foca.security.auth` return copies of the token info and
 its claims for the current request; they are empty if no token was validated,
 also outside requests:
@@ -577,8 +577,8 @@ def get_owner() -> str | None:
 
 !!! tip "Claims from user info"
     Some identity providers include claims in their user info only, not in
-    access tokens, e.g., group memberships (`eduperson_entitlement`). To
-    use such claims, e.g., for [access control](access-control.md#identity-and-group-claims),
+    access tokens, for example, group memberships (`eduperson_entitlement`). To
+    use such claims, for example, for [access control](access-control.md#identity-and-group-claims),
     list them in `userinfo_claims`:
 
     ```yaml

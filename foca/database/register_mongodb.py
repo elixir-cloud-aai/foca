@@ -87,7 +87,7 @@ def reopen_mongodb(conf: MongoConfig) -> None:
     forked processes can inherit the new client safely until it is used.
     Nothing is done if no client was created yet.
 
-    Anything taken from the previous client (e.g., a collection kept in a
+    Anything taken from the previous client (for example, a collection kept in a
     variable, or the adapter of the access control) can't be used afterwards.
 
     Args:
@@ -117,7 +117,7 @@ def get_mongo_client(
 
     If credentials are configured via environment variables, the client
     authenticates against the database named in `MONGO_DBNAME`, if set,
-    otherwise against the first configured database. Use `MONGO_URI` (e.g.,
+    otherwise against the first configured database. Use `MONGO_URI` (for example,
     with option `authSource`) for other setups.
 
     Args:
@@ -152,7 +152,7 @@ def create_mongo_client(
     """Create MongoDB client.
 
     Cf. :py:func:`get_mongo_uri` for how the connection string is built,
-    including environment variables. Select databases via the client, e.g.,
+    including environment variables. Select databases via the client, for example,
     ``client[get_mongo_db_name("my_db")]``. Options in the connection string
     win over `options`, with a warning, and over defaults (cf.
     :py:func:`_get_client_options`).
@@ -174,7 +174,7 @@ def create_mongo_client(
     Raises:
         pymongo.errors.InvalidURI: The connection string is malformed, with a
             fixed message and no chain, as PyMongo's may quote a part of it,
-            e.g., of a password with unescaped characters. Options conflict,
+            for example, of a password with unescaped characters. Options conflict,
             with PyMongo's message.
         pymongo.errors.PyMongoError: An option is unknown.
         TypeError: An option has a value of the wrong type.
@@ -269,7 +269,7 @@ def _get_client_options(
 class IndexConflictError(ValueError):
     """A configured index conflicts with an existing index or stored documents.
 
-    Other errors of creating indexes (e.g., missing permissions or connection
+    Other errors of creating indexes (for example, missing permissions or connection
     failures) stay what they are: subclasses of
     :py:class:`pymongo.errors.PyMongoError`.
     """

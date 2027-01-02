@@ -173,9 +173,9 @@ def make_run_request(
         workflow_params: Parameters of the workflow; none by default.
         tags: Tags; none by default.
         attachments: Attachments; by default, `main.cwl` with
-            :py:data:`SAMPLE_CWL` (pass `[]` for none, e.g., with a
+            :py:data:`SAMPLE_CWL` (pass `[]` for none, for example, with a
             `workflow_url` of a remote workflow).
-        fields: Other form fields, e.g., `workflow_engine`.
+        fields: Other form fields, for example, `workflow_engine`.
 
     Returns:
         Run request (cf. :py:mod:`foca.plugins.wes`).
@@ -426,7 +426,7 @@ class FakeHttp(GuardedClient):
 
         Args:
             kwargs: Arguments of :py:class:`foca.utils.http.GuardedClient`
-                (e.g., the call's `deadline`); others are those of this
+                (for example, the call's `deadline`); others are those of this
                 client, also its `ca_bundle`.
 
         Returns:
@@ -468,13 +468,13 @@ class FakeHttp(GuardedClient):
         Args:
             method: HTTP method.
             url: URL, with the query string if the request has one
-                (normalized as by `requests`, e.g., `https://host` as
+                (normalized as by `requests`, for example, `https://host` as
                 `https://host/`).
             status: HTTP status.
             json: Body, as JSON (`None` for `null`).
             content: Body, if not `json`.
             headers: Headers.
-            error: Error to raise instead, e.g.,
+            error: Error to raise instead, for example,
                 :py:class:`foca.utils.http.RequestMaybeSent`.
         """
         result: HttpResponse | Exception
@@ -653,7 +653,7 @@ class PluginHarness:
     The pipeline has one step with the plugin (`test`), with its
     parameters; `ctx.http` is a :py:class:`FakeHttp`. Each `run_*` method
     starts a new run (also in `run`, per thread), runs the earlier phases
-    first (e.g., `request` before `route`), and returns the output of its
+    first (for example, `request` before `route`), and returns the output of its
     phase; the hook calls are in `executions`. Harnesses may be used from
     several threads at once. `ctx.store` keeps its entries in memory, for
     all runs of the harness (unless `store_backend` is passed), and `store`
@@ -669,7 +669,7 @@ class PluginHarness:
 
     @property
     def store(self) -> Store:
-        """Get the plugin's store, e.g., to add or check entries in tests.
+        """Get the plugin's store, for example, to add or check entries in tests.
 
         Returns:
             Store with the entries of `ctx.store`, without deadline.
@@ -702,11 +702,11 @@ class PluginHarness:
             timeout: Timeout of the step, in seconds; defaults to
                 `plugins.defaults.step_timeout`.
             http: Fake HTTP client; defaults to one without responses. Its
-                guard settings (e.g., `allow_http`) apply to the calls,
+                guard settings (for example, `allow_http`) apply to the calls,
                 unless `defaults` sets `http`.
-            defaults: `plugins.defaults` (e.g., `workers`).
+            defaults: `plugins.defaults` (for example, `workers`).
             host_kwargs: Other arguments of
-                :py:class:`foca.plugins.PluginHost` (e.g., `validate`).
+                :py:class:`foca.plugins.PluginHost` (for example, `validate`).
 
         Raises:
             ValueError: The class is not a valid plugin for the API, or the
@@ -907,7 +907,7 @@ class PluginHarness:
         are in `run.attempt_records`.
 
         Args:
-            reason: Reason code of the refusal, e.g., `http_413`.
+            reason: Reason code of the refusal, for example, `http_413`.
             backend: Backend; defaults to `make_backend()`.
             inbound: Inbound request; defaults to `make_inbound()` of the
                 harness's API.

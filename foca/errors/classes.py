@@ -57,8 +57,8 @@ class HTTPError(_werkzeug.HTTPException):
     Args:
         description: Description; by default, that of the class.
         response: Response to use instead of problem details, as in Werkzeug.
-        headers: Headers of the error response, e.g., `Retry-After`.
-        **kwargs: Other arguments of the Werkzeug class, by keyword only, e.g.,
+        headers: Headers of the error response, for example, `Retry-After`.
+        **kwargs: Other arguments of the Werkzeug class, by keyword only, for example,
             `valid_methods` of :py:class:`MethodNotAllowed`; give each header
             in one way, as both are sent.
 
@@ -107,7 +107,7 @@ _Challenges = str | WWWAuthenticate | Iterable[WWWAuthenticate | str]
 class Unauthorized(HTTPError, _werkzeug.Unauthorized):
     """`401 Unauthorized`.
 
-    Give challenges as headers, e.g.,
+    Give challenges as headers, for example,
     `Unauthorized(headers={"WWW-Authenticate": "Bearer"})`, and read them
     with :py:meth:`get_headers`. Werkzeug's `www_authenticate` (argument and
     attribute) is deprecated; it reads and writes the challenges of
@@ -116,7 +116,7 @@ class Unauthorized(HTTPError, _werkzeug.Unauthorized):
     Args:
         description: Description; by default, that of the class.
         response: Response to use instead of problem details, as in Werkzeug.
-        headers: Headers of the error response, e.g., `WWW-Authenticate`.
+        headers: Headers of the error response, for example, `WWW-Authenticate`.
         www_authenticate: Deprecated; challenges, added to `headers`.
         **kwargs: Other arguments of the Werkzeug class, by keyword only.
     """
@@ -255,7 +255,7 @@ class ServiceUnavailable(HTTPError, _werkzeug.ServiceUnavailable):
 class InvalidFieldsProblem(BadRequestProblem):
     """`400 Bad Request` for invalid fields of a request.
 
-    Raise it for checks of your own, e.g., of URLs, so that clients get the
+    Raise it for checks of your own, for example, of URLs, so that clients get the
     invalid fields in the member `errors` of the problem details, like for
     requests that fail FOCA's schema validation. It is a
     `RequestValidationProblem`, so it is mapped and handled as one (cf.

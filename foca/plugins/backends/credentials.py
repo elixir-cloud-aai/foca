@@ -8,7 +8,7 @@ other ones, `OutboundRequest.auth`):
 - `client_credentials`: an access token of the gateway, obtained from its
   identity provider with the OAuth 2.0 client credentials grant (RFC 6749,
   section 4.4; :py:class:`TokenProvider`), with the client ID and secret of
-  environment variables that the gateway names (e.g., `PROTES_CLIENT_ID` and
+  environment variables that the gateway names (for example, `PROTES_CLIENT_ID` and
   `PROTES_CLIENT_SECRET`) and the settings of
   :py:class:`foca.plugins.backends.ClientCredentialsConfig`; with its
   `audience_parameter`, each backend gets a token for its own audience
@@ -19,13 +19,13 @@ other ones, `OutboundRequest.auth`):
 - `none`: no credentials.
 
 :py:func:`get_credentials` resolves them for each request, so that
-long-running jobs (e.g., Celery tasks) get fresh tokens, as a `requests`
+long-running jobs (for example, Celery tasks) get fresh tokens, as a `requests`
 auth object (:py:class:`Credentials`) that also gives the `Authorization`
 header for other clients. Requests get no other credentials: the auth object
 replaces any `Authorization` header that the gateway copied from its caller,
 and keeps `requests` from taking credentials from a `.netrc` file of the
 environment; :py:class:`BackendSession` takes none after redirects either.
-Secrets are read from the environment only (e.g., set from mounted
+Secrets are read from the environment only (for example, set from mounted
 Kubernetes Secrets), never from the config, and never logged: errors name
 variables, endpoints, audiences and error types only.
 
@@ -151,11 +151,11 @@ def check_idp_url(url: object, schemes: Collection[str], name: str) -> None:
     """Check a URL of the identity provider of a gateway's client.
 
     URLs must not have queries or fragments either, so that the URLs in
-    messages (e.g., of :py:class:`CredentialsError`) hold no secrets, and
+    messages (for example, of :py:class:`CredentialsError`) hold no secrets, and
     discovery paths can be appended. Error messages leave out the URL.
 
     Args:
-        url: URL, e.g., of the issuer or token endpoint.
+        url: URL, for example, of the issuer or token endpoint.
         schemes: Allowed schemes.
         name: What the URL is of, for error messages.
 
@@ -182,8 +182,8 @@ class ClientCredentialsConfig(_Model):
     client_credentials` (cf.
     :py:class:`foca.plugins.backends.credentials.TokenProvider`). The client
     ID and secret are read from environment variables that the gateway names
-    (e.g., `PROTES_CLIENT_ID` and `PROTES_CLIENT_SECRET`), never from the
-    config. Gateways embed it next to their backend list (e.g.,
+    (for example, `PROTES_CLIENT_ID` and `PROTES_CLIENT_SECRET`), never from the
+    config. Gateways embed it next to their backend list (for example,
     `custom.tes.client_credentials`) and check both with
     :py:func:`check_client_credentials`.
 
@@ -288,7 +288,7 @@ def check_client_credentials(
     entries: BackendListConfig | Iterable[ServiceEntry | RegistryEntry],
     client: ClientCredentialsConfig,
 ) -> None:
-    """Check a backend list against the gateway's client, e.g., in a validator.
+    """Check a backend list against the gateway's client, for example, in a validator.
 
     Args:
         entries: Backend list, or its entries.
@@ -443,7 +443,7 @@ class Credentials(requests.auth.AuthBase):
 
         Raises:
             CredentialsError: The token is empty, or has characters other
-                than visible ASCII ones (e.g., spaces or line breaks).
+                than visible ASCII ones (for example, spaces or line breaks).
         """
         if not _TOKEN.fullmatch(token):
             raise CredentialsError(
@@ -494,7 +494,7 @@ class Credentials(requests.auth.AuthBase):
         also for no credentials.
 
         Args:
-            headers: Headers, e.g., `requests.structures.CaseInsensitiveDict`
+            headers: Headers, for example, `requests.structures.CaseInsensitiveDict`
                 or a plain `dict`.
         """
         for name in [name for name in headers if name.lower() == "authorization"]:
@@ -640,19 +640,19 @@ class _Token:
 class TokenProvider:
     """Access tokens of a gateway (client credentials grant), cached.
 
-    Each gateway creates one provider per process (e.g., at module level),
+    Each gateway creates one provider per process (for example, at module level),
     with the names of the environment variables of its client ID and secret.
-    Thread-safe; each process (e.g., each Gunicorn or Celery worker) has its
+    Thread-safe; each process (for example, each Gunicorn or Celery worker) has its
     own cache. Each token (cf. :py:class:`TokenKey`) is fetched by one
     thread at a time, so that threads that need the same new token at the
     same time wait for the same fetch instead of each fetching one; threads
-    that need other tokens (e.g., for other audiences) don't wait for it, nor
+    that need other tokens (for example, for other audiences) don't wait for it, nor
     do threads that can still use the cached token while it is refreshed.
 
     Requests to the identity provider follow its settings
     (:py:class:`foca.plugins.backends.ClientCredentialsConfig`), go through
     a :py:class:`BackendSession` (with the proxies and CA certificates of
-    the environment, e.g., `REQUESTS_CA_BUNDLE`, but no `.netrc`), and don't
+    the environment, for example, `REQUESTS_CA_BUNDLE`, but no `.netrc`), and don't
     follow redirects with the client credentials.
 
     Attributes:
@@ -666,9 +666,9 @@ class TokenProvider:
 
         Args:
             client_id_env: Name of the environment variable with the client
-                ID, e.g., `PROTES_CLIENT_ID`.
+                ID, for example, `PROTES_CLIENT_ID`.
             client_secret_env: Name of the environment variable with the
-                client secret, e.g., `PROTES_CLIENT_SECRET`.
+                client secret, for example, `PROTES_CLIENT_SECRET`.
 
         Raises:
             ValueError: A name is empty, or both are the same.
@@ -1146,7 +1146,7 @@ def get_credentials(
         client: Client of the gateway at its identity provider.
         provider: Token provider of the gateway.
         auth: Name of the credentials (`client_credentials`, `basic` or
-            `none`), e.g., `OutboundRequest.auth`; `None` for those of the
+            `none`), for example, `OutboundRequest.auth`; `None` for those of the
             backend (`backend.auth`).
 
     Returns:
@@ -1156,7 +1156,7 @@ def get_credentials(
 
     Raises:
         CredentialsError: The credentials are unknown, or not available
-            (e.g., environment variables not set, no token obtained, or
+            (for example, environment variables not set, no token obtained, or
             `basic` for a backend without HTTP Basic credentials).
     """
     if auth is None:
@@ -1183,7 +1183,7 @@ def _check_registry(entry: RegistryEntry, label: str) -> None:
 
     Args:
         entry: Registry entry.
-        label: Name of the backends in messages, e.g., `TES backends`.
+        label: Name of the backends in messages, for example, `TES backends`.
     """
     logger.info(
         "Discovering %s at registry %s every %d seconds, with `auth: %s`",
@@ -1218,7 +1218,7 @@ def _check_service(entry: ServiceEntry, label: str) -> list[str]:
 
     Args:
         entry: Configured backend.
-        label: Name of a backend in messages, e.g., `TES backend`.
+        label: Name of a backend in messages, for example, `TES backend`.
 
     Returns:
         The environment variables with its HTTP Basic credentials that are
@@ -1226,7 +1226,7 @@ def _check_service(entry: ServiceEntry, label: str) -> list[str]:
 
     Raises:
         RuntimeError: The backend has `auth: basic`, but no `basic`, or
-            invalid credentials (e.g., a user name with a colon).
+            invalid credentials (for example, a user name with a colon).
     """
     if entry.auth == "basic":
         logger.warning(
@@ -1276,10 +1276,10 @@ def check_backends(
         client: Client of the gateway at its identity provider.
         provider: Token provider of the gateway, for the names of the
             environment variables of its client.
-        api: API of the backends, e.g., `tes` (cf.
+        api: API of the backends, for example, `tes` (cf.
             :py:data:`foca.plugins.backends.API_TYPES`).
         public_url: Public URL of the gateway (`server.public_url`).
-        key: Config key of the backend list, for messages, e.g.,
+        key: Config key of the backend list, for messages, for example,
             `custom.tes.backends`.
 
     Raises:

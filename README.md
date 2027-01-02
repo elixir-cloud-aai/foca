@@ -42,7 +42,7 @@ the logic of your app. It provides:
   info](https://github.com/ga4gh-discovery/ga4gh-service-info) endpoint;
 - an optional static page that tells people who open the address of an app what
   the service is;
-- a plugin engine for gateway apps (e.g., proTES): installed, versioned
+- a plugin engine for gateway apps (for example, proTES): installed, versioned
   plugins that check, change and route requests to backends, in pipelines
   set by operators;
 - an HTTP client for untrusted URLs, guarded against server-side request
@@ -109,7 +109,7 @@ pip install foca
 ```
 
 Write a [configuration][docs-config] file that points to your OpenAPI
-specification and the module of its controllers, e.g., `config.yaml`:
+specification and the module of its controllers, for example, `config.yaml`:
 
 ```yaml
 api:

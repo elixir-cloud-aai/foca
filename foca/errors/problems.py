@@ -167,7 +167,7 @@ def build_problem(
        from count as one. The bases `HTTPError` and `HTTPException` come last,
        so listing them doesn't override a more specific entry.
     2. Otherwise, if the exception has an HTTP error status code (attribute
-       `code`, `status` or `status_code`, e.g., werkzeug and Connexion
+       `code`, `status` or `status_code`, for example, werkzeug and Connexion
        exceptions), problem details with that status and its standard
        reason phrase as title (as per RFC 9110 for `413`, `414`, `416` and
        `422` on all Python versions).
@@ -277,13 +277,13 @@ def build_headers(exc: BaseException, status: int) -> list[tuple[str, str]]:
 
     Headers are only kept if the response has the status code of the
     exception, as they may not apply to other statuses. Headers are taken
-    from HTTP exceptions (e.g., `Allow` for `405 Method Not Allowed`,
+    from HTTP exceptions (for example, `Allow` for `405 Method Not Allowed`,
     `WWW-Authenticate` for `401 Unauthorized` and `Retry-After` for `503
     Service Unavailable`, if set) and Connexion problem exceptions (attribute
-    `headers`), except for headers describing the body (e.g., `Content-Type`
+    `headers`), except for headers describing the body (for example, `Content-Type`
     and `Content-Length`), as error responses have their own body, with the
     configured media type. `401 Unauthorized` responses to Connexion's
-    security exceptions without `WWW-Authenticate` (e.g., for a missing token)
+    security exceptions without `WWW-Authenticate` (for example, for a missing token)
     get `WWW-Authenticate: Bearer`, as per RFC 6750.
 
     Args:

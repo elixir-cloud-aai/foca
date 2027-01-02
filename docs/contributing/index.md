@@ -21,7 +21,7 @@ library chart (`charts/foca-common/`, outside its tests).
 
 FOCA supports Python 3.11 (`requires-python` in `pyproject.toml`) to 3.15
 (the classifiers).
-To set up a development environment (e.g., in a virtual environment) and run
+To set up a development environment (for example, in a virtual environment) and run
 the checks that CI runs:
 
 ```bash
@@ -33,7 +33,7 @@ coverage run -m pytest
 coverage report -m
 ```
 
-The tests marked `mongodb` need a MongoDB server on `localhost:12345`, e.g.:
+The tests marked `mongodb` need a MongoDB server on `localhost:12345`, for example:
 
 ```bash
 docker run -d --rm --name mongodb-test -p 127.0.0.1:12345:27017 mongo:7.0
@@ -134,16 +134,16 @@ don't fail CI. If a scan fails:
    The stage `base` of `docker/Dockerfile` installs the Debian updates
    available at build time (`apt-get upgrade`), so a fix of a system package
    that Debian has released reaches the images with their next uncached
-   build (CI and release builds are; e.g., re-run CI), before the base images
+   build (CI and release builds are; for example, re-run CI), before the base images
    have it; locally, build with `--pull --no-cache`, as Docker otherwise
    reuses the layer with the old packages. The build fails if a package index
-   can't be fetched, if updates are still kept back (e.g., as they would
+   can't be fetched, if updates are still kept back (for example, as they would
    remove packages; it lists them), instead of leaving them out silently
    (then decide how to install them in the stage `base`), or if the check
    for kept-back updates fails itself.
    The image has no pip, so scans don't report packages vendored by pip;
    CI fails if pip is back (`scripts/check-no-pip.sh`).
-2. Otherwise (e.g., no fixed version yet, or a vulnerability that does not
+2. Otherwise (for example, no fixed version yet, or a vulnerability that does not
    affect FOCA), accept it in `.trivyignore.yaml` with the affected package
    versions (`purls`), the reason (`statement`) and an expiry date
    (`expired_at`), after which the scans fail again, so that the decision is
@@ -155,7 +155,7 @@ The petstore example's image installs the packages of
 `examples/petstore/requirements.txt` with uv. Dependabot updates their
 versions and hashes, and the uv image (tag and digest) in the example's
 `Dockerfile`; to update the requirements by hand, regenerate the hashes,
-e.g., with `uv pip compile --no-deps --generate-hashes`.
+for example, with `uv pip compile --no-deps --generate-hashes`.
 
 The weekly scan uses the `.trivyignore.yaml` of `dev`, so that accepting a
 finding on `dev` also applies to the released images. Dependabot updates the
@@ -210,7 +210,7 @@ The project adopts [semantic versioning](https://semver.org/). While the
 major version is 0, minor releases may contain breaking changes. The version
 is derived from git tags (via
 [setuptools-scm](https://setuptools-scm.readthedocs.io/)) and available as
-`foca.__version__`; builds between releases get development versions (e.g.,
+`foca.__version__`; builds between releases get development versions (for example,
 `0.14.1.dev3+g1a2b3c4`).
 
 The current release version is taken from one source, so that a release
@@ -220,13 +220,13 @@ latest docs show the upcoming version). The docs write it as a placeholder,
 `version` in double curly braces with a space inside each pair (`VARIABLE`
 in `docs/hooks.py`; this page can't show it, as it would be replaced), also
 in commands and links. The docs hooks (`docs/hooks.py`) replace it with the
-version of `CITATION.cff`; other double curly braces (e.g., of Helm
-templates) are left as they are. Files read on GitHub (e.g., `README.md`)
+version of `CITATION.cff`; other double curly braces (for example, of Helm
+templates) are left as they are. Files read on GitHub (for example, `README.md`)
 can't use it, nor can sections of `README.md` included as snippets.
-Comments, templates and tests use placeholders (e.g., `1.2.3` or "this
+Comments, templates and tests use placeholders (for example, `1.2.3` or "this
 release") and refer to sections by anchor. `tests/test_version_mentions.py`
 fails if the current release version is mentioned as a release of FOCA (as
-a tag, image or package, or as "release" or "version" in prose; not, e.g.,
+a tag, image or package, or as "release" or "version" in prose; not, for example,
 as the version of a dependency) anywhere else than in `CITATION.cff`, the
 changelog, the migration guides (`docs/migration-*.md`), the curated
 release notes (`docs/releases/*.md`), the tests of the release tooling,
@@ -240,7 +240,7 @@ independent of FOCA's and has one source too: the `version` of
 `charts/foca-common/Chart.yaml`. The docs write it like the release version,
 but with `chart_version` inside the braces (`CHART_VARIABLE` in
 `docs/hooks.py`). The same test fails if it is mentioned as the chart's
-version (e.g., `foca-common:X.Y.Z`, `--version X.Y.Z`, the tag
+version (for example, `foca-common:X.Y.Z`, `--version X.Y.Z`, the tag
 `chart-vX.Y.Z`, or the `version` of a dependency on the chart) anywhere
 else than in `Chart.yaml`, the example apps' charts
 (`examples/petstore/chart/`, `examples/gateway/chart/`), the changelog, the migration guides and
@@ -255,7 +255,7 @@ release, set its version and date in the citation metadata, which Zenodo
 archives with each release, add its curated [release notes](#release-notes)
 (`docs/releases/X.Y.Z.md`, also to the `nav` of `mkdocs.yml` and to the
 [changelog](../changelog.md)), and merge the change into `dev`; each version,
-also each pre-release (e.g., `X.Y.Zrc1`), needs its own such change:
+also each pre-release (for example, `X.Y.Zrc1`), needs its own such change:
 
 ```bash
 python scripts/citation.py set X.Y.Z  # date: today (UTC), or --date YYYY-MM-DD
@@ -297,14 +297,14 @@ workflow](https://github.com/elixir-cloud-aai/foca/blob/dev/.github/workflows/re
 which checks that the tag is annotated and has a signature that GitHub
 verified, that the tagged commit is on `main`, that the version is neither
 on PyPI nor has an image tag (`X.Y.Z` or `X.Y.Z-pyV`) on Docker Hub yet (if
-one of these lookups fails, e.g., while a registry is down, re-run the job),
+one of these lookups fails, for example, while a registry is down, re-run the job),
 that CI passed for the commit (a successful run of `ci.yml` for a push of
 the commit to `dev`, which is why
 `main` moves by fast-forward only; the job fails while CI is still running or
 if there is no such run, and says to re-run the workflow once CI passed), that
 its `CITATION.cff` has the release version and a date that is not in the
 future (UTC) and that its curated release notes are complete, and builds the distributions
-(job `prepare`, "Prepare release"; the image paths of the README, e.g., the
+(job `prepare`, "Prepare release"; the image paths of the README, for example, the
 logo, are rewritten to absolute URLs pinned to the release tag first, as PyPI
 can't resolve relative ones, see `scripts/readme_images.py`), pushes
 the Docker images by digest (untagged; `push`, "Push release image"; built
@@ -320,7 +320,7 @@ stable release on `main`, `latest`
 (`publish`, "Publish release") with the
 curated notes followed by GitHub's generated ones (see [Image
 scan](#image-scan) and [Release notes](#release-notes)). Tags of alpha,
-beta and release candidate versions (e.g., `vX.Y.Zrc1`) do not update
+beta and release candidate versions (for example, `vX.Y.Zrc1`) do not update
 `latest`. These and, until 1.0.0, all other releases are GitHub pre-releases
 (never marked as the latest release).
 
@@ -346,7 +346,7 @@ are immutable: once published, their assets can't be added, replaced or
 deleted. The release workflow therefore creates the GitHub release as a
 draft, uploads the distributions and publishes it last; a re-run finishes a
 draft left by an earlier attempt and replaces its notes (they are not added
-twice). If the release is already published (e.g., by hand), a re-run
+twice). If the release is already published (for example, by hand), a re-run
 uploads nothing, leaves its notes as they are, and fails unless the release
 has exactly the distributions that the run built
 (`scripts/release_assets.py`); the error says what to do. If a release
@@ -372,8 +372,8 @@ On-Cloud:
 2. Grouped sections, with empty ones left out, in this order:
    `## Breaking changes`, `## Features`, `## Security`, `## Fixes`,
    `## Documentation`, `## Maintenance`. They hold bullets only, and each
-   bullet ends with its issue and pull request numbers, e.g., `(#12, #34)`
-   (several pairs separated by semicolons, e.g., `(#12, #34; #56, #78)`),
+   bullet ends with its issue and pull request numbers, for example, `(#12, #34)`
+   (several pairs separated by semicolons, as in `(#12, #34; #56, #78)`),
    without a period after them.
 3. `## Commits`: GitHub's generated notes, verbatim (including "New
    Contributors"), without their `## What's Changed` header, as they credit
@@ -381,7 +381,7 @@ On-Cloud:
 4. Last, GitHub's generated `**Full Changelog**: ...` line (no compare link
    of our own).
 
-The curated notes in `docs/releases/X.Y.Z.md` (for pre-releases, e.g.,
+The curated notes in `docs/releases/X.Y.Z.md` (for pre-releases, for example,
 `X.Y.Zrc1.md`) hold parts 1 and 2, without a title (the release's title is
 its tag); add them in the pull request that sets the citation metadata of
 the release, to the `nav` of `mkdocs.yml` (under "Changelog"; the docs build
@@ -392,7 +392,7 @@ API, as `gh release create --generate-notes` would, but always since the
 previous `v*` tag (never a tag of the library chart; for a final release,
 the previous final release, so that its list covers all changes since
 then, as its curated notes do; for a pre-release, the previous release of
-either kind; tags without a published GitHub release, e.g., of a failed
+either kind; tags without a published GitHub release, for example, of a failed
 release, are skipped), and without the pull requests that only changed
 the library chart, which has its own releases (see
 [Releases](../helm-chart.md#releases) of the chart; `scripts/release_notes.py generated`), and publishes the
@@ -414,8 +414,8 @@ sections above, bullets ending with their numbers, none of the parts that
 the workflow adds, and no links to versions that move (the root of the
 docs, `/en/latest/` or `/en/stable/`, or branches such as `dev` and `main`), as the
 release's notes never change: link to the release's docs and files instead
-(e.g., `https://foca.readthedocs.io/en/vX.Y.Z/migration-X.Y/` or
-`blob/vX.Y.Z/`). Relative links (e.g., to pages of the docs) are rejected
+(for example, `https://foca.readthedocs.io/en/vX.Y.Z/migration-X.Y/` or
+`blob/vX.Y.Z/`). Relative links (for example, to pages of the docs) are rejected
 too, as they don't resolve in GitHub releases. The CI job "Release
 readiness" runs the same checks for the version in `CITATION.cff` while it is
 not tagged: on pull requests as warnings (so that a pull request that sets
@@ -454,9 +454,9 @@ reviews.
   says why). Prefer explicit checks to suppressions (`# noqa`,
   `# type: ignore`); justify the rare exceptions in a comment on the line.
 - **Further checks:** [semgrep](https://semgrep.dev/) checks for security
-  issues that ruff doesn't cover (rules in `.semgrep/`, e.g., JWTs decoded
+  issues that ruff doesn't cover (rules in `.semgrep/`, for example, JWTs decoded
   without verification) and [ast-grep](https://ast-grep.github.io/) for
-  anti-patterns (rules in `.ast-grep/`, e.g., the root logger or `print()` in
+  anti-patterns (rules in `.ast-grep/`, for example, the root logger or `print()` in
   the package), each rule with tests (`.semgrep/foca.py` and
   `.semgrep/foca.test.yaml`, `.ast-grep/rule-tests/`). Rules shared with FOCA
   apps (proTES, proWES, trs-filer, Cloud Registry) are kept identical there,
@@ -486,7 +486,7 @@ reviews.
   reference](../reference.md) is generated from them.
 - **Type hints:** complete type hints for all functions and methods (also of
   the tests), including `*args` and `**kwargs`, and generic types with their
-  parameters (e.g., `dict[str, Any]`, not `dict`); add hints to module-level
+  parameters (for example, `dict[str, Any]`, not `dict`); add hints to module-level
   variables and to local variables whose type isn't obvious.
   [mypy](https://mypy.readthedocs.io/) checks the hints, and that functions
   and generic types have them (`disallow_untyped_defs`,
@@ -508,7 +508,7 @@ release (`docs/migration-<version>.md`).
 
 This documentation is built with [MkDocs](https://www.mkdocs.org/) and
 [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/), from
-`docs/` and `mkdocs.yml`, by Read the Docs and in CI; warnings, e.g., of
+`docs/` and `mkdocs.yml`, by Read the Docs and in CI; warnings, for example, of
 broken links, fail the build. The [API reference](../reference.md) is generated
 from the docstrings with [mkdocstrings](https://mkdocstrings.github.io/). To
 build it locally, or serve it with live reloading:

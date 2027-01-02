@@ -1,16 +1,16 @@
 # Deployment
 
 FOCA apps typically run with Docker Compose during development and on
-Kubernetes (e.g., with a Helm chart) in production. Both work best if the
+Kubernetes (for example, with a Helm chart) in production. Both work best if the
 configuration is split into layers, each owned by whoever knows its values:
 
 | Layer | Contains | Owned by | Lives in |
 | --- | --- | --- | --- |
-| Base configuration | Everything the app needs to run, e.g., API specs, databases, collections and indexes, exception mapping, and defaults for local development | App developers | App repository, baked into the image |
-| Overlay | Only what differs in a deployment, e.g., trusted issuers and audiences, public host name, log levels, settings in the `custom` section | Whoever deploys the app | Deployment repository or values file, mounted into the container |
-| Secrets | Credentials, e.g., for MongoDB or the Celery broker, and the key secret of the plugin store | Whoever deploys the app | Secret store, passed as environment variables |
+| Base configuration | Everything the app needs to run, for example, API specs, databases, collections and indexes, exception mapping, and defaults for local development | App developers | App repository, baked into the image |
+| Overlay | Only what differs in a deployment, for example, trusted issuers and audiences, public host name, log levels, settings in the `custom` section | Whoever deploys the app | Deployment repository or values file, mounted into the container |
+| Secrets | Credentials, for example, for MongoDB or the Celery broker, and the key secret of the plugin store | Whoever deploys the app | Secret store, passed as environment variables |
 
-The base configuration is complete and runs as is (e.g., with `docker compose
+The base configuration is complete and runs as is (for example, with `docker compose
 up`), so that developers do not need any extra files. A deployment overrides
 only what it needs in an overlay, which FOCA merges on top of the base
 configuration on startup. List the overlay in the environment variable
@@ -26,7 +26,7 @@ where it is set.
 
 ## Running in production
 
-`app.run()` (e.g., in `python app.py`) starts Flask's development server,
+`app.run()` (for example, in `python app.py`) starts Flask's development server,
 which is not meant for production. Serve the app with a WSGI server such as
 [Gunicorn](https://gunicorn.org/) instead, via an app factory, i.e., a
 function that creates the app:
@@ -53,7 +53,7 @@ gunicorn --config python:foca.gunicorn_config "wsgi:create_app()"
 ```
 
 The [FOCA image](getting-started.md#docker) does not include a WSGI server,
-and FOCA does not depend on Gunicorn; install it in your app's image, e.g.,
+and FOCA does not depend on Gunicorn; install it in your app's image, for example,
 from a requirements file that pins its version and hashes
 (`gunicorn==X.Y.Z --hash=sha256:...`; the settings are tested with Gunicorn
 26), with uv, as the image has no pip (see [installing Python
@@ -78,7 +78,7 @@ CMD ["gunicorn", "--config", "python:foca.gunicorn_config", "wsgi:create_app()"]
 To install the same versions as the image, start your requirements from the file
 that each release has as an asset, `foca-image-requirements-py<version>.txt`, the
 compiled and hashed requirements of the image for that Python version (the
-same as `docker/requirements/` in the repository at that tag), e.g., with
+same as `docker/requirements/` in the repository at that tag), for example, with
 `uv pip compile --constraint foca-image-requirements-py3.13.txt --generate-hashes`.
 
 The settings, and why they are set:
@@ -86,9 +86,9 @@ The settings, and why they are set:
 | Setting | Value | Why |
 | --- | --- | --- |
 | `bind` | `["0.0.0.0:8080"]`, or the port in `PORT` | The port of the [Helm chart](helm-chart.md)'s Service and probes; from foca-common 0.5.0, the chart sets `PORT` to the same value and doesn't let you change it. Platforms such as Cloud Run, Knative and Heroku-style PaaS set `PORT`; values other than an integer from 1 to 65535 stop the server with an error. Ports below 1024 need `CAP_NET_BIND_SERVICE` for a non-root user. `server.host` and `server.port` apply to the development server only |
-| `worker_class`, `workers`, `threads` | `"gthread"`, `1`, `4` | One process with a few threads, as each worker process loads the whole app (e.g., within the chart's memory limit of 128 MiB); the ASGI release is planned to use Uvicorn workers, without `threads` (see [Preparing for the ASGI release](preparing-for-asgi.md#serving)) |
+| `worker_class`, `workers`, `threads` | `"gthread"`, `1`, `4` | One process with a few threads, as each worker process loads the whole app (for example, within the chart's memory limit of 128 MiB); the ASGI release is planned to use Uvicorn workers, without `threads` (see [Preparing for the ASGI release](preparing-for-asgi.md#serving)) |
 | `timeout` | `30` | Workers whose main loop is blocked for 30 seconds are restarted; requests run in threads, so slow requests do not count |
-| `graceful_timeout` | `20` | Seconds that workers get to finish requests on shutdown (e.g., on `SIGTERM` from Kubernetes); keep it below the pod's termination grace period (30 seconds by default), which the chart derives from it |
+| `graceful_timeout` | `20` | Seconds that workers get to finish requests on shutdown (for example, on `SIGTERM` from Kubernetes); keep it below the pod's termination grace period (30 seconds by default), which the chart derives from it |
 | `keepalive` | `100` | Seconds after which idle keep-alive connections are closed; longer than the idle timeouts of proxies in front of the app (60 seconds for ingress-nginx, 90 seconds for Traefik), which would otherwise reuse connections just as Gunicorn closes them (failing requests with `502`) |
 | `limit_request_line`, `limit_request_fields`, `limit_request_field_size` | `4094`, `100`, `8190` | Size limits of the request line and headers (Gunicorn's defaults, set explicitly); the size of bodies is limited by FOCA (`server.max_content_length` and `server.max_form_memory_size`, see below) |
 | `accesslog`, `errorlog` | `None`, `"-"` | No access log, as apps log requests themselves if needed (FOCA logs those of controllers decorated with [`log_traffic`](utilities.md#logging-requests-and-responses)); for a log of all requests, add `--access-logfile -`. Errors go to stderr, like the app's logs |
@@ -98,7 +98,7 @@ The settings, and why they are set:
 
 Deliberately not set:
 
-- **`preload_app`:** do not preload the app (e.g., with Gunicorn's
+- **`preload_app`:** do not preload the app (for example, with Gunicorn's
   `--preload`): MongoDB clients must not be shared across forked worker
   processes, so each worker needs to create its own app. Each worker also
   runs FOCA's startup checks; if they fail, the worker fails to boot and
@@ -108,7 +108,7 @@ Deliberately not set:
 
 To change settings, either:
 
-- set `GUNICORN_CMD_ARGS` (e.g., `--workers 2 --threads 8`), which takes
+- set `GUNICORN_CMD_ARGS` (for example, `--workers 2 --threads 8`), which takes
   precedence over the module. The [Helm chart](helm-chart.md#deployment-notes)
   sets it from the app chart's `gunicorn` values (workers, threads, timeouts
   and keep-alive), which then apply instead of the module's. The petstore
@@ -141,17 +141,17 @@ Things to keep in mind:
   [`server.max_content_length`](configuration/server.md#request-body-size)
   (by default 10 MiB) and `server.max_form_memory_size` (by default 500 kB
   for URL-encoded bodies), or in the reverse proxy or ingress in front of the
-  app (e.g., `client_max_body_size` in NGINX): bodies may be read before
+  app (for example, `client_max_body_size` in NGINX): bodies may be read before
   requests are authenticated, except on operations that require [bearer
   tokens validated by
   FOCA](authentication.md#tokens-are-checked-before-bodies-are-read).
 - **Serve the app behind a reverse proxy** that buffers requests and times
-  out slow clients (e.g., ingress-nginx, which buffers request bodies by
+  out slow clients (for example, ingress-nginx, which buffers request bodies by
   default): with FOCA's Gunicorn settings, each worker serves only a few
   requests at once (`threads`), and slow uploads would keep its threads
   busy, as the worker `timeout` does not apply to requests.
 - **Do not expose MongoDB publicly.** Only make it reachable by the app
-  (e.g., within the Compose or cluster network), and enable authentication
+  (for example, within the Compose or cluster network), and enable authentication
   (cf. [environment variables](configuration/index.md#environment-variables)).
   The example apps' Compose files publish MongoDB on `127.0.0.1` only, for
   local development.
@@ -160,7 +160,7 @@ Things to keep in mind:
 
 FOCA checks the configuration when the app is created (`Foca.create_app()`),
 so that deployers learn about mistakes from the startup logs. Invalid
-configurations make the app refuse to start (e.g., failing validation of
+configurations make the app refuse to start (for example, failing validation of
 the configuration or of the [service info](configuration/service-info.md#validation)).
 Settings that let the app run, but likely not as intended, are logged as
 warnings, naming the setting to change, among others:
@@ -174,7 +174,7 @@ warnings, naming the setting to change, among others:
   rule has a group as its subject, `keep_group_subjects` without
   `group_mapping`, several trusted issuers with group claims (their
   values are not namespaced by issuer), stored rules naming users that no
-  trusted issuer has (e.g., without namespace; configured ones are an
+  trusted issuer has (for example, without namespace; configured ones are an
   error with the models that FOCA ships), and stored configured rules
   removed as `policies` is not set; opt-in roles that no group is mapped
   to, and opt-in roles that CORS doesn't allow to ask for (also without
@@ -189,14 +189,14 @@ warnings, naming the setting to change, among others:
   plugins that keep stored data in the memory of each process, as no database
   is configured, or in the database without a secret for their keys, and
   indexes that could not be created (an error if that needs an operator,
-  e.g., for conflicting indexes or missing rights);
+  for example, for conflicting indexes or missing rights);
 - [authentication](configuration/auth.md), on the first token validation
   rather than on startup: no trusted `issuers`, `issuers` reached without
   TLS (`http`, except on the loopback interface), disabled audience or token
   type validation, accepted expired tokens, and an `on_behalf_of_header`
   without service clients acting for users.
 
-Apps add checks of their own after creating the app, e.g.,
+Apps add checks of their own after creating the app, for example,
 [`require_no_service_clients()`](authentication.md#service-tokens) for apps
 that don't support service clients.
 
@@ -296,11 +296,11 @@ image: example/my-app:1.0.0
 # merged into the app's base configuration
 config: {}
 mongodb:
-  # Secret with key `uri`, e.g., mongodb://user:password@mongodb:27017/
+  # Secret with key `uri`, for example, mongodb://user:password@mongodb:27017/
   existingSecret: my-app-mongodb
 ```
 
-Each deployment then keeps its own values file, e.g., in its infrastructure
+Each deployment then keeps its own values file, for example, in its infrastructure
 repository:
 
 ```yaml title="values-prod.yaml"
@@ -329,7 +329,7 @@ FOCA reads its configuration on startup only. The `checksum/config`
 annotation makes `helm upgrade` restart the pods whenever the rendered
 configuration changes, so new values take effect without further steps. With
 `--wait`, Helm waits until the new pods are ready and reports an error if they
-are not, e.g., because FOCA rejects an invalid overlay; give the app container
+are not, for example, because FOCA rejects an invalid overlay; give the app container
 a readiness probe for this to work.
 
 Things to keep in mind:
@@ -340,7 +340,7 @@ Things to keep in mind:
 - **Mount the ConfigMap as a directory**, not with `subPath`: files mounted
   with `subPath` are not updated, and replacing the base configuration file
   hides all of its other settings.
-- **Lists are replaced, not merged.** An overlay that sets a list, e.g.,
+- **Lists are replaced, not merged.** An overlay that sets a list, for example,
   `security.auth.issuers`, must contain the complete list. `api.specs` and
   `security.access_control.policies` can instead be given as [named
   entries](configuration/index.md#named-entries) (as in the [app
@@ -352,7 +352,7 @@ Things to keep in mind:
   named entries of the app, including those that later versions of the app
   add.
 - **Check key paths.** Unknown keys in FOCA's sections are rejected, but other
-  top-level sections are accepted as they are, so a misplaced key (e.g.,
+  top-level sections are accepted as they are, so a misplaced key (for example,
   `endpoints` instead of `custom.endpoints`) is silently ignored. Validate
   app-specific settings with a [custom configuration model](configuration/custom.md).
 - **Relative paths** in an overlay are resolved against the directory of the
@@ -369,14 +369,14 @@ Things to keep in mind:
   configuration changes backward compatible, or use the `Recreate` deployment
   strategy if that is not acceptable.
 - **Secrets are read on startup, too:** after rotating credentials in a
-  Secret, restart the pods (e.g., `kubectl rollout restart deployment/my-app`),
+  Secret, restart the pods (for example, `kubectl rollout restart deployment/my-app`),
   or reference a version of the Secret in the pod template, so that a change
   restarts them. Databases and brokers with persistent data keep their users,
   though: change the credentials there first (see the [deployment
   notes](helm-chart.md#deployment-notes) of the Helm chart for the bundled
   MongoDB and RabbitMQ).
 - The [FOCA image](getting-started.md#docker) runs as a non-root user that
-  also works with arbitrary user IDs, e.g., on OpenShift.
+  also works with arbitrary user IDs, for example, on OpenShift.
 - **Expose the app via the Gateway API** on new clusters: ingress-nginx, a
   common ingress controller, is
   [retired](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/).
@@ -389,7 +389,7 @@ Things to keep in mind:
 For local development, `docker compose up` uses the base configuration as is.
 To try other settings without changing the repository, put them into a
 `config.local.yaml` and mount it with an override file, which Docker Compose
-picks up automatically if it is named after the Compose file, e.g.,
+picks up automatically if it is named after the Compose file, for example,
 `docker-compose.override.yaml` for `docker-compose.yaml` (add both files to
 `.gitignore`; replace `app` with the name of your app's service):
 
@@ -424,7 +424,7 @@ gets the same attestation and signature from version 0.2.0 on.
 To check that an image was built from this repository by its release
 workflow, use the [GitHub CLI](https://cli.github.com/) or
 [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) 3 or
-later (which reads the signatures in the Sigstore bundle format), e.g., for
+later (which reads the signatures in the Sigstore bundle format), for example, for
 release {{ version }}:
 
 ```bash
@@ -439,12 +439,12 @@ cosign verify docker.io/elixircloud/foca:{{ version }} \
 
 Both fail unless the image was signed by that workflow for that tag;
 replace `{{ version }}` with the version to verify (and add the Python
-version, e.g., `{{ version }}-py3.12`, for other images than the default 3.13
+version, for example, `{{ version }}-py3.12`, for other images than the default 3.13
 one). Images built from `dev` are signed by `.github/workflows/ci.yml`
 (older ones by `.github/workflows/checks.yml`) with the ref
 `refs/heads/dev`; the chart by
 `.github/workflows/release-chart.yml` with the ref `refs/tags/chart-vX.Y.Z`,
-e.g., for version {{ chart_version }}:
+for example, for version {{ chart_version }}:
 
 ```bash
 gh attestation verify oci://ghcr.io/elixir-cloud-aai/charts/foca-common:{{ chart_version }} \
@@ -457,7 +457,7 @@ cosign verify ghcr.io/elixir-cloud-aai/charts/foca-common:{{ chart_version }} \
 ```
 
 Tags can be moved to other images, so deploy the digest that you verified
-(e.g., `elixircloud/foca:{{ version }}@sha256:...`; `cosign verify` prints
+(for example, `elixircloud/foca:{{ version }}@sha256:...`; `cosign verify` prints
 it). To read an image's SBOM (the packages it contains) or its provenance
 (how it was built, from which commit), run:
 
@@ -485,4 +485,4 @@ From FOCA 0.17.0 on, the published images (release and `dev` images) are the
 scanned ones: the workflows push each image by digest, untagged, scan exactly
 that digest, and only if the scan passes (no fixable critical or high
 vulnerabilities, except accepted ones) sign and tag it. Images derived from
-FOCA's image (e.g., apps) need their own scans, as they add packages.
+FOCA's image (for example, apps) need their own scans, as they add packages.

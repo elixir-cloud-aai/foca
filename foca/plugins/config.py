@@ -121,7 +121,7 @@ class StepConfig(_Model):
         on_failure: What happens when all alternatives failed: `fail` the
             request, or `skip` the step.
         if_missing_phase: Only for steps of `plugins.client_pipelines.append`:
-            add the step only if no other step implements this phase (e.g.,
+            add the step only if no other step implements this phase (for example,
             a default `route` step).
 
     Attributes:
@@ -348,7 +348,7 @@ class AvailablePluginConfig(_Model):
         distribution: Name of the distribution that must provide the entry
             point, if pinned.
         version: PEP 440 version specifier that the distribution's version
-            must match, if pinned (e.g., `>=1.0,<2`).
+            must match, if pinned (for example, `>=1.0,<2`).
         config: Admin settings, validated against the plugin's `Config`.
         client_selectable: Whether clients may choose the plugin in
             per-request pipelines.
@@ -357,7 +357,7 @@ class AvailablePluginConfig(_Model):
             are dropped from all pipelines (a kill switch that keeps the
             entry).
         store: Store settings of the plugin, replacing those of
-            `plugins.defaults.store` (e.g., `enabled: false` to keep its
+            `plugins.defaults.store` (for example, `enabled: false` to keep its
             entries in the memory of each process, not in the database).
 
     Attributes:
@@ -507,7 +507,7 @@ class ClientPipelinesConfig(_Model):
     The chosen pipeline replaces the default pipeline entirely (an empty one
     is allowed), framed by `prepend` and `append`; requests without the tag
     get the default pipeline without the frame. So steps that must run for
-    every request (e.g., policies) belong in both `plugins.pipeline` and
+    every request (for example, policies) belong in both `plugins.pipeline` and
     `prepend`; on startup, the app warns about steps of the default pipeline
     that clients can skip. Disabled by default.
 
@@ -521,13 +521,13 @@ class ClientPipelinesConfig(_Model):
         max_size: Maximum size of the tag's value, in bytes.
         roles: Roles that may choose pipelines (any authenticated caller if
             empty).
-        prepend: Steps run before the client's steps (e.g., policies);
+        prepend: Steps run before the client's steps (for example, policies);
             clients cannot remove or reorder them. They do not run for
             requests without a choice, so repeat steps that must run for
             every request in `plugins.pipeline`.
         append: Steps run after the client's steps; steps with
             `if_missing_phase` only if no other step implements that phase
-            (e.g., a default `route` step).
+            (for example, a default `route` step).
 
     Attributes:
         enabled: Whether clients may choose pipelines.
@@ -592,7 +592,7 @@ class TagsConfig(_Model):
     """Reserved tags of gateway requests (`plugins.tags`).
 
     Args:
-        prefix: Prefix of the reserved tags (e.g., `gateway.pipeline`):
+        prefix: Prefix of the reserved tags (for example, `gateway.pipeline`):
             clients may set only the pipeline and backends tags under it.
         max_route_entries: Number of attempts listed in the `route` tag
             (the last ones; cf. :py:mod:`foca.plugins.tags`).
@@ -667,7 +667,7 @@ class PluginsConfig(_Model):
         client_backends: Backends chosen by clients per request.
         tags: Reserved tags of gateway requests.
         provenance: Provenance of gateway requests.
-        attachments: Limits of the files of gateway requests (e.g., WES
+        attachments: Limits of the files of gateway requests (for example, WES
             `workflow_attachment`).
         gateway_id: Name of this gateway in `Via` headers (RFC 9110,
             section 7.6.3), which detect routing loops: a host name or IPv4

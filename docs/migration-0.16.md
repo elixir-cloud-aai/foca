@@ -46,7 +46,7 @@ See [Authentication](authentication.md#how-tokens-are-validated) for details.
 
 Service clients are namespaced with `client:` in access control rules (see
 [new options](#new-options)). A `security.access_control.subject_prefix`
-overlapping with it (e.g., `client:` or `c`) is rejected on startup, as for
+overlapping with it (for example, `client:` or `c`) is rejected on startup, as for
 `group:`; choose another prefix, and migrate the rules accordingly.
 
 Likewise, roles of `security.access_control.group_mapping` must not start with
@@ -71,14 +71,14 @@ The `swagger_ui_path` option of
 it to Connexion under the wrong key, so the Swagger UI stayed at `/ui`
 regardless of its value. If your configuration sets it, the Swagger UI is now
 served at that path (relative to the base path); remove the option to keep
-`/ui`. Empty values and values consisting of slashes only (e.g., `/`) are
+`/ui`. Empty values and values consisting of slashes only (for example, `/`) are
 rejected on startup, as Connexion would then serve the UI's static files for
 all paths under the base path.
 
 ## Behaviour changes
 
 - Error responses keep the headers of werkzeug HTTP exceptions and of
-  Connexion's `ProblemException` (e.g., `Allow`, `WWW-Authenticate` and
+  Connexion's `ProblemException` (for example, `Allow`, `WWW-Authenticate` and
   `Retry-After`), except headers describing the body, unless the exception
   is mapped to another status. `401 Unauthorized` responses of FOCA's token
   validation and access control carry a Bearer challenge as per RFC 6750
@@ -105,7 +105,7 @@ all paths under the base path.
   `false`, which is rejected.
 - The petstore example and the
   [deployment docs](deployment.md#running-in-production) start Gunicorn with `--no-control-socket`. With Gunicorn 25.1 or later on
-  a read-only root file system (e.g., in Kubernetes), add it to your app's
+  a read-only root file system (for example, in Kubernetes), add it to your app's
   command too, as Gunicorn otherwise logs an error for its control server.
 - Package metadata, Docker image labels and the default permissions API
   specification name "ELIXIR On-Cloud" instead of "ELIXIR Cloud & AAI".
@@ -118,7 +118,7 @@ all paths under the base path.
   check them (default: `true`; see above).
 - [`security.auth.clients`](configuration/auth.md): IDs of the clients whose
   tokens are accepted (`client_id` claim, or `azp` claim if there is none),
-  e.g., a gateway in front
+  for example, a gateway in front
   of the app; usable in addition to `audience` or instead of it, with
   `verify_audience: false`
   ([details](authentication.md#how-tokens-are-validated)). By default,
@@ -135,7 +135,7 @@ all paths under the base path.
   `client:<client ID>` ([details](access-control.md#service-clients)).
 - [`security.access_control.resource_roles`](configuration/access-control.md):
   roles on resources (default: `owner` and `maintainer`) that the new
-  resource ownership helpers grant and revoke, e.g., to make the creator of a
+  resource ownership helpers grant and revoke, for example, to make the creator of a
   resource its owner and to filter listings to the caller's resources, or to
   those of the user that a service client acts for
   ([details](access-control.md#resource-ownership)).
@@ -155,7 +155,7 @@ all paths under the base path.
   owners with the resource role helpers of 0.15 can switch to them.
 - `foca.utils.urls` for checking URLs (`http`, `https` and `mailto`), with
   the allowed schemes chosen per field by the app, and for normalizing HTTP(S)
-  URLs, e.g., to compare base URLs
+  URLs, for example, to compare base URLs
   ([details](utilities.md#checking-and-normalizing-urls)).
 - `foca-common`, a Helm library chart for deploying FOCA apps, versioned and
   released separately (`chart-v*` tags,

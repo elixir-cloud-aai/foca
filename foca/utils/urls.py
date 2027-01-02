@@ -1,6 +1,6 @@
-"""Check and normalize URLs, e.g., of resources stored by an app.
+"""Check and normalize URLs, for example, of resources stored by an app.
 
-Also builds public URLs of the app (cf. :py:func:`get_public_url`), e.g., for
+Also builds public URLs of the app (cf. :py:func:`get_public_url`), for example, for
 `Location` headers, and the paths of its APIs and resources, as used in access
 control policies (cf. :py:func:`get_api_base_path` and
 :py:func:`get_resource_path`).
@@ -8,7 +8,7 @@ control policies (cf. :py:func:`get_api_base_path` and
 Apps decide which of their fields hold URLs, and which schemes each field
 allows (cf. :py:func:`check_url_fields`): FOCA does not know their data.
 Supported schemes are `http` and `https`, with a host, and `mailto`, with
-email addresses (e.g., for contact URLs, as in the GA4GH service info
+email addresses (for example, for contact URLs, as in the GA4GH service info
 specification).
 """
 
@@ -26,7 +26,7 @@ from flask import current_app
 from foca.context import _get_operation_id, _match_request, current_request
 
 URLScheme = Literal["http", "https", "mailto"]
-"""Supported URL schemes, e.g., for app configuration models."""
+"""Supported URL schemes, for example, for app configuration models."""
 
 SUPPORTED_SCHEMES: frozenset[str] = frozenset(get_args(URLScheme))
 """Schemes that URLs can be checked for: `http`, `https` and `mailto`."""
@@ -82,7 +82,7 @@ _ASCII_PRINTABLE = "".join(chr(code) for code in range(33, 127))
 class InvalidURL(ValueError):
     """A URL is invalid or uses a scheme that is not allowed.
 
-    The message says why, naming the URLs as passed to the check (e.g.,
+    The message says why, naming the URLs as passed to the check (for example,
     `URLs in 'contactUrl' need valid email addresses.`), so that it can be
     returned to clients. Unless an app maps the exception to other problem
     details (cf. `exceptions.mapping`), FOCA's problem handler responds with
@@ -109,7 +109,7 @@ def check_url(
     * `http` and `https` URLs need a valid host: a domain or registered name
       (international host names, also `xn--` labels, must be valid as per
       IDNA 2008, UTS 46; without percent-encodings), an IPv4 address in
-      dotted-decimal form (not, e.g., `127.1`), or an IPv6 address in
+      dotted-decimal form (not, for example, `127.1`), or an IPv6 address in
       brackets (with an optional zone identifier, as per RFC 6874). They
       must not have user info or an invalid port (or `0`).
     * `mailto` URLs (RFC 6068) need comma-separated email addresses, each
@@ -118,13 +118,13 @@ def check_url(
       at most 253 characters), and must not have an authority (`//`). Addresses
       are not checked as per RFC 5322.
     * URLs must not contain whitespace (also leading or trailing; strip it
-      beforehand to tolerate it), control or format characters (e.g.,
+      beforehand to tolerate it), control or format characters (for example,
       bidirectional controls, soft hyphens), except zero width (non-)joiners
       in international host names, or malformed percent-encodings:
       `urllib.parse.urlsplit()` would strip some of them, so that a stored
       URL would differ from the one checked. Paths, queries and fragments
       must not contain ASCII characters that URLs only allow
-      percent-encoded (RFC 3986; e.g., `<`, `|`, `[` or backslashes); non-ASCII
+      percent-encoded (RFC 3986; for example, `<`, `|`, `[` or backslashes); non-ASCII
       characters are allowed (RFC 3987).
 
     Args:
@@ -132,7 +132,7 @@ def check_url(
         schemes: Allowed schemes, lowercase; a subset of `SUPPORTED_SCHEMES`
             (`http`, `https`, `mailto`). Schemes of URLs are compared
             case-insensitively.
-        name: Name of the URLs in messages, e.g., `Service URLs` or
+        name: Name of the URLs in messages, for example, `Service URLs` or
             `URLs in 'contactUrl'`.
 
     Raises:
@@ -158,7 +158,7 @@ def normalize_url(
     keep_query: bool = False,
     keep_fragment: bool = False,
 ) -> str:
-    """Check an HTTP(S) URL and normalize it, e.g., to compare base URLs.
+    """Check an HTTP(S) URL and normalize it, for example, to compare base URLs.
 
     The URL is checked like by :py:func:`check_url`. Normalization (cf.
     RFC 3986, section 6.2.2) lowercases the scheme and host, encodes
@@ -168,15 +168,15 @@ def normalize_url(
     (UTF-8), decodes percent-encoded unreserved characters, uppercases other
     percent-encodings, and resolves dot segments. Repeated and trailing
     slashes of paths are removed, and so are queries and fragments, unless
-    kept, so that spellings of the same base URL (e.g., of a service) are
+    kept, so that spellings of the same base URL (for example, of a service) are
     equal; `http` and `https` URLs differ. Empty queries and fragments
-    (e.g., `?`) are removed in any case.
+    (for example, `?`) are removed in any case.
 
     Args:
         url: HTTP(S) URL.
         schemes: Allowed schemes, lowercase; a subset of `HTTP_SCHEMES`
-            (e.g., `["https"]`).
-        name: Name of the URLs in messages, e.g., `Service URLs`.
+            (for example, `["https"]`).
+        name: Name of the URLs in messages, for example, `Service URLs`.
         keep_query: Whether to keep the query, with normalized
             percent-encodings.
         keep_fragment: Whether to keep the fragment, with normalized
@@ -212,19 +212,19 @@ def check_url_fields(
     data: Mapping[str, Any],
     fields: Mapping[str, Collection[str]],
 ) -> None:
-    """Check the URLs in fields of an object, e.g., of a request body.
+    """Check the URLs in fields of an object, for example, of a request body.
 
     Args:
-        data: Object, e.g., a resource.
+        data: Object, for example, a resource.
         fields: Allowed schemes (cf. :py:func:`check_url`) by field, as
-            paths of keys separated by dots (e.g., `organization.url`).
+            paths of keys separated by dots (for example, `organization.url`).
             Missing fields (also if a parent is missing or not an object)
             are not checked; fields set to `None` are checked, i.e.,
             rejected.
 
     Raises:
         InvalidURL: The URL in a field is invalid or uses a scheme that is
-            not allowed for the field; the message names the field (e.g.,
+            not allowed for the field; the message names the field (for example,
             `URLs in 'organization.url' must be strings.`).
         ValueError: The schemes of a field are empty or unsupported (cf.
             :py:func:`check_url`), also if the field is missing.
@@ -286,35 +286,35 @@ def get_public_url(path: str = "") -> str:
     Must be called in a request context. The URL is built from the public URL
     of the app (`server.public_url`, as configured, including any path prefix
     of a reverse proxy), followed by the root path of the app
-    (`current_request().root_path`, e.g., set via `SCRIPT_NAME`) and `path`,
+    (`current_request().root_path`, for example, set via `SCRIPT_NAME`) and `path`,
     both percent-encoded (UTF-8; all characters but unreserved ones and `/`, also
-    `%`, so that percent-encodings in `path` are kept literally, e.g.,
+    `%`, so that percent-encodings in `path` are kept literally, for example,
     `%2e%2e` as `%252e%252e`). Slashes separate segments, also repeated ones
-    (e.g., `a//b`), which are kept, except leading and trailing ones; a slash
-    within a segment (e.g., of an identifier) cannot be expressed, so do not
+    (for example, `a//b`), which are kept, except leading and trailing ones; a slash
+    within a segment (for example, of an identifier) cannot be expressed, so do not
     allow slashes in identifiers that are part of public URLs.
 
-    The URL is not built from the request (e.g., its `Host` or
+    The URL is not built from the request (for example, its `Host` or
     `X-Forwarded-*` headers), as clients control these, unless a proxy sets
     them.
 
     Args:
-        path: Path below the root path of the app (e.g.,
+        path: Path below the root path of the app (for example,
             `current_request().path`),
             not percent-encoded; empty for the root path of the app. A
             leading slash is optional.
 
     Returns:
         Public URL, without trailing slash, unless it is the URL of the
-        host's root (e.g., for an empty path, without path prefix and root
+        host's root (for example, for an empty path, without path prefix and root
         path).
 
     Raises:
         RuntimeError: The app has no public URL (`server.public_url`), or
             there is no request context.
         InvalidURL: The root path of the app or `path` has dot segments
-            (`.` or `..`), which clients would resolve, e.g., to URLs outside
-            of the app. As `path` may come from clients (e.g., identifiers in
+            (`.` or `..`), which clients would resolve, for example, to URLs outside
+            of the app. As `path` may come from clients (for example, identifiers in
             the request path), FOCA's problem handler responds with `400 Bad
             Request` unless the app handles the exception. Also raised for
             paths with characters that cannot be encoded (unpaired
@@ -476,7 +476,7 @@ def get_api_base_path(operation_id: str | None = None) -> str:
             and there is no request handled by one of them.
 
     Returns:
-        Base path, e.g., `/ga4gh/registry/v1`, without trailing slash; empty
+        Base path, for example, `/ga4gh/registry/v1`, without trailing slash; empty
         for an API at the root, so that paths can be appended.
 
     Raises:
@@ -542,18 +542,18 @@ def get_resource_path(*segments: str, operation_id: str | None = None) -> str:
     during requests and on startup (cf. :py:func:`get_api_base_path`).
 
     Use the path for roles on resources and to check permissions, where it
-    is matched literally. Values of policy rules are patterns (e.g., regular
+    is matched literally. Values of policy rules are patterns (for example, regular
     expressions), so don't add it to policies if segments come from clients,
     as `.*` would match other resources.
 
     Args:
-        *segments: Path segments below the base path of the API, e.g.,
+        *segments: Path segments below the base path of the API, for example,
             `"services", service_id`.
         operation_id: Identifier of an operation of the API (cf.
             :py:func:`get_api_base_path`).
 
     Returns:
-        Path, e.g., `/ga4gh/registry/v1/services/abc`.
+        Path, for example, `/ga4gh/registry/v1/services/abc`.
 
     Raises:
         LookupError: No API has the operation.

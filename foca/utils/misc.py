@@ -84,7 +84,7 @@ _SIGNATURE = re.compile(
 
 
 def redact_urls(text: str) -> str:
-    """Remove secrets in URLs from a text, e.g., an error message to be logged.
+    """Remove secrets in URLs from a text, for example, an error message to be logged.
 
     URLs are found anywhere in the text. They lose
 
@@ -93,7 +93,7 @@ def redact_urls(text: str) -> str:
     - queries, with any fragment after them, in HTTP(S) and WebSocket URLs and
       in the targets that messages of `urllib3` and `requests` quote (`with
       url: /path?query`);
-    - in other forms (e.g., `s3://` URLs, or paths), only the values of the
+    - in other forms (for example, `s3://` URLs, or paths), only the values of the
       parameters that sign URLs: `Signature`, `sig`, and `Signature`,
       `Credential` and `Security-Token` with the prefix `X-Amz-` or `X-Goog-`.
 
@@ -142,17 +142,17 @@ def describe_validation_error(exc: Exception) -> str:
     on should also not chain `exc`, as tracebacks show the messages of
     chained errors.
 
-    Names of keys are shown (e.g., of unknown ones), as they tell what to
+    Names of keys are shown (for example, of unknown ones), as they tell what to
     correct, and so are messages of validators written for a model, unless
     they contain the input as a whole; URLs in them lose their queries (cf.
     :py:func:`redact_urls`).
 
     Args:
-        exc: Error raised by validating. Others than validation errors (e.g.,
+        exc: Error raised by validating. Others than validation errors (for example,
             bugs of validators) are described by their type only.
 
     Returns:
-        Locations and messages of the errors, e.g.,
+        Locations and messages of the errors, for example,
         `api_key: Field required; limit: Input should be a valid integer`.
     """
     if not isinstance(exc, ValidationError):
@@ -201,9 +201,9 @@ def generate_id(
         TypeError: Raised if `charset` is not a non-empty string or if
             `length` is not a positive integer.
         ValueError: Raised if `charset` looks like an expression using the
-            `string` module (e.g., ``string.ascii_uppercase + string.digits``)
+            `string` module (for example, ``string.ascii_uppercase + string.digits``)
             that previous versions evaluated. Pass the characters themselves
-            instead (e.g., ``ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789``).
+            instead (for example, ``ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789``).
     """
     if not isinstance(charset, str) or charset == "":
         raise TypeError(f"Argument to 'charset' is not a non-empty string: {charset}")

@@ -7,9 +7,9 @@ Pointer into the request body as a URI fragment, or `parameter`, the name of
 a query, path, header or cookie parameter) and a kebab-case `code`.
 
 Messages are written from the failed keyword of the JSON Schema and its value
-in the schema, never from the rejected value, which may hold secrets (e.g.,
+in the schema, never from the rejected value, which may hold secrets (for example,
 credentials in URLs). Locations may have keys of the body and names of
-parameters of the request (e.g., of unknown properties and parameters).
+parameters of the request (for example, of unknown properties and parameters).
 
 Adapters convert the errors of their validators with
 :py:func:`schema_field_errors` and add the entries to problem details with
@@ -78,9 +78,9 @@ class FieldError:
 
     Args:
         detail: Readable message, without the rejected value.
-        code: Stable, kebab-case code, e.g., ``too-long``.
+        code: Stable, kebab-case code, for example, ``too-long``.
         pointer: JSON Pointer to the field in the request body, as a URI
-            fragment (cf. :py:func:`json_pointer`), e.g.,
+            fragment (cf. :py:func:`json_pointer`), for example,
             ``#/organization/url``.
         parameter: Name of the query, path, header or cookie parameter,
             instead of `pointer`.
@@ -177,7 +177,7 @@ def json_pointer(*segments: str | int) -> str:
         *segments: Keys and indices of the path to the field, from the root.
 
     Returns:
-        Pointer, e.g., ``#/organization/url``; ``#`` for the whole document.
+        Pointer, for example, ``#/organization/url``; ``#`` for the whole document.
 
     Examples:
         >>> json_pointer("services", 0, "url")
@@ -372,7 +372,7 @@ def schema_field_errors(
     or unknown property gets an entry of its own.
 
     Args:
-        errors: Validation errors, e.g., of a validator's `iter_errors()`;
+        errors: Validation errors, for example, of a validator's `iter_errors()`;
             iterated only until `MAX_FIELD_ERRORS` entries are collected.
         parameter: Name of the parameter, if the validated instance is a
             parameter; entries then name it instead of pointing into the body.
@@ -394,7 +394,7 @@ def unknown_parameters(names: Iterable[str]) -> list[FieldError]:
     """Build entries for parameters that the specification doesn't define.
 
     Args:
-        names: Names of the unknown parameters, e.g., of the query or form
+        names: Names of the unknown parameters, for example, of the query or form
             data.
 
     Returns:
@@ -411,7 +411,7 @@ def add_field_errors(
 ) -> None:
     """Add invalid fields to problem details.
 
-    Sets `errors` and, unless the problem details have them already (e.g.,
+    Sets `errors` and, unless the problem details have them already (for example,
     mapped to the exception class), `type` (:py:data:`INVALID_REQUEST_TYPE`)
     and `code` (:py:data:`INVALID_REQUEST_CODE`). Other members are kept.
 
@@ -431,13 +431,13 @@ def add_field_errors(
 
 
 def describe_field_errors(errors: Iterable[FieldError]) -> str:
-    """Describe invalid fields by their locations and codes, e.g., for logs.
+    """Describe invalid fields by their locations and codes, for example, for logs.
 
     Args:
         errors: Entries; at most `MAX_FIELD_ERRORS` are described.
 
     Returns:
-        Locations and codes of the entries, e.g.,
+        Locations and codes of the entries, for example,
         ``#/name (required); limit (too-large)``, without their details.
     """
     return "; ".join(

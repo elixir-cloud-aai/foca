@@ -1,7 +1,7 @@
 """Typed backend lists of gateway apps, with service registry discovery.
 
 Gateway apps configure the backends that requests may be forwarded to as
-one ordered list of typed entries, under a key of their own (e.g., proTES:
+one ordered list of typed entries, under a key of their own (for example, proTES:
 `custom.tes.backends`). Backends of TES gateways have `type: ga4gh-tes`,
 those of WES gateways `type: ga4gh-wes` (`entry_type` of the API's type in
 `API_TYPES`); a list takes the backends of its app's API only:

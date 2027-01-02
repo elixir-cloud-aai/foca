@@ -4,7 +4,7 @@ FOCA 0.18.0 keeps one cached Casbin enforcer per app instance instead of
 loading all policy rules for each enforced request, so requests cost about
 the same with many rules as with few (cf. [scaling](access-control.md#scaling)).
 It also adds a [plugin engine for gateway apps](plugins.md) such as proTES,
-opt-in roles (e.g., for an admin mode) and an HTTP client for untrusted
+opt-in roles (for example, for an admin mode) and an HTTP client for untrusted
 URLs. Most apps need no changes to run with FOCA 0.18.0; check the breaking
 changes below if your app uses access control and uses the enforcer
 directly, changes rules in the database directly or maps groups to roles,
@@ -24,7 +24,7 @@ returned a new enforcer with all rules loaded for each call, is removed.
 The enforcer is now shared by the threads of the app instance and kept up
 to date with the stored rules; use it via the new context manager
 `locked_enforcer()`, which holds its lock, so that it is not updated while
-in use (e.g., by another thread with gunicorn's `--threads`):
+in use (for example, by another thread with gunicorn's `--threads`):
 
 ```python
 from foca.security.access_control.enforcement import locked_enforcer
@@ -35,11 +35,11 @@ with locked_enforcer() as enforcer:
 
 - Use it briefly, as other requests of the instance wait meanwhile.
 - Do not store the enforcer for later use or change its rules other than
-  via its methods that also store them (e.g., `add_policy()`): changes made
+  via its methods that also store them (for example, `add_policy()`): changes made
   via the adapter are recorded and applied to the enforcers of all app
-  instances, while, e.g., `enforcer.clear_policy()` would change the
-  shared enforcer of one instance only. Updating rules (e.g., via
-  `update_policy()`) and removing several rules at once (e.g., via
+  instances, while, for example, `enforcer.clear_policy()` would change the
+  shared enforcer of one instance only. Updating rules (for example, via
+  `update_policy()`) and removing several rules at once (for example, via
   `remove_policies()`), which FOCA's adapter does not support, now raise
   `NotImplementedError` before changing the enforcer (before, they raised
   an `AttributeError` or returned `False`, or changed only the enforcer of
@@ -48,9 +48,9 @@ with locked_enforcer() as enforcer:
 ### Rules changed in the database directly
 
 App instances now notice changed rules via a record of the changes, in
-collection `<collection_name>_changes` next to the policy collection (e.g.,
+collection `<collection_name>_changes` next to the policy collection (for example,
 `policy_rules_changes`), which FOCA's adapter updates on each write. Rules
-added, changed or removed in the database directly (e.g., with `mongosh`)
+added, changed or removed in the database directly (for example, with `mongosh`)
 are therefore no longer applied from the next request. After such changes,
 call `mark_changed()` on the app's adapter
 (`current_app.config["casbin_adapter"]`), or restart the app; all rules are
@@ -82,7 +82,7 @@ have groups sets its own.
 If several token issuers are trusted (`security.auth.issuers`), subjects
 are now namespaced by issuer, as `<namespace>|<subject>`, so that equal
 subjects of different issuers are different users: by default, the
-namespace is the issuer (e.g., `https://login.example.org/oidc/|alice`, in
+namespace is the issuer (for example, `https://login.example.org/oidc/|alice`, in
 rules `user:https://login.example.org/oidc/|alice`). This applies to
 `get_current_subject()`, policies, resource roles and owners, and to users
 named by service clients (`get_on_behalf_of_user()`), which are namespaced
@@ -92,7 +92,7 @@ issuer are not affected.
 
 - **Stored subjects:** rules, role grants and owners stored for bare
   subjects then no longer apply. To keep them for the users of one issuer
-  (e.g., the one trusted before), set its `namespace` to `""`, so that its
+  (for example, the one trusted before), set its `namespace` to `""`, so that its
   subjects stay bare; or rewrite them to the namespaced form (cf. [trusting
   a second issuer](authentication.md#several-trusted-issuers)).
 - **Issuer settings:** issuers can be listed with settings of their own
@@ -102,29 +102,29 @@ issuer are not affected.
 - **Type of `issuers`:** `security.auth.issuers` is therefore typed
   `Sequence[str | IssuerConfig]` instead of `list[str]`; use `issuer_urls`
   to get the trusted issuers as URLs.
-- **Naming users:** apps that name other users (e.g., in rules or when
+- **Naming users:** apps that name other users (for example, in rules or when
   granting roles) must name users of namespaced issuers in the namespaced
-  form, e.g., via `namespace_subject()` (in `foca.security.auth`).
+  form, for example, via `namespace_subject()` (in `foca.security.auth`).
 - **Paths:** namespaced subjects contain the issuer by default, i.e.,
   slashes: give user path parameters of the [endpoints for managing
   roles](access-control.md#endpoints-for-managing-roles) `format: path`,
-  and match them with `*` in rules (e.g.,
+  and match them with `*` in rules (for example,
   `/api/tasks/:id/permissions/users/*`), as for groups. Proxies that merge
-  slashes (e.g., nginx's `merge_slashes`) change such paths; set a
+  slashes (for example, nginx's `merge_slashes`) change such paths; set a
   `namespace` without slashes then.
 
 ### Validation details by default
 
 `exceptions.validation_details` now defaults to `true`: responses to
 requests rejected by Connexion's validation (`BadRequestProblem` and
-`ExtraParameterProblem`) get the reason as `detail` (e.g., `"'name' is a
+`ExtraParameterProblem`) get the reason as `detail` (for example, `"'name' is a
 required property"`) instead of the `detail` mapped to the exception
 class, and the reason is logged at `INFO` instead of the exception, while
 Connexion's own, unescaped messages on rejected requests are filtered out
 (cf. [request-specific
 details](configuration/exceptions.md#request-specific-details)). This
 applies to the app's own `BadRequestProblem` and `ExtraParameterProblem`
-exceptions (and their subclasses) too, e.g., FOCA's own for an invalid user
+exceptions (and their subclasses) too, for example, FOCA's own for an invalid user
 acted for: they are sent with their own `detail` and logged at `INFO`
 instead of as exceptions, so keep internals out of their `detail`. Update
 clients and tests that expect the mapped `detail`, or set
@@ -139,15 +139,15 @@ The top-level `plugins` section of the configuration is now FOCA's
 configuration of [gateway plugins](configuration/plugins.md)
 (`PluginsConfig`), validated with unknown keys refused (`extra="forbid"`),
 also in apps that are no gateways. Before, it was an extra key, which FOCA
-kept as is. Configurations with another `plugins` section (e.g.,
+kept as is. Configurations with another `plugins` section (for example,
 `plugins.my_app_plugin_dir`) fail to load with a `ValidationError`: move
 such settings into the [custom configuration](configuration/custom.md)
-(e.g., `custom.plugins`). Apps that are no gateways log a warning about a
+(for example, `custom.plugins`). Apps that are no gateways log a warning about a
 valid `plugins` section and load no plugins.
 
 ### Gateway plugins
 
-Gateway apps (e.g., proTES) now process requests with installed, versioned
+Gateway apps (for example, proTES) now process requests with installed, versioned
 [gateway plugins](plugins.md), configured in the [`plugins`
 section](configuration/plugins.md), instead of their own middleware stacks.
 Apps that are no gateways are not affected.
@@ -166,10 +166,10 @@ Apps that are no gateways are not affected.
   and the steps in `plugins.pipeline` instead (cf. [migrating from
   middlewares](configuration/plugins.md#migrating-from-middlewares)).
 - **One gateway app per process:** every `Foca(gateway=...)` of a process
-  must pass the same `GatewayApp`, e.g., also a Celery worker module whose
+  must pass the same `GatewayApp`, for example, also a Celery worker module whose
   tasks use the host: define it once and import it, as settings with other
-  callables (e.g., a new `lambda`) count as other settings and fail
-  (`RuntimeError`). `Foca(...)` without `gateway=` (e.g., a worker module
+  callables (for example, a new `lambda`) count as other settings and fail
+  (`RuntimeError`). `Foca(...)` without `gateway=` (for example, a worker module
   that doesn't use the host) leaves the settings alone. Hosts and backend
   lists are built from the configuration of the first `Foca(gateway=...)`
   of the process, and `create_app()` serves only that app: create the
@@ -198,26 +198,26 @@ Apps that are no gateways are not affected.
 Roles mapped from group claims can now be opt-in
 (`security.access_control.opt_in_roles`): they then apply only to requests
 that ask for them in the header `opt_in_header` (default:
-`X-Request-Roles`), e.g., for an admin mode of a UI (cf. [opt-in
+`X-Request-Roles`), for example, for an admin mode of a UI (cf. [opt-in
 roles](access-control.md#opt-in-roles)). Apps that don't set
 `opt_in_roles` behave as before.
 
 - Groups get opt-in roles via `group_mapping`. Opt-in roles that no group
-  is mapped to yet (e.g., in an app's base config, before deployments map
+  is mapped to yet (for example, in an app's base config, before deployments map
   groups) are allowed: the app warns of them on startup, as no user can
   opt in to them. Check that warning after deploying, as a misspelled
-  opt-in role (e.g., `Admin` for `admin`) is only warned of, and the
+  opt-in role (for example, `Admin` for `admin`) is only warned of, and the
   mapped role then applies without asking for it.
 - The app refuses to start (the configuration fails to validate) if an
   opt-in role is a `resource_roles` role or starts with a prefix of
   subjects, if `opt_in_header` is no valid header name or, with opt-in
   roles set, equals `security.auth.on_behalf_of_header`, or if a
-  configured rule of `policies` grants an opt-in role (e.g., `[g,
+  configured rule of `policies` grants an opt-in role (for example, `[g,
   "user:alice", admin]`, also resource-scoped `g2` rules and rules
   granting it to another opt-in role), as the role would then apply
   without asking for it.
 - The permissions API refuses such rules with `400`.
-- Rules stored earlier, e.g., `g, user:alice, admin` added before `admin`
+- Rules stored earlier, for example, `g, user:alice, admin` added before `admin`
   was made opt-in, are only warned about when policies are first loaded,
   and still apply without the header: revoke them and map groups to the
   roles instead.
@@ -228,7 +228,7 @@ roles](access-control.md#opt-in-roles)). Apps that don't set
 ### Guarded HTTP client and dependencies
 
 `GuardedClient` (in `foca.utils.http`) sends requests to untrusted URLs
-(e.g., from users or service registries) with guards against server-side
+(for example, from users or service registries) with guards against server-side
 request forgery: public addresses only, checked again after connecting,
 redirects returned, not followed, and limits on time and response size
 (cf. [sending requests to untrusted
@@ -244,8 +244,8 @@ Apps that pin older versions of either need to update them.
 
 The `.dockerignore` files of the examples and of FOCA's base image are now
 allowlists: only the files that the images need are sent to the build, so
-that local files (e.g., `.env` files, config overlays or caches) stay out
-of the images. Apps whose images copy their whole build context (e.g.,
+that local files (for example, `.env` files, config overlays or caches) stay out
+of the images. Apps whose images copy their whole build context (for example,
 `COPY ./ /app` on FOCA's image) should do likewise (cf.
 [Docker](getting-started.md#docker)).
 
@@ -270,7 +270,7 @@ versions without Python 3.15 wheels.
   also if the app's connection prefers secondaries.
 - FOCA's adapter creates two more indexes on the policy collection (on
   `ptype`, `v0` and `v1`, and on `ptype` and `v2`), on its first write, to
-  read changed rules quickly. If creating them fails (e.g., as the database
+  read changed rules quickly. If creating them fails (for example, as the database
   user may not create indexes), a warning is logged and rules are read
   without them.
 - `Adapter` takes a new optional argument `changes_collection` for the
@@ -284,7 +284,7 @@ versions without Python 3.15 wheels.
 ### Gunicorn settings
 
 FOCA now has default Gunicorn settings for apps in containers, in the
-module `foca.gunicorn_config` (e.g., `gunicorn --config
+module `foca.gunicorn_config` (for example, `gunicorn --config
 python:foca.gunicorn_config "wsgi:create_app()"`; cf. [running in
 production](deployment.md#running-in-production)). They are opt-in: apps
 that pass their own Gunicorn options are not affected. FOCA does not depend
@@ -293,7 +293,7 @@ uses the module: run on its own, it now has one worker with four threads
 and a keep-alive of 100 seconds; with the Helm chart, the chart's `gunicorn`
 values apply as before (via `GUNICORN_CMD_ARGS`). The petstore chart's
 keep-alive (`petstore.gunicorn.keepalive`) is now 100 seconds too (before:
-75), longer than the idle timeouts of common proxies (e.g., 90 seconds for
+75), longer than the idle timeouts of common proxies (for example, 90 seconds for
 Traefik); app charts that copied its values can raise theirs likewise.
 
 ### Ownership by document field
@@ -330,7 +330,7 @@ apply](#group-settings-that-cannot-apply)):
   `security.access_control.require_admin: true` (default: `false`) to
   refuse to start without admins instead (cf. [startup
   checks](configuration/access-control.md#startup-checks)).
-- The service info has values in reserved example domains, e.g., `id:
+- The service info has values in reserved example domains, for example, `id:
   org.example.my-service` or `https://example.org`, as in templates (cf.
   [placeholders](configuration/service-info.md#placeholders)).
 
@@ -345,7 +345,7 @@ Apps can now set their public URL, as clients see it behind a reverse proxy
 or ingress, in [`server.public_url`](configuration/server.md#public-url),
 and build URLs of their paths with
 [`get_public_url()`](utilities.md#building-public-urls) (in
-`foca.utils.urls`), e.g., for `Location` headers. `get_custom_config()` (in
+`foca.utils.urls`), for example, for `Location` headers. `get_custom_config()` (in
 `foca`) returns the [custom configuration](configuration/custom.md) of the
 app, typed. Both are opt-in: apps that don't use them need no changes.
 

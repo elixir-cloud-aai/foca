@@ -3,7 +3,7 @@
 FOCA provides configurable, [Casbin][casbin-docs]-based access control:
 policies can be enforced on all operations of an app (using the claims of
 validated bearer tokens), managed via a permissions API and per resource
-(e.g., for resource owners). This guide explains how it works and how to
+(for example, for resource owners). This guide explains how it works and how to
 configure it; the [configuration reference](configuration/access-control.md)
 lists all options.
 
@@ -172,7 +172,7 @@ names of the app's collections in that database; otherwise, FOCA refuses to
 start.
 
 Next to the policy collection, FOCA keeps a collection
-`<collection_name>_changes` (e.g., `policy_rules_changes`) recording which
+`<collection_name>_changes` (for example, `policy_rules_changes`) recording which
 rules changed, so that app instances notice changes without loading all
 rules again (cf. [scaling](#scaling)); it must not be an app collection
 either. Rules and their changes are always read from the primary of a
@@ -197,10 +197,10 @@ follow it:
 
 - Rules for the old path don't apply anymore, which is logged for `policies`, but
   not for rules stored via the API.
-- Moved under paths that a literal rule grants (e.g., `/api/v1/*`), the API is
+- Moved under paths that a literal rule grants (for example, `/api/v1/*`), the API is
   open to those it applies to, and with write access, they can make themselves
   admins. FOCA logs a warning for all `policies` other than those of admins that
-  match the API, also at the default path, as they can be deliberate (e.g.,
+  match the API, also at the default path, as they can be deliberate (for example,
   delegating the management of rules). Rules with `{base_path}` are refused instead
   (cf. [Configuring policies](#configuring-policies)). Rules stored via
   the API aren't checked.
@@ -222,7 +222,7 @@ OpenAPI 3.x][res-openapi] definition for `/permissions` endpoints via
 `api_specs`. It wins over `api_base_path`, with a warning if that is explicitly
 set: its `servers` (or `basePath`) define where the endpoints are
 served, and the `operationId` of each operation which controller handles it
-(e.g., FOCA's default controllers in
+(for example, FOCA's default controllers in
 `foca.security.access_control.access_control_server`, or your own). FOCA's
 controllers that add or change rules take the request body as `body`, so you
 needn't set `x-body-name`; `x-body-name: permission`, as in FOCA's
@@ -244,10 +244,10 @@ characters (4 to 64, default: 6) drawn from `id_charset` (letters, digits,
 `-`, `.`, `_` and `~`; default: letters and digits), which together must allow
 for at least one million different identifiers. Identifiers are unique:
 FOCA creates a unique index on them and retries with a new identifier if a
-generated one exists already. If stored rules share identifiers (e.g., rules
+generated one exists already. If stored rules share identifiers (for example, rules
 stored by previous FOCA versions), the index cannot be created: FOCA logs an
 error and stores rules without guaranteeing unique identifiers. To resolve
-this, delete or re-create (e.g., via `POST /permissions`) the rules with
+this, delete or re-create (for example, via `POST /permissions`) the rules with
 duplicate identifiers and restart the app. Identifiers supplied via `PUT
 /permissions/{id}` must have the same length and characters; otherwise, the
 request is rejected with `400`.
@@ -259,7 +259,7 @@ The specs and controllers used by default can be accessed via the links below:
 
 ### Configuring policies
 
-Policy rules the app relies on (e.g., which roles may do what) can be set via
+Policy rules the app relies on (for example, which roles may do what) can be set via
 `policies`, each given as its policy type followed by its values:
 
 ```yaml
@@ -274,7 +274,7 @@ security:
 Users are named with the namespace of their issuer, by default the issuer
 (cf. [several trusted issuers](authentication.md#several-trusted-issuers)).
 FOCA refuses to start if a configured rule names a user that no trusted
-issuer has, e.g., without namespace (with a custom model, it only warns),
+issuer has, for example, without namespace (with a custom model, it only warns),
 and logs a warning on startup if a stored rule does (see [startup
 checks](configuration/access-control.md#startup-checks)).
 
@@ -285,16 +285,16 @@ configured rules that were removed from the configuration are removed,
 missing ones are added, and unchanged ones are kept, with their identifiers.
 The configuration is the only place to change configured rules: the
 permissions API responds with `409` to requests to change or delete them
-(configured rules not in effect yet, e.g., of an instance that is still
+(configured rules not in effect yet, for example, of an instance that is still
 starting, are not found, `404`, by requests to get or delete them),
 and the [resource role helpers](#resource-scoped-roles) keep them, with a
-warning. Other stored rules (e.g., added via the permissions API) are kept,
+warning. Other stored rules (for example, added via the permissions API) are kept,
 also if they have the values of a configured rule. With `policies: []`, all
 configured rules are removed. Without `policies`, stored configured rules
-are removed, too, with a warning (e.g., if they were set via a config
+are removed, too, with a warning (for example, if they were set via a config
 overlay that was removed since). Apps with access control thus need the
 database on startup also without `policies`, as with them: if checking for
-stored configured rules (within 5 seconds) or removing them fails, e.g., as
+stored configured rules (within 5 seconds) or removing them fails, for example, as
 the database is not available yet, the app refuses to start, with an error,
 so that it never starts with rules removed from its configuration in
 effect. Orchestrators such as Kubernetes restart it until the database is
@@ -302,7 +302,7 @@ available.
 
 Configured rules are replaced atomically, so that requests are always
 checked against either the previous or the new configured rules, never a
-mix, also while app instances with different rules start concurrently (e.g.,
+mix, also while app instances with different rules start concurrently (for example,
 during a rolling update) or if a startup fails midway; no MongoDB
 transactions are needed. FOCA stores the new rules as a new generation and
 then makes it the active one, in a single write to a document with
@@ -316,7 +316,7 @@ are kept, unless the stored rules have a newer revision (`policies_revision`, cf
 policies in rolling
 upgrades](deployment.md#configured-policies-in-rolling-upgrades)), which also keeps
 older instances from replacing them later on, or removing them. Rules of generations
-that never became active (e.g., because an
+that never became active (for example, because an
 instance failed while storing them) are removed on a later startup, once
 older than an hour (by the clocks of the instances, which must be
 synchronized), as are rules of generations not created by FOCA. Configured
@@ -325,7 +325,7 @@ a later version replaces them.
 
 !!! warning "Upgrading from FOCA 0.16 and downgrading"
     Instances of FOCA 0.16 and earlier ignore generations: while they still
-    serve requests (e.g., during a rolling update to a later version), they
+    serve requests (for example, during a rolling update to a later version), they
     check requests against the configured rules of all generations, and if
     they start, they replace the configured rules of the later version.
     Upgrade all instances before changing configured rules, and do not start
@@ -361,18 +361,18 @@ between both forms does not change stored rules); their names are logged on
 startup, and errors name the invalid rule. As with `policies: []`, removing all
 named rules removes all configured rules. Apps that expect operators to adapt
 their rules should use named rules. To remove a rule that an overlay added
-(e.g., to an app without policies), remove it from the overlay; if no
+(for example, to an app without policies), remove it from the overlay; if no
 rules remain, the configured rules are removed on the next startup (see
 above).
 
 !!! danger "Review overlays like code"
-    Rules in overlays grant rights: a broad rule (e.g., `[p, "*", "/*",
+    Rules in overlays grant rights: a broad rule (for example, `[p, "*", "/*",
     GET]`) also applies to operations it was not meant for, including the
     permissions API, which then exposes all rules to any authenticated user.
     Limit rules to the paths they are meant for.
 
 Rules can use the placeholder `{base_path}` instead of the base path of the
-app's API, so that a change of the base path (e.g., for a new version of the
+app's API, so that a change of the base path (for example, for a new version of the
 specification) doesn't mean rewriting every rule:
 
 ```yaml
@@ -388,7 +388,7 @@ rules, so stored rules have the actual paths. If the app has several APIs
 (`api.specs`), a rule with the placeholder stands for one rule per API. For an
 API at the root, the base path is empty (a value of only `{base_path}` becomes
 `/`). The permissions API isn't one of the app's APIs, so rules with the
-placeholder aren't meant for it: if one matches it anyway (e.g., `{base_path}/*`
+placeholder aren't meant for it: if one matches it anyway (for example, `{base_path}/*`
 for an API at the root), the app refuses to start (`ValueError`), so that moving
 an API doesn't open up who may manage policies. The check matches paths as the
 default model does (`keyMatch2`), so review such rules yourself if your model
@@ -434,16 +434,16 @@ With `enforce: True`, every operation that requires authentication (i.e.,
 that has non-empty `security` requirements, either on the operation or the
 specification level) is checked against the policies, using the full request
 path as the object and the HTTP method as the action. Policies are enforced
-_after_ the bearer token was validated (e.g., by FOCA's
+_after_ the bearer token was validated (for example, by FOCA's
 `foca.security.auth.validate_token`). Requests are denied with `403` if no
 policy allows them. Denials are logged at `INFO` with the method, the route
-(the path template of the operation, e.g., `DELETE /items/{id}`) and the
-subject; the request path, which holds values of the request (e.g., path
+(the path template of the operation, for example, `DELETE /items/{id}`) and the
+subject; the request path, which holds values of the request (for example, path
 parameters), is logged at `DEBUG` only.
 
 * Operations with `security: []` are not enforced, i.e., they are public.
   The same applies to operations with optional authentication, i.e., with an
-  empty security requirement alternative (e.g., `security: [{bearerAuth: []},
+  empty security requirement alternative (for example, `security: [{bearerAuth: []},
   {}]`; see [optional tokens](authentication.md#optional-tokens)).
 * Single operations can opt out via `x-foca-access-control: false`.
 * Operations are selected as resolved by Connexion, so operations of path
@@ -461,7 +461,7 @@ parameters), is logged at `DEBUG` only.
 ### Checking other paths
 
 `foca.security.access_control.is_permitted_for()` asks "may the current caller
-do this on that path?", e.g., to show only the actions a client can take or
+do this on that path?", for example, to show only the actions a client can take or
 the resources it can open. `foca.utils.urls.get_resource_path()` builds the
 path of a resource below the base path of the API, as used in policies, and
 `foca.utils.urls.get_api_base_path()` returns the base path itself:
@@ -481,12 +481,12 @@ def getPet(id: str) -> dict:
 the [opt-in roles](#opt-in-roles) of the current request:
 
 * It is `False` if no route to an operation serves the path and method directly
-  (e.g., if the request would be redirected, and for the Swagger UI, the served
+  (for example, if the request would be redirected, and for the Swagger UI, the served
   specification and routes added to Flask directly), and `True` if the route doesn't enforce
-  policies (e.g., public or self-service operations, and those with
+  policies (for example, public or self-service operations, and those with
   `x-foca-access-control: false`).
 * On routes that enforce policies, it is the decision of the policies. Callers
-  who can't be identified (e.g., without a token) are not permitted; there is
+  who can't be identified (for example, without a token) are not permitted; there is
   no `401`, unlike with `is_permitted()`.
 * It decides on policies only: an operation that doesn't enforce policies may
   still require a token, and its controller may check more. `OPTIONS` requests,
@@ -535,7 +535,7 @@ then: only routes that don't enforce policies are permitted.
 
 ### The current caller
 
-Clients often need to know who the caller is and what they may do, e.g., to show or
+Clients often need to know who the caller is and what they may do, for example, to show or
 hide admin functions. With `me_enabled`, FOCA serves `GET /me` for that. It's off by
 default, so that apps with their own endpoint aren't affected:
 
@@ -608,7 +608,7 @@ cloud-registry's own `GET /me` maps to this one as follows:
 ### Requiring login for reads
 
 Many apps make reads public (operations with `security: []`). Operators who
-want all reads to require login, except, e.g., `GET /service-info`, can do so
+want all reads to require login, except, for example, `GET /service-info`, can do so
 in a config overlay, without changing the app, by combining a [spec
 patch](configuration/api.md#patching-specifications) with a [named policy
 rule](#configuring-policies). This requires that the app uses a named
@@ -623,7 +623,7 @@ True`).
 
 Given an app whose specification (named `my-api` in its configuration, with
 base path `/api`) makes `GET /items` and `GET /items/{id}` public, and protects
-other operations, e.g., `GET /items/{id}/permissions` for owners only:
+other operations, for example, `GET /items/{id}/permissions` for owners only:
 
 ```yaml title="overlay.yaml"
 api:
@@ -660,7 +660,7 @@ actual specification name, base path and security scheme; for an app that
 lists its specifications or rules, the overlay has to restate them.
 
 !!! warning "Wildcard objects allow protected reads, too"
-    Rules only allow, so a rule with a wildcard object, e.g., `[p, "*",
+    Rules only allow, so a rule with a wildcard object, for example, `[p, "*",
     "/api/*", GET]`, lets any authenticated user read _every_ path under
     `/api`, including resources and permissions that the app's rules allow
     for owners only. Give one rule per operation that the patch protects,
@@ -679,7 +679,7 @@ claim are denied with `401`.
 If `claim_groups` is set, the values of that claim (a list or a single
 string) are additionally checked as subjects, i.e., they act as roles. If
 the identity provider only provides the claim via user info, not in access
-tokens (e.g., `eduperson_entitlement` with some identity providers), add
+tokens (for example, `eduperson_entitlement` with some identity providers), add
 it to [`security.auth.userinfo_claims`](configuration/auth.md). With
 several trusted issuers whose tokens list groups in different claims, set
 `claim_groups` per issuer in [`security.auth.issuers`](configuration/auth.md),
@@ -687,31 +687,31 @@ which replaces the global one for that issuer's tokens; an empty one takes
 no groups from them. If `group_mapping` is set, claim values are mapped to
 roles, and values without mapping are ignored, unless `keep_group_subjects`
 is set: then all claim values are _additionally_ used as group subjects
-(e.g., `group:vo-members`),
+(for example, `group:vo-members`),
 as without `group_mapping` (see [granting roles to
 groups](#granting-roles-to-groups)). Access is granted if any of the subjects
 is allowed.
-This way, no rules are needed per user for group-based access, e.g., for
+This way, no rules are needed per user for group-based access, for example, for
 administrators. Only map claim values to global roles such as `admin`:
 roles of `resource_roles` (by default, `owner` and `maintainer`) are
 rejected on startup, as a mapped role is a subject of its own, which matches
-the rules of that role on _every_ resource (e.g., all members of the group
+the rules of that role on _every_ resource (for example, all members of the group
 would own all tasks). FOCA logs the groups mapped to `admin` on startup,
 and warns if no group, service client or configured rule is granted it, or
 if group settings keep groups from applying (see [startup
 checks](configuration/access-control.md#startup-checks)).
 
 !!! warning "Several trusted issuers"
-    Subjects are namespaced by issuer (e.g.,
+    Subjects are namespaced by issuer (for example,
     `user:https://login.example.org/oidc/|alice`; cf. [several trusted
     issuers](authentication.md#several-trusted-issuers)), but group claim
     values are not: with several trusted issuers
     (`security.auth.issuers`), a rule for `group:<value>`, and a `group_mapping` of
     `<value>`, apply to tokens of _all_ trusted issuers. If several issuers
-    can issue the same group claim value to different users (e.g., if users
+    can issue the same group claim value to different users (for example, if users
     can create groups at one of them), these users get each other's rights,
     up to administrator rights. Only trust several issuers together with
-    group claims if their group claim values cannot collide, e.g., because
+    group claims if their group claim values cannot collide, for example, because
     they are assigned by the same identity provider, or take no groups from
     the tokens of the other issuers (`claim_groups: ""` in
     `security.auth.issuers`). FOCA logs a warning on startup if access
@@ -726,11 +726,11 @@ To keep users, groups and roles apart, subjects are namespaced in rules:
 | Client ID of a [service client](#service-clients) | prefixed with `client:` | `client:conquest` |
 | Role (from `group_mapping`, `client_mapping` or `g` rules) | as is | `admin` |
 
-This way, a user whose identifier equals a role name (e.g., `admin`), or an
+This way, a user whose identifier equals a role name (for example, `admin`), or an
 identity provider group of that name, is not granted that role. For the same
 reason, `subject_prefix` must not be empty and must not overlap with
 `group:` or `client:`. All rules, including those for the permissions API,
-must use these forms (e.g., `p, user:https://login.example.org/oidc/|alice,
+must use these forms (for example, `p, user:https://login.example.org/oidc/|alice,
 /admin/access-control/permissions, GET`); rules naming unprefixed user
 identifiers, or users without the namespace of their issuer, do not match.
 
@@ -744,7 +744,7 @@ claims of its token. While `get_current_groups()` returns the roles from
 group claims only, `get_current_roles()` returns all roles that access
 control applies to the request: also the role of a service client
 (`client_mapping`) and roles granted via global role rules (`g`), also
-transitively (e.g., to restrict features of the app to roles):
+transitively (for example, to restrict features of the app to roles):
 
 ```python
 from foca.security.access_control import (
@@ -761,7 +761,7 @@ By default, roles mapped from group claims apply to every request of their
 members: users in an admin group act as admins all the time, also for
 everyday tasks. To follow the principle of least privilege, make such roles
 _opt-in_: they then apply only to requests that ask for them in the header
-`opt_in_header` (default: `X-Request-Roles`), e.g., when a UI switches to an
+`opt_in_header` (default: `X-Request-Roles`), for example, when a UI switches to an
 admin mode:
 
 ```yaml
@@ -789,23 +789,23 @@ listings and the [roles of gateway plugins](plugins.md).
 Groups get opt-in roles via `group_mapping`. An app's base config can make
 a role opt-in before its deployments map groups to it: until they do, no
 user can opt in to the role, and the app warns of it on startup. Check
-that warning after deploying: a misspelled opt-in role (e.g., `Admin` for
+that warning after deploying: a misspelled opt-in role (for example, `Admin` for
 `admin`) is only warned of, and the mapped role then applies without
 asking for it. Like mapped roles, opt-in roles must not be `resource_roles`
 or start with a prefix of subjects.
 
-Rules must not grant opt-in roles (e.g., `[g, "user:alice", admin]`, also
-resource-scoped `g2` rules), not even to other opt-in roles (e.g., `[g,
+Rules must not grant opt-in roles (for example, `[g, "user:alice", admin]`, also
+resource-scoped `g2` rules), not even to other opt-in roles (for example, `[g,
 superadmin, admin]`), as the role would then apply without asking for it: the app refuses to start if
 configured rules of `policies` do, the permissions API refuses such rules
-(`400`), and stored ones (e.g., from before the roles were made opt-in) are
+(`400`), and stored ones (for example, from before the roles were made opt-in) are
 warned about when policies are first loaded; revoke them and map groups to
-the roles instead. Opt-in roles may grant other roles (e.g., `[g, admin,
+the roles instead. Opt-in roles may grant other roles (for example, `[g, admin,
 editor]`). Roles of [service clients](#service-clients)
 (`client_mapping`) always apply.
 
 Apps tell clients which opt-in roles a user may use and which apply to the
-current request, e.g., in a `/me` endpoint:
+current request, for example, in a `/me` endpoint:
 
 ```python
 from foca.security.access_control import (
@@ -825,8 +825,8 @@ With opt-in roles, responses have the header in `Vary`, so that caches keep
 the responses of both modes apart. Browser apps on other origins need the
 header in [`security.cors.allow_headers`](configuration/cors.md) (allowed by
 default, `*`); FOCA warns on startup if it isn't allowed, matching
-header names ignoring case and patterns (e.g., `X-.*`) as flask-cors does.
-Object groupings of custom models (e.g., `g2 = _, _` for paths) must not
+header names ignoring case and patterns (for example, `X-.*`) as flask-cors does.
+Object groupings of custom models (for example, `g2 = _, _` for paths) must not
 use names of opt-in roles, as all `g*` rules are checked as role rules.
 
 ### Service clients
@@ -838,7 +838,7 @@ gets the rights of a user of the same name and vice versa. Group claims
 apply as for users, if service tokens have them. To give service clients
 roles without rules per client, map them to roles via `client_mapping`; only
 service clients can be mapped. As for `group_mapping`, mapped roles must not
-be roles of `resource_roles` (e.g., `owner`), which the mapped clients would
+be roles of `resource_roles` (for example, `owner`), which the mapped clients would
 otherwise have on every resource, and must not start with `subject_prefix`,
 `group:` or `client:`, as the mapped clients would otherwise get the rights
 of that subject:
@@ -865,7 +865,7 @@ In your controllers, `get_current_client()` returns the client ID of the
 service client of the current request (`None` for user tokens), and
 `get_on_behalf_of_user()` the user that a service client allowed to act for
 users names (cf. [service tokens](authentication.md#service-tokens)). Use
-them, e.g., to make the user a gateway acts for, or else the calling client,
+them, for example, to make the user a gateway acts for, or else the calling client,
 the owner of a new resource: pass `subject_type="client"` and the client ID
 (without `client:`) to the [resource role helpers](#resource-scoped-roles):
 
@@ -897,7 +897,7 @@ def postTask(**kwargs):
 `get_on_behalf_of_user()` rejects requests of other callers that name a user
 with `403 Forbidden`; call it in every controller that should honor the
 header, so that clients notice when they are not allowed to act for users.
-Invalid users (e.g., empty, or with a comma, which policy rules can't hold)
+Invalid users (for example, empty, or with a comma, which policy rules can't hold)
 are rejected with `400 Bad Request` (cf. [service
 tokens](authentication.md#service-tokens)).
 
@@ -924,7 +924,7 @@ g, user:ls|bob, admin                            # bob is an admin
 issuers](authentication.md#several-trusted-issuers).)
 
 Actions (HTTP methods) in `p` rules are regular expressions that must match
-the _whole_ method: `GET` matches `GET` only (not, e.g., a method containing
+the _whole_ method: `GET` matches `GET` only (not, for example, a method containing
 `GET`), and `(GET)|(PUT)` matches `GET` and `PUT`.
 
 Subjects with role `admin`, assigned via `g` rules or mapped from group
@@ -957,7 +957,7 @@ need to differ between custom methods, check that in the controller.
 
 Which subjects get which roles on which resources depends on your app's
 domain and is up to your app. FOCA provides helpers to manage resource-scoped
-roles (`g2` rules) in your controllers, e.g., to make the creator of a
+roles (`g2` rules) in your controllers, for example, to make the creator of a
 resource its owner, let owners manage access to their resources, and clean up
 when a resource is deleted:
 
@@ -995,23 +995,23 @@ single role. The helpers take and return user identifiers without prefix and
 add `subject_prefix` to the rules themselves. `add_resource_role()` raises a
 `ValueError` for empty subjects and for roles starting with
 `subject_prefix`, `group:` or `client:`: as Casbin resolves roles
-transitively, granting, e.g., the "role" `group:auditors` to a user would
+transitively, granting, for example, the "role" `group:auditors` to a user would
 otherwise give the user all rights of that group. `remove_resource_role()`
 accepts both, so
 that existing rules with them can be revoked; it removes all stored copies of
 a rule, and `list_resource_roles()` returns each subject and role pair
-once, also if a rule was stored more than once (e.g., by concurrent
+once, also if a rule was stored more than once (for example, by concurrent
 requests).
 
 `remove_resource(resource)` revokes the roles granted on exactly `resource`,
-not those granted on its sub-paths (e.g., `/services/123/files` for
+not those granted on its sub-paths (for example, `/services/123/files` for
 `/services/123`) or on the path with a trailing slash; revoke these
-separately, e.g., via `list_resource_roles()` and `remove_resource_role()`.
+separately, for example, via `list_resource_roles()` and `remove_resource_role()`.
 Neither helper removes rules set via [`policies`](#configuring-policies), as
 they would be added again on the next start, nor does FOCA's Casbin adapter
-when a single rule is removed via the enforcer (e.g.,
+when a single rule is removed via the enforcer (for example,
 `remove_grouping_policy()`).
-Other stored copies of such rules (e.g., also added via the permissions API)
+Other stored copies of such rules (for example, also added via the permissions API)
 are removed, but the role still applies: `remove_resource_role()` then
 returns `False`, and both helpers log a warning. Remove such rules from the
 configuration instead. `remove_resource()` returns `True` if it revoked any
@@ -1021,11 +1021,11 @@ roles, and returns `False` for rules that a concurrent call removed first.
 
 #### Granting roles to groups
 
-Resource-scoped roles can also be granted to groups, e.g., to let a team
+Resource-scoped roles can also be granted to groups, for example, to let a team
 maintained as a group in the identity provider own a resource. Pass
 `subject_type="group"` and the group claim value (as is, without `group:`)
 to `add_resource_role()` and `remove_resource_role()`; the helpers prefix it
-with `group:` in the rule (e.g., `g2, group:<value>, owner, /services/123`).
+with `group:` in the rule (for example, `g2, group:<value>, owner, /services/123`).
 As users and groups are prefixed differently, a user and a group of the same
 name never get each other's roles. Roles granted to a group apply to every
 user whose group claim (`claim_groups`) contains the value. If you also map
@@ -1041,7 +1041,7 @@ security:
     keep_group_subjects: True
 ```
 
-When running several instances of your app (e.g., during rolling updates),
+When running several instances of your app (for example, during rolling updates),
 only enable `keep_group_subjects` once all instances run a FOCA version that
 supports it: older versions reject the option, and instances without it deny
 access via roles granted to groups.
@@ -1049,7 +1049,7 @@ access via roles granted to groups.
 `list_resource_roles(resource, subject_type="group")` lists the groups
 (without `group:`) and their roles on a resource, `subject_type="user"` the
 users (without `subject_prefix`). Without `subject_type`, all subjects are
-listed, users without prefix and all other subjects as is (e.g.,
+listed, users without prefix and all other subjects as is (for example,
 `group:<value>`), as in previous versions; as a user identifier may start
 with `group:`, this is ambiguous, so new code should always pass
 `subject_type`.
@@ -1061,7 +1061,7 @@ which may come from clients; they are logged at `DEBUG`.
 
 Which users may grant roles to which groups is up to your app. FOCA does not
 check whether a group exists or who may grant roles to it; anyone allowed to
-call your endpoint could otherwise grant, e.g., ownership of their resource
+call your endpoint could otherwise grant, for example, ownership of their resource
 to any group, or roles that give members access they should not have. A
 sensible default is to only let users grant roles to groups they are members
 of, and only roles meant to be granted:
@@ -1104,13 +1104,13 @@ def putServicePermissions(id, body, **kwargs):
 
 Also keep in mind that:
 
-* Only accept roles from an allowlist of roles users may grant (e.g., not
+* Only accept roles from an allowlist of roles users may grant (for example, not
   `admin`). The helpers already reject roles starting with `subject_prefix`
   or `group:`, so that users cannot make themselves members of other groups,
   but any other role is granted as given. If your app stored resource roles
   before this check was added, look for resource-scoped role rules (by
   default `g2`) whose role (`v1`) starts with `subject_prefix` or `group:`
-  and remove them (e.g., via `remove_resource_role()` or the permissions
+  and remove them (for example, via `remove_resource_role()` or the permissions
   API). To revoke a rule whose subject starts with `group:`, pass
   `subject_type="group"`. FOCA logs a warning for each such rule on the
   first policy load of each app instance (per worker process), but does not
@@ -1121,7 +1121,7 @@ Also keep in mind that:
   (`client_mapping`) to global roles such as `admin`, not to names of
   resource-scoped roles such as `owner` or `maintainer`: a mapped role is a
   subject of its own, which matches the `p` rules of that role on _every_
-  resource (e.g., all members of the group would own all services). Roles of
+  resource (for example, all members of the group would own all services). Roles of
   `resource_roles` are rejected on startup; if you use other names for
   resource-scoped roles, add them to `resource_roles` or keep them out of
   the mappings yourself.
@@ -1134,7 +1134,7 @@ Also keep in mind that:
   provider lists the user as a member; removing a user from the group only
   takes effect once their tokens (or cached user info) no longer list it.
 * Only use group claims whose values are controlled by the identity provider
-  or group managers you trust (e.g., `eduperson_entitlement`), not values
+  or group managers you trust (for example, `eduperson_entitlement`), not values
   users may choose themselves.
 * Group claim values containing commas or line breaks, or longer than
   allowed for rule values (see [rule values](#rule-values)), cannot be used
@@ -1143,15 +1143,15 @@ Also keep in mind that:
 #### Policy types
 
 The helpers manage `g2` rules by default. For models defining resource-scoped
-roles under another name, pass it via `ptype` (e.g., `ptype="g3"`). The
+roles under another name, pass it via `ptype` (for example, `ptype="g3"`). The
 helpers raise a `ValueError` if the model does not define that role type with
-three fields (subject, role, resource), e.g., with the default model, whose
+three fields (subject, role, resource), for example, with the default model, whose
 `g2` groups objects, or if a value is not valid in rules (see [rule
 values](#rule-values)).
 
 ### Resource ownership
 
-Many apps let users create resources that belong to them, e.g., services in a
+Many apps let users create resources that belong to them, for example, services in a
 registry or tasks in a task execution service: the creator becomes the owner,
 owners let others access the resource, and users only see their own
 resources, while admins see everything. FOCA's ownership helpers implement
@@ -1169,7 +1169,7 @@ service registry:
   `subject_type`, a group or service client) a role, replacing the roles it
   had on the resource, and returns the previous ones. The new role is stored
   before the others are removed, so the subject keeps a role throughout
-  (e.g., a maintainer promoted to owner); concurrent grants for the same
+  (for example, a maintainer promoted to owner); concurrent grants for the same
   subject and resource leave it with one role, that of the grant stored
   last (ordered by a timestamp of the database server in the field
   `granted` of stored rules; rules without it count as the oldest).
@@ -1179,13 +1179,13 @@ service registry:
   `grant_role()` (and `add_owner()`) raise `ValueError` for subjects to
   which the role wouldn't apply: groups while group claim values aren't
   used as subjects, clients that aren't service clients, and, with the
-  models that FOCA ships, users that no trusted issuer has (e.g., `alice`
+  models that FOCA ships, users that no trusted issuer has (for example, `alice`
   without the namespace of an issuer that namespaces its subjects; see
   [several trusted issuers](authentication.md#several-trusted-issuers)),
   for which they raise `UnknownUser`, a `ValueError` (importable from
   `foca.security.access_control`). From FOCA 0.24.0 on, they raise it.
   Stored owner roles of such groups and clients don't count as owners;
-  those of such users still do (e.g., granted before the issuer namespaced
+  those of such users still do (for example, granted before the issuer namespaced
   its subjects), so that a resource that only they own keeps an owner, and
   owners whose role applies can be added to it. All of them can be revoked,
   except the last owner; nor are other owners revoked or downgraded while
@@ -1195,16 +1195,16 @@ service registry:
   role)`.
 * `resource_filter(prefix)` returns a MongoDB filter for listings: all
   resources for admins (`{}`), otherwise those that the calling user or
-  service client, or one of its groups, has any role on (e.g., `{"id":
+  service client, or one of its groups, has any role on (for example, `{"id":
   {"$in": ["1", "2"]}}`), or the user that an allowed service client acts
   for (only the user's direct roles; see the notes below).
-  `list_subject_roles(prefix)` lists these roles (e.g., for an endpoint
+  `list_subject_roles(prefix)` lists these roles (for example, for an endpoint
   telling users which resources they have roles on). Like
   `add_owner()`, both take users named in request fields as `on_behalf_of`.
-  Only resources directly below the prefix count, e.g., `/tasks/1` for
+  Only resources directly below the prefix count, for example, `/tasks/1` for
   `/tasks`, but not `/tasks/1/logs`. The filter only selects by identifier,
-  so if a collection holds resources under several prefixes (e.g., files of
-  several projects), combine it with a filter for the scope (e.g.,
+  so if a collection holds resources under several prefixes (for example, files of
+  several projects), combine it with a filter for the scope (for example,
   `{"project": "x", **resource_filter("/projects/x/files")}`), also for
   admins.
 * `is_admin()` tells whether the caller has the role `admin`, which may do
@@ -1215,15 +1215,15 @@ service registry:
 The helpers grant and revoke the roles configured via `resource_roles`
 (default: `owner` and `maintainer`; it must contain `owner` and must not
 contain `admin`, which is fixed). `grant_role()` rejects other roles with a
-`ValueError`, so that users cannot grant, e.g., `admin`, as well as roles
+`ValueError`, so that users cannot grant, for example, `admin`, as well as roles
 that would not apply: to groups while group claim values are not used as
 subjects (`group_mapping` without `keep_group_subjects`), and to clients
 that are not service clients. Otherwise, a resource could be left with only
-owners that never apply. Roles not in `resource_roles` (e.g., granted via
+owners that never apply. Roles not in `resource_roles` (for example, granted via
 `add_resource_role()`) are listed, but neither replaced nor revoked by
 `revoke_roles()`, which returns `False` if the subject has no roles to
 revoke (also for subjects that cannot have roles). Owners whose role does
-not apply (e.g., groups granted the role before `keep_group_subjects` was
+not apply (for example, groups granted the role before `keep_group_subjects` was
 unset) do not count as owners for the last-owner rule. Every role change is
 logged on level `INFO`, naming the resource, the subject, the caller and the
 previous roles, and each change of a rule goes to the
@@ -1248,10 +1248,10 @@ resource. So keep write access to a separate, trusted role, limit what it can
 write with [`api_refused_rules`](#refusing-rules-in-the-api), or set
 [`api_enabled: false`](#configuring-the-api) and manage rules in the configuration.
 
-For resources with personal data (e.g., tasks or datasets that only their owners
+For resources with personal data (for example, tasks or datasets that only their owners
 may see, admins included), use `granted_rights_model.conf`, and either turn the
 permissions API off or refuse in it the rules that would grant access to such
-resources: resource-scoped roles (`g2`), the roles that have rights on them (e.g.,
+resources: resource-scoped roles (`g2`), the roles that have rights on them (for example,
 `owner` and `maintainer`, which `g` rules could otherwise grant on all resources)
 and their paths (see [Refusing rules in the API](#refusing-rules-in-the-api)).
 
@@ -1259,7 +1259,7 @@ and their paths (see [Refusing rules in the API](#refusing-rules-in-the-api)).
 `resource_filter()` limits them to resources they have roles on, and they can't
 manage resources without owners. This goes for all models with global and
 resource-scoped roles whose matcher doesn't start with `g(r.sub, "admin") ||`, also
-if it has other rules for admins (e.g., only read access).
+if it has other rules for admins (for example, only read access).
 
 For example, an app whose users only see their own tasks:
 
@@ -1313,7 +1313,7 @@ The resource paths are full request paths, including the base path of the
 API, as policies are enforced on them; the collection path passed to
 `resource_filter()` must match the prefix of the paths passed to
 `add_owner()`. Revoke all roles on a deleted resource via `remove_resource()`.
-Apps that let owners manage access expose endpoints (e.g.,
+Apps that let owners manage access expose endpoints (for example,
 `PUT /tasks/{id}/permissions/users/{userId}`) calling `grant_role()` and
 `revoke_roles()`, or route them to FOCA's [ready-made
 controllers](#endpoints-for-managing-roles):
@@ -1370,7 +1370,7 @@ Keep in mind that:
   rules are stored one by one. If concurrent requests remove each other's
   owner roles, each restores the owner role it removed when no owner is left,
   and raises `LastOwner`. Concurrent requests granting a subject different
-  roles may leave it with both, and a request failing halfway (e.g., if the
+  roles may leave it with both, and a request failing halfway (for example, if the
   database becomes unavailable) may leave a subject with fewer roles, or a
   resource without owners; roles are revoked before others are granted, so
   that failures leave fewer rights, not more. Admins can fix such cases.
@@ -1414,14 +1414,14 @@ in the resource's document instead, without policy rules per resource:
   Users that service clients act for are assumed to be of the issuer of the
   client's token, as their issuer is not known.
 * `owner_filter()` returns a MongoDB filter for the documents the caller
-  owns (e.g., `{"owner.iss": "https://login.example.org/", "owner.type":
+  owns (for example, `{"owner.iss": "https://login.example.org/", "owner.type":
   "user", "owner.sub": "alice"}`), or `{}` for admins, as
   `resource_filter()` does (see the notes above on admins and clients
-  acting for users). Callers that cannot own documents (e.g., without
+  acting for users). Callers that cannot own documents (for example, without
   token) get a filter matching none (`{"owner": {"$in": []}}`).
 
 Policies then let callers use the operations, and the controllers restrict
-them to the caller's documents, e.g.:
+them to the caller's documents, for example:
 
 ```yaml
 security:
@@ -1454,7 +1454,7 @@ def GetTask(id, **kwargs):
     return task
 ```
 
-Index the owner fields for listings (e.g., `{"owner.sub": 1, "owner.type":
+Index the owner fields for listings (for example, `{"owner.sub": 1, "owner.type":
 1, "owner.iss": 1}`, cf. [`db.dbs`](configuration/db.md)).
 
 Choose ownership by document field over [resource
@@ -1486,14 +1486,14 @@ choice:
 
 The controllers take the resource and the subject from the route: the
 subject is the last path parameter, and the resource is the request path up to
-the path parameter before it (e.g., `/api/tasks/1` for
+the path parameter before it (for example, `/api/tasks/1` for
 `/api/tasks/1/permissions/users/alice`), or up to the last path parameter for
 `getResourceRoles`. Path parameters may have any names, and resources may be
-identified by several (e.g., `/projects/{p}/files/{f}/permissions`). The `PUT`
+identified by several (for example, `/projects/{p}/files/{f}/permissions`). The `PUT`
 operations take the role as `{"role": "maintainer"}`; an `enum` of the role in
 the specification, as in the example below, rejects other roles before the
 controller is called, and should list the roles of `resource_roles`. Keep
-users and groups apart in the paths (e.g., `.../users/{userId}` and
+users and groups apart in the paths (for example, `.../users/{userId}` and
 `.../groups/{group}`): with users at `.../permissions/{userId}` next to
 `.../permissions/groups/{group}`, `PUT .../permissions/groups` would grant a
 role to a user called `groups`.
@@ -1525,7 +1525,7 @@ role to a user called `groups`.
 
 * Roles not in `resource_roles`, and roles that cannot be granted to the
   subject (cf. `grant_role()`), are rejected with `400`. Users that no trusted
-  issuer has (e.g., without the namespace of an issuer that namespaces its
+  issuer has (for example, without the namespace of an issuer that namespaces its
   subjects; `UnknownUser` of `grant_role()`) get the code `unknown-user` at the
   subject's path parameter, as rules naming them in `POST /permissions` (cf.
   [invalid requests](problems/invalid-request.md#codes-of-the-permissions-api));
@@ -1548,7 +1548,7 @@ role to a user called `groups`.
 * Requests and responses are logged unless `log_traffic` is disabled, as for
   the [permissions API](#securing-the-permissions-api).
 * Operation identifiers must be unique, so for several types of resources,
-  route each to an alias or wrapper of the controller (e.g.,
+  route each to an alias or wrapper of the controller (for example,
   `putFileUserRole = ownership_server.putUserRole` in a module of your
   app).
 
@@ -1642,7 +1642,7 @@ security:
       - [p, owner, "/api/tasks/:id/permissions/groups/*", "(PUT)|(DELETE)"]
 ```
 
-Apps with further needs (e.g., cloud-registry, which also shows display names
+Apps with further needs (for example, cloud-registry, which also shows display names
 of users) write their own controllers on top of the helpers.
 
 #### Adopting ownership in an existing app
@@ -1677,7 +1677,7 @@ With these, if the caller is an admin (cf. `is_admin()`) and the resource
 exists:
 
 * `GET .../permissions` lists its roles: none yet, or leftovers that don't make
-  anyone an owner (e.g., of a maintainer).
+  anyone an owner (for example, of a maintainer).
 * `PUT .../permissions/users/{userId}` and `.../groups/{group}` with
   `{"role": "owner"}` assign the first owner. As on all resources, other
   roles need an owner first (`400`).
@@ -1696,10 +1696,10 @@ The [permissions API](#exploring-the-api) requires a bearer token
 policies are always enforced on it, irrespective of `enforce`. With the
 [reference model][resource-role-model], only subjects with role `admin` can
 manage rules. With other models, rules allowing access to the permissions API
-routes (e.g., `/admin/access-control/permissions`) are required, naming
-prefixed subjects (e.g., `user:alice`) or roles. Initial
+routes (for example, `/admin/access-control/permissions`) are required, naming
+prefixed subjects (such as `user:alice`) or roles. Initial
 rules can be added via [`policies`](#configuring-policies), via
-`group_mapping` (e.g., mapping an entitlement to `admin`) or directly to the
+`group_mapping` (for example, mapping an entitlement to `admin`) or directly to the
 access control database.
 
 > If you provide custom `api_specs` for the permissions API, make sure that
@@ -1708,7 +1708,7 @@ access control database.
 ### Refusing rules in the API
 
 Whoever may write rules via the permissions API can grant themselves any role on
-any resource. From FOCA 0.24.0 on, if nobody should be able to, e.g., because
+any resource. From FOCA 0.24.0 on, if nobody should be able to, for example, because
 resources hold personal data that only their owners may see, admins included,
 refuse such rules in the API with `api_refused_rules`:
 
@@ -1738,10 +1738,10 @@ The API then responds to `POST /permissions` and `PUT /permissions/{id}` with
 - of a role rule (policy types `g*`) that grants a refused role (`roles`, code
   `refused-role`, at `#/rule/v1`), to a subject or to another role, or that
   grants a subject or role inheriting a refused role via rules in effect of the
-  same policy type, configured or stored (e.g., `team-lead` with `[g, team-lead,
+  same policy type, configured or stored (for example, `team-lead` with `[g, team-lead,
   owner]`), as many levels deep as the enforcer follows, or
 - with a path that may apply to a refused path (`paths`, code `refused-path`, at
-  the value, e.g., `#/rule/v1`).
+  the value, for example, `#/rule/v1`).
 
 By default, nothing is refused. Refused rules can still be set via
 [`policies`](#configuring-policies), and the [resource
@@ -1752,19 +1752,19 @@ already stored stay in effect; find them via [`GET
 Deleting rules via the API is never refused.
 
 Refused paths are full request paths, written as `keyMatch2` patterns: `:name`
-matches one segment (e.g., `/tasks/:id` matches `/tasks/1` and `/tasks/1:cancel`,
-but not `/tasks/1/logs`), `*` any characters, also `/` (e.g., `/tasks/*` matches
+matches one segment (for example, `/tasks/:id` matches `/tasks/1` and `/tasks/1:cancel`,
+but not `/tasks/1/logs`), `*` any characters, also `/` (for example, `/tasks/*` matches
 all paths below `/tasks/`, but not `/tasks`; only after `/`, as `keyMatch2`
 reads it as a quantifier elsewhere), `.` any character (as `keyMatch2` reads
 it), and other characters themselves. A
 path may start with the placeholder `{base_path}`, which is replaced by the base
 path of each of the app's APIs, as in [`policies`](#configuring-policies). Other
-characters of regular expressions (e.g., `(`, `[`, `+`, `?`), commas and
+characters of regular expressions (for example, `(`, `[`, `+`, `?`), commas and
 whitespace are rejected.
 
 The paths of a rule are the values of the fields named `obj` of policy
-definitions (e.g., `v1` of `p = sub, obj, act`), and the resources of role
-definitions with three fields (e.g., `v2` of `g2 = _, _, _`), as in the models
+definitions (for example, `v1` of `p = sub, obj, act`), and the resources of role
+definitions with three fields (for example, `v2` of `g2 = _, _, _`), as in the models
 that FOCA ships. A rule is refused if one of its paths may apply to a request
 path that a refused path matches. Values of rules are patterns of the model's
 matchers, so they are read generously, as any of `keyMatch` to `keyMatch5` and
@@ -1772,16 +1772,16 @@ regular expressions would read them: `*`, `?` and `+` match any characters, `{`
 (a placeholder, which may span later `}`) any characters up to the end, `.` any
 character, and values with groups, character classes, alternatives, escapes or
 anchors any path. As `keyMatch` ignores everything after the first `*`, a
-value's first `*` matches any characters up to its end (e.g., `/admin/*x` may
+value's first `*` matches any characters up to its end (for example, `/admin/*x` may
 match `/admin/keys`). Resources of roles also cover their sub-paths and custom
 methods. So with the paths above, rules for `{base_path}/tasks/:id`,
 `{base_path}/*`, `*` or `.*`, and roles on `{base_path}/tasks/1` or
 `{base_path}` are refused, but rules for `{base_path}/tasks` (the list) or
 `{base_path}/service-info` are not. Some rules that don't apply to a refused
-path may be refused, too (e.g., `{base_path}/task*`, which may match
+path may be refused, too (for example, `{base_path}/task*`, which may match
 `{base_path}/tasks/1` with `keyMatch`), but none that do.
 
-Models that keep paths in other fields (e.g., object groupings such as `g2 = _,
+Models that keep paths in other fields (for example, object groupings such as `g2 = _,
 _` of `default_model.conf`, which map paths to groups that `p` rules then name)
 or grant rights in other ways aren't covered by `paths`: refuse their policy
 types or roles instead. So are models that match paths with `regexMatch`, which
@@ -1791,16 +1791,16 @@ matches values as prefixes of request paths unless they end in `$`. With
 `g2` is in `policy_types`. The app warns on startup if `paths` is set but the
 model has no fields that are paths, or groups paths via a role definition whose
 policy type isn't refused (a role function that its matchers call with the
-request's `obj` or a value derived from it, e.g., `g2(r.obj, p.obj)` or
+request's `obj` or a value derived from it, for example, `g2(r.obj, p.obj)` or
 `g2(keyGet2(r.obj, p.obj, 'id'), p.sub)`, other than with the request's `obj` as
 the resource of a role definition with three fields), and of refused policy
 types that the model doesn't define. It still starts, as the check reads the
 matchers' text and the model may be meant to work that way. Roles that have
-rights on refused paths via `policies` (e.g., `owner` above) belong in `roles`,
+rights on refused paths via `policies` (for example, `owner` above) belong in `roles`,
 as a `g` rule granting them would grant those rights on all resources.
 
 Inherited roles are checked against the rules in effect when a rule is written.
-Links added later (e.g., a new configured rule `[g, team-lead, owner]`) aren't
+Links added later (for example, a new configured rule `[g, team-lead, owner]`) aren't
 checked against rules stored before, as with rules stored before the setting:
 review those when you change `policies`. Links of resource-scoped roles count on
 all resources, so a role that inherits a refused role on one resource can't be
@@ -1843,28 +1843,28 @@ With `self_service: True`, any authenticated subject may list and get the
 permissions that _apply to them_ via `GET /permissions` and
 `GET /permissions/{id}`, i.e., rules whose subject (`v0`) is
 
-* the subject's identifier, prefixed with `subject_prefix` (e.g.,
-  `user:https://login.example.org/oidc/|alice`), including its role assignments (e.g., `g` and `g2` rules),
+* the subject's identifier, prefixed with `subject_prefix` (for example,
+  `user:https://login.example.org/oidc/|alice`), including its role assignments (for example, `g` and `g2` rules),
 * one of the subject's roles from group claims (cf. [identity and group
   claims](#identity-and-group-claims)), or
 * `*` (any authenticated subject).
 
-Rules granted to roles that are themselves assigned via rules (e.g., rules for
+Rules granted to roles that are themselves assigned via rules (for example, rules for
 `owner`) are not included. Other permissions are not found (`404`), so that
 their identifiers are not disclosed. Subjects allowed by the policies to
-access the permissions API (e.g., admins) still get all permissions, and
+access the permissions API (for example, admins) still get all permissions, and
 creating, updating and deleting permissions still requires being allowed by
 the policies.
 
 Self-service only lets subjects _see_ their permissions. To let users manage
-access to resources, e.g., resource owners granting roles on their resources
+access to resources, for example, resource owners granting roles on their resources
 to other users, expose endpoints in your app that use the [resource role
 helpers](#resource-scoped-roles), as these do not require access to the
 permissions API.
 
 Custom permissions API specifications can opt operations in to self-service
 via `x-foca-self-service: true`; their controllers must then restrict access
-themselves, e.g., via `foca.security.access_control.is_permitted()`.
+themselves, for example, via `foca.security.access_control.is_permitted()`.
 
 ### Rule values
 
@@ -1872,24 +1872,24 @@ Rules are validated whenever they are written, i.e., via the permissions API,
 the resource role helpers or the Casbin adapter (against the configured
 model):
 
-* The policy type (`policy_type`) must be defined in the model (e.g., `p`,
+* The policy type (`policy_type`) must be defined in the model (for example, `p`,
   `g` or `g2`), and the rule must have exactly as many values as the policy
   type's definition has fields, given as `v0`, `v1`, ... in the permissions
   API. Other keys are rejected.
 * Values must be non-empty strings of at most 1024 characters, must not
   contain commas or line breaks, and must not start with `#`.
-* Values of `act` fields of policy definitions (e.g., `p = sub, obj, act`)
+* Values of `act` fields of policy definitions (for example, `p = sub, obj, act`)
   must be valid regular expressions.
 * With the models that FOCA ships, values must not name users that no
-  trusted issuer has (`unknown-user`, e.g., `user:alice` without the
+  trusted issuer has (`unknown-user`, for example, `user:alice` without the
   namespace of an issuer that namespaces its subjects), which would apply to
   nobody, as FOCA checks for configured rules on startup. Stored rules
-  naming such users (e.g., from before FOCA namespaced subjects) can still
+  naming such users (for example, from before FOCA namespaced subjects) can still
   be deleted.
 
 The permissions API responds with `400` to invalid rules and identifiers,
 naming the invalid field in `errors` (see [invalid
-requests](problems/invalid-request.md#codes-of-the-permissions-api)), e.g.:
+requests](problems/invalid-request.md#codes-of-the-permissions-api)), for example:
 
 ```json
 {
@@ -1907,21 +1907,21 @@ requests](problems/invalid-request.md#codes-of-the-permissions-api)), e.g.:
 ```
 
 Like all entries of `errors`, they never quote the rejected value. Requests to
-enforced operations whose subject is not a valid value (e.g., an identity
+enforced operations whose subject is not a valid value (for example, an identity
 claim containing a comma) are denied with `403`. Stored rules that are not
-valid (e.g., added to the database directly) are skipped with a warning when
+valid (for example, added to the database directly) are skipped with a warning when
 policies are loaded.
 
 ## Scaling
 
-Each app instance (i.e., each worker process, e.g., of gunicorn) loads all
+Each app instance (i.e., each worker process, for example, of gunicorn) loads all
 stored rules once, on its first enforced request, and keeps them in one
 Casbin enforcer, which the threads of the instance share. Before each use of
-the enforcer (e.g., for each enforced request, the permissions API,
+the enforcer (for example, for each enforced request, the permissions API,
 self-service and the [resource ownership](#resource-ownership) helpers), the
 instance checks whether stored rules changed, with one small read of a
 document recording the changes, in collection `<collection_name>_changes`
-next to the policy collection (e.g., `policy_rules_changes`). If rules
+next to the policy collection (for example, `policy_rules_changes`). If rules
 changed, only the changed ones are read again and applied. So requests cost
 about the same with many rules as with few. For example, with 100,000 `g2`
 rules (two per resource), an enforced request took about 1.3 ms instead of
@@ -1932,7 +1932,7 @@ Every write of FOCA's Casbin adapter records which rules it may have changed:
 FOCA's [resource role helpers](#resource-scoped-roles), the [resource
 ownership](#resource-ownership) helpers, the permissions API, [configured
 policies](#configuring-policies) on startup, and rules changed via the
-enforcer (e.g., `add_policy()`). A rule granted or revoked this way applies
+enforcer (for example, `add_policy()`). A rule granted or revoked this way applies
 from the next request of every app instance, whether it handles the
 request in the same worker or in another one, and in the same replica or in
 another one: the change is recorded before the write returns, and each
@@ -1941,17 +1941,17 @@ effect as reliably as grants.
 
 The trade-offs:
 
-- **Rules changed in the database directly** (e.g., with `mongosh`) are not
+- **Rules changed in the database directly** (for example, with `mongosh`) are not
   noticed by running app instances until a change is recorded. After such
   changes, call `mark_changed()` on the app's adapter
   (`current_app.config["casbin_adapter"]`), or restart the app. All rules are
   then loaded again on the next request of each instance.
-- **If recording a change fails** (e.g., as MongoDB became unavailable after
+- **If recording a change fails** (for example, as MongoDB became unavailable after
   the rule was written), the write raises an error, and other app instances
   do not notice the change until another change is recorded for the same
-  rules or all rules are loaded again. Retrying the write (e.g., revoking
+  rules or all rules are loaded again. Retrying the write (for example, revoking
   the role again) records the change. Rules removed or replaced by
-  identifier (e.g., via the permissions API), which a retry would not find
+  identifier (for example, via the permissions API), which a retry would not find
   anymore, are recorded both before and after the write; only instances
   that check for changes during the write may then miss it. If in doubt,
   call `mark_changed()` (see below).
@@ -1959,7 +1959,7 @@ The trade-offs:
   changes since the instance last checked, replacing more than 100
   configured rules, `save_policy()`, `mark_changed()`, the first change
   recorded after an instance loaded its rules, removing rules by
-  filter with empty values (e.g., `remove_filtered_policy()`, as Casbin
+  filter with empty values (for example, `remove_filtered_policy()`, as Casbin
   matches them as wildcards in memory only), and models whose
   rules Casbin sorts (with priorities or subject hierarchies) or with
   conditional roles. Loading all rules takes time linear in their number
@@ -1967,24 +1967,24 @@ The trade-offs:
 - **Requests of an instance share one enforcer**, which is used while
   holding a lock, so that it is not updated while in use. Use
   `locked_enforcer()` (in `foca.security.access_control.enforcement`) to
-  use the enforcer in your own code, e.g., to check roles. Do not change
+  use the enforcer in your own code, for example, to check roles. Do not change
   the enforcer's rules other than via its methods that also store them
-  (e.g., `add_policy()`), which record the changes. Updating rules (e.g., via
-  `update_policy()`) and removing several rules at once (e.g., via
+  (for example, `add_policy()`), which record the changes. Updating rules (for example, via
+  `update_policy()`) and removing several rules at once (for example, via
   `remove_policies()`) are not supported by FOCA's adapter and raise an
   error; remove and add rules one by one instead.
 
-Each stored rule still takes memory in each app instance (e.g., about
+Each stored rule still takes memory in each app instance (for example, about
 55 MB for 100,000 `g2` rules). As resource-scoped roles add rules per
-created resource (e.g., one `g2` rule for its owner), apps that let users
-create many resources should consider limiting this, e.g., via quotas or
+created resource (for example, one `g2` rule for its owner), apps that let users
+create many resources should consider limiting this, for example, via quotas or
 rate limits on the endpoints creating them.
 
 ## Exploring the API
 
 If `api_swagger_ui` is set, you can explore the access control API endpoints
 via a [Swagger UI][res-swagger] in your browser once your app is up and
-running, e.g.:
+running, for example:
 
 ```bash
 firefox http://<host>/admin/access-control/ui/  # or use your browser of choice

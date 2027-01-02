@@ -143,7 +143,7 @@ class Headers(MutableMapping[str, str]):
 class FrozenMapping(Mapping[str, Any]):
     """Read-only mapping that can be copied, deep-copied and pickled.
 
-    Unlike :py:class:`types.MappingProxyType`, plugins may store it (e.g.,
+    Unlike :py:class:`types.MappingProxyType`, plugins may store it (for example,
     the claims of :py:class:`Principal`) in their state, which the engine
     deep-copies per call.
     """
@@ -232,7 +232,7 @@ class Principal:
         acting_for: User that a service client acts for, as named in the
             header `auth.on_behalf_of_header` (cf.
             :py:func:`foca.security.access_control.get_on_behalf_of_user`);
-            resources created for the request belong to this user (e.g.,
+            resources created for the request belong to this user (for example,
             the owner of a task).
         issuer: Issuer of the caller's token, if known.
         groups: Roles of the caller, as access control applies them (cf.
@@ -240,7 +240,7 @@ class Principal:
             mapped from the service client and from group claims, and
             granted via global role rules.
         claims: Validated claims of the caller's token.
-        token: The caller's bearer token, e.g., for token exchange or
+        token: The caller's bearer token, for example, for token exchange or
             pass-through by a plugin; never forwarded by the engine itself.
     """
 
@@ -268,7 +268,7 @@ class Principal:
 
 @dataclass(frozen=True, repr=False)
 class Attachment:
-    """File of a request, e.g., a `workflow_attachment` of a WES run.
+    """File of a request, for example, a `workflow_attachment` of a WES run.
 
     An immutable value: plugins add, replace or remove attachments in the
     list of the payload (cf. :py:mod:`foca.plugins.wes`), but cannot change
@@ -276,11 +276,11 @@ class Attachment:
     contents are not copied per hook call.
 
     Attributes:
-        filename: Relative path of the file in the run's directory, e.g.,
+        filename: Relative path of the file in the run's directory, for example,
             `workflows/main.cwl`; the gateway checks it (cf.
             :py:func:`foca.plugins.wes.check_filename`).
         content: Content of the file.
-        media_type: Media type of the file, e.g., `text/plain`.
+        media_type: Media type of the file, for example, `text/plain`.
 
     Examples:
         >>> attachment = Attachment("main.cwl", b"class: Workflow", "text/plain")
@@ -355,13 +355,13 @@ class InboundRequest:
 
     Attributes:
         method: HTTP method, uppercase.
-        path: Path below the root path of the app, e.g., `/ga4gh/tes/v1/tasks`.
-        route: Path template of the operation, e.g., `/ga4gh/tes/v1/tasks`.
+        path: Path below the root path of the app, for example, `/ga4gh/tes/v1/tasks`.
+        route: Path template of the operation, for example, `/ga4gh/tes/v1/tasks`.
         path_params: Path parameters.
         query: Query parameters, each with its values in order.
         headers: Headers, without credentials (cf. `CREDENTIAL_HEADERS`).
         media_type: Media type of the body, without parameters.
-        payload: Parsed body, e.g., the task of TES `POST /tasks` (a
+        payload: Parsed body, for example, the task of TES `POST /tasks` (a
             `dict`), or the form fields and attachments of WES `POST /runs`
             (a `dict`, cf. :py:mod:`foca.plugins.wes`).
     """
@@ -400,11 +400,11 @@ class Backend:
         source: Whether the backend was configured or discovered in a
             service registry.
         group: Identifier of the backend list entry that yielded the backend
-            (e.g., of a service registry), if not configured directly.
-        labels: Labels set by the admin, e.g., `{"region": "eu-north"}`.
+            (for example, of a service registry), if not configured directly.
+        labels: Labels set by the admin, for example, `{"region": "eu-north"}`.
         location: Location set by the admin, if any.
         auth: Name of the credentials to use for the backend, as configured
-            (e.g., `client_credentials`, `basic` or `none`).
+            (for example, `client_credentials`, `basic` or `none`).
     """
 
     id: str
@@ -447,9 +447,9 @@ class OutboundRequest:
 
 @dataclass(frozen=True)
 class StageInfo:
-    """Later stage of a gateway's resource, e.g., of a task.
+    """Later stage of a gateway's resource, for example, of a task.
 
-    Some apps send a resource to its backend in several stages (e.g.,
+    Some apps send a resource to its backend in several stages (for example,
     proTES sends a task again, changed, when a plugin asks for it after its
     first stage finished); they run the `forward` phase for each later
     stage (cf. :py:meth:`foca.plugins.PluginHost.forward_stage` and

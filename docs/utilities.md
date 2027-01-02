@@ -5,7 +5,7 @@ the [API reference](reference.md) for all arguments.
 
 ## Generating identifiers
 
-`generate_id()` generates random identifiers, e.g., for resources:
+`generate_id()` generates random identifiers, for example, for resources:
 
 ```python
 from foca.utils.misc import generate_id
@@ -86,14 +86,14 @@ controller.
 
 ### Page tokens
 
-Many GA4GH APIs page lists with opaque page tokens instead (e.g., `pageSize`
+Many GA4GH APIs page lists with opaque page tokens instead (for example, `pageSize`
 and `pageToken`, or `page_size` and `page_token`, and `next_page_token` in the
 response). Such pages continue after the last item of the previous page
 (keyset pagination), so no item is skipped or repeated when other items are
 added or deleted between requests, and MongoDB reads no skipped items. Items
 added before that last item, in the sort order, belong to pages already read,
 so they don't come; items whose sort values change between requests may be
-missed or come twice, so sort by values that don't change, e.g., the time of
+missed or come twice, so sort by values that don't change, for example, the time of
 creation.
 `foca.utils.pagination` has helpers for them:
 
@@ -102,7 +102,7 @@ creation.
   above the maximum, as there are no links that would tell clients the
   actual size.
 - `PageKey` names the fields to sort by, and whether all of them are sorted
-  in descending order, e.g., newest first. It issues the token of the page
+  in descending order, for example, newest first. It issues the token of the page
   after an item (`token()`) and gets the MongoDB filter for the items after
   a token (`after()`); `sort` is the sort specification for `pymongo`.
 - `find_page()` gets a page of a collection, filtered by your query: a
@@ -111,9 +111,9 @@ creation.
 
 Parameter names stay with your API: you pass them, so that errors name them.
 Pass `None` as the token for the first page; an empty token is invalid, as
-no page has one. Some clients send an empty token for the first page (e.g.,
+no page has one. Some clients send an empty token for the first page (for example,
 generated clients with a default of `""`): if your API accepts that, pass
-`None if pageToken == "" else pageToken`. Tokens that aren't strings (e.g.,
+`None if pageToken == "" else pageToken`. Tokens that aren't strings (for example,
 from JSON bodies) are invalid too.
 
 ```python
@@ -154,15 +154,15 @@ a sort field sort as `null`, which no comparison of that field in the
 filter of a next page matches: in ascending order, they come first among
 the items with the same values of the earlier fields (a `500` once one ends
 a page with a next page); in descending order, they come last among them
-and may be skipped. So sort by values that the app sets itself (e.g., times
-of creation and identifiers), not by values that users write (e.g., names),
+and may be skipped. So sort by values that the app sets itself (for example, times
+of creation and identifiers), not by values that users write (such as names),
 unless the app checks their type and length when they are written. If you
 pass a `projection` to `find_page()`, include the sort fields. An index on
 the sort fields, in the same order, helps MongoDB to find the items after a
 token.
 
 Errors of the app's own calls raise `ValueError` (see the [API
-reference](reference.md) for each): e.g., page keys without fields, with a
+reference](reference.md) for each): for example, page keys without fields, with a
 string or list instead of a tuple of fields, with fields named twice, or
 with names that have empty parts or parts starting with `$`; a `default` of
 `get_page_size()` larger than its `maximum` (with a `maximum` below 100,
@@ -176,7 +176,7 @@ parameter but not quoting its value:
 | --- | --- | --- |
 | `invalid-type` | page size | The size is not an integer. |
 | `too-small`, `too-large` | page size | The size is less than 1, or more than the maximum. |
-| `invalid-format` | page token | The token is not one that the key issued, e.g., truncated, changed, or from a key with another number of sort fields. |
+| `invalid-format` | page token | The token is not one that the key issued, for example, truncated, changed, or from a key with another number of sort fields. |
 
 Tokens are encoded (URL-safe base64 of JSON), not encrypted or signed:
 clients can read the sort values of the last item of a page from its token,
@@ -188,9 +188,9 @@ deleted still continues after it.
 
 ## Checking and normalizing URLs
 
-Apps that store URLs sent by clients (e.g., service URLs, documentation or
+Apps that store URLs sent by clients (for example, service URLs, documentation or
 contact links, access URLs) should check them before storing them, and
-compare base URLs in a normalized form, e.g., to detect duplicate
+compare base URLs in a normalized form, for example, to detect duplicate
 registrations. FOCA does not know which fields of your data hold URLs, so you
 name the fields and the schemes each allows (`http`, `https` and `mailto` are
 supported). For example, to let deployments restrict service URLs, which
@@ -234,21 +234,21 @@ def post_service(body: dict) -> str:
 * `check_url(url, schemes)` checks a URL as written, so that it can be stored
   as is. It rejects, among others, URLs with whitespace (also leading or
   trailing; strip it first to tolerate it), control or format characters,
-  unencoded characters that URLs do not allow (e.g., `<` or `|`) or user
+  unencoded characters that URLs do not allow (for example, `<` or `|`) or user
   info, and hosts that are not valid domain names or IP addresses, or that
   are longer than DNS allows (253 characters, labels of 63; also checked
   before international names are encoded).
 * `check_url_fields(data, fields)` checks the URLs in the given fields of an
-  object, as dot-separated paths of keys (e.g., `organization.url`). Missing
+  object, as dot-separated paths of keys (for example, `organization.url`). Missing
   fields are not checked.
 * `normalize_url(url, schemes)` checks an HTTP(S) URL and returns it
-  normalized (e.g., lowercase host, no default port or trailing slash).
+  normalized (for example, lowercase host, no default port or trailing slash).
   Queries and fragments are removed, unless you pass `keep_query=True` or
   `keep_fragment=True`.
 
 See the [API reference](reference.md#utilities) for all rules. Invalid URLs
 raise `InvalidURL`, a `ValueError` whose message says why, naming the URLs
-as passed via `name` (e.g., `URLs in 'contactUrl' need valid email
+as passed via `name` (for example, `URLs in 'contactUrl' need valid email
 addresses.`). FOCA's problem handler responds to uncaught `InvalidURL`s with
 `400 Bad Request`, without the message; to return it to clients, catch the
 exception in your controller. Unsupported schemes raise a plain `ValueError`,
@@ -259,7 +259,7 @@ that may also allow `mailto`, use `URLScheme` (`Literal["http", "https",
 ## Building public URLs
 
 `get_public_url()` builds the URL of a path of the app as clients see it,
-e.g., for the `Location` header of a created resource, from the
+for example, for the `Location` header of a created resource, from the
 [public URL](configuration/server.md#public-url) of the app
 (`server.public_url`):
 
@@ -275,14 +275,14 @@ def post_pet(body: dict) -> tuple[dict, int, dict[str, str]]:
 With `public_url: https://api.example.org/my-app/`, this returns
 `https://api.example.org/my-app/pets/<pet_id>`. The path follows the public
 URL and the root path of the app (`current_request().root_path`), both
-percent-encoded (e.g., `/pets/a b` becomes `/pets/a%20b`). URLs have no
-trailing slash, unless they are the root of the host (e.g.,
+percent-encoded (for example, `/pets/a b` becomes `/pets/a%20b`). URLs have no
+trailing slash, unless they are the root of the host (for example,
 `https://api.example.org/`). Slashes in the path separate segments, so do not
 allow them in identifiers that are part of public URLs. Call
 `get_public_url()` in a request context; it raises a `RuntimeError` if
 `public_url` is not set, and an `InvalidURL` (`400 Bad Request`, unless
-handled) for paths with dot segments (`.` or `..`, e.g., identifiers from
-clients), which clients would resolve, e.g., to URLs outside of the app.
+handled) for paths with dot segments (`.` or `..`, for example, identifiers from
+clients), which clients would resolve, for example, to URLs outside of the app.
 
 ## Building paths of APIs and resources
 
@@ -332,11 +332,11 @@ and empty if no operation serves the request. `operation_id` is the
 specification has none. `query` holds the query parameters as sent, decoded as
 by Werkzeug (`+` as space, blank values kept, bytes that aren't UTF-8 left
 percent-encoded), with case-sensitive names; it is meant for building URLs,
-e.g., links to other pages of a list, while controllers take the parameters of
+for example, links to other pages of a list, while controllers take the parameters of
 their operation, converted and checked, from their arguments. Its
 representation, like that of `headers`, shows names only. The
 snapshot doesn't change with the request; take a new one where needed.
-Outside requests, e.g., on startup or in Celery tasks, `current_request()`
+Outside requests, for example, on startup or in Celery tasks, `current_request()`
 raises a `RuntimeError`.
 
 ## Finding the route of a path
@@ -356,7 +356,7 @@ if found is not None:
     found.params  # {"id": "123"}
 ```
 
-`match()` returns what a request would be routed to, or `None`, e.g., if the path would
+`match()` returns what a request would be routed to, or `None`, for example, if the path would
 redirect. Path templates include the base path of the API and exclude the root path of
 the app (`SCRIPT_NAME` or ASGI's `root_path`); paths to match are request paths, with the
 same parts and not percent-encoded, as in [access control
@@ -365,7 +365,7 @@ resolver returned, with FOCA's wrappers: `inspect.unwrap()` gives the controller
 `security` holds the effective security requirements, `security_schemes` the schemes of
 the specification, by name, and `bearer_info_functions` the functions validating bearer
 tokens (`x-bearerInfoFunc`), as resolved when the operation was added. Routes that
-aren't operations, e.g., of the Swagger UI or added to Flask directly, aren't included.
+aren't operations, for example, of the Swagger UI or added to Flask directly, aren't included.
 
 ## Logging requests and responses
 
@@ -385,24 +385,24 @@ def get_pet(pet_id: str) -> dict: ...
 def list_pets() -> list[dict]: ...
 ```
 
-Requests are logged with method, route, protocol and client address, e.g.,
+Requests are logged with method, route, protocol and client address, for example,
 `Incoming request: "GET /pets/{pet_id} HTTP/1.1" from 127.0.0.1`, and
 responses with their type and status code. The route is the path template
 of the operation (cf.
 [`current_request().route`](#reading-the-current-request)), so that values
 of the request, such as path parameters, aren't logged at the level of the
 traffic log; requests that no operation serves are logged with
-`<unknown route>`. The path of the request (e.g., `/pets/1`) is logged at
+`<unknown route>`. The path of the request (for example, `/pets/1`) is logged at
 `DEBUG` only, once per request. Response bodies may contain secrets or
 personal data, so they are only logged with `log_response_body=True`. All
-logged values are escaped, so that clients cannot forge log records (e.g.,
+logged values are escaped, so that clients cannot forge log records (for example,
 with line breaks in paths).
 
-To decide on each request whether to log, e.g., from your app's
+To decide on each request whether to log, for example, from your app's
 configuration, use `log_traffic_if()` with a function returning whether to
 log; it takes the same options as `log_traffic`. The function is called
 without arguments on every request, in the request context, so that
-`get_config()` works; e.g., with a `log_pet_requests` option in your
+`get_config()` works; for example, with a `log_pet_requests` option in your
 [custom configuration](configuration/custom.md):
 
 ```python
@@ -414,7 +414,7 @@ from foca.utils.logging import log_traffic_if
 def get_pet(pet_id: str) -> dict: ...
 ```
 
-Called outside of a request context (e.g., in an app context, by a CLI
+Called outside of a request context (for example, in an app context, by a CLI
 command), the decorated function runs without logging, and the function
 deciding whether to log is not called.
 
@@ -503,14 +503,14 @@ except RequestMaybeSent as exc:  # may have been received: don't retry
   checked, the connection goes to a checked address, and its peer address
   is checked again before sending, so DNS rebinding cannot redirect a
   request to an internal host; `allow_private_addresses=True` turns the
-  checks off (e.g., for private deployments and tests).
+  checks off (for example, for private deployments and tests).
 - Redirects are returned, never followed, with their bodies read within the
   same limits as other responses; proxies and `.netrc` files of the
   environment are ignored; only `https` is allowed (unless
   `allow_http=True`), and TLS certificates are always verified (see
   below for other certificate authorities). Cookies
   are not kept, so requests do not share state. Authentication handlers
-  with response hooks (e.g., `HTTPDigestAuth`) are refused, as they read
+  with response hooks (for example, `HTTPDigestAuth`) are refused, as they read
   bodies without limit.
 - Each request ends by the deadline as a whole (resolving, connecting,
   sending and reading, also from servers that send slowly; connections
@@ -531,7 +531,7 @@ except RequestMaybeSent as exc:  # may have been received: don't retry
   lookup with independent deadlines. A timed-out request leaves its slot
   occupied until the system lookup finishes. Only failed lookups can be cached,
   for the configured number of seconds (zero disables it).
-- Errors carry a reason code (`reason`, e.g., `dns_error`, `resolver_busy`,
+- Errors carry a reason code (`reason`, for example, `dns_error`, `resolver_busy`,
   `deadline_exceeded`, `connect_error`, `tls_error`, `not_public`,
   `invalid_request` (a body that is no JSON), `invalid_header` (also for names,
   values and credentials that can't be encoded), `read_timeout`,
@@ -551,7 +551,7 @@ except RequestMaybeSent as exc:  # may have been received: don't retry
 TLS certificates are verified with the public certificate authorities (of
 `certifi`); `REQUESTS_CA_BUNDLE` and other settings of the environment are
 ignored. For backends with certificates of a private certificate authority
-(e.g., a company CA, or a test setup with its own CA), pass that authority
+(for example, a company CA, or a test setup with its own CA), pass that authority
 as `ca_bundle`, a file (PEM, one or more certificates) or a directory (with
 hashed names, as by `openssl rehash`):
 
@@ -567,9 +567,9 @@ changed after the client is created. A bundle that doesn't exist, or holds
 no certificate, fails each request before it is sent (`RequestNotSent`,
 `tls_error`).
 
-`check_public_host(url)` resolves a host and checks all its addresses, e.g.,
+`check_public_host(url)` resolves a host and checks all its addresses, for example,
 before a discovered URL is stored; `fetch_json(url, timeout)` reads a JSON
-document (e.g., of a service registry) with status `200` only, verified with
+document (for example, of a service registry) with status `200` only, verified with
 the public certificate authorities or, with `ca_bundle`, with those of a
 bundle (as for `GuardedClient`). Registry reads of backend lists take the
 bundle from the registry entry's `registry_ca_bundle` (cf. [Backend

@@ -92,7 +92,7 @@ class HttpError(Exception):
     """Outbound request failed.
 
     Attributes:
-        reason: Reason code, e.g., `connect_error` (`[a-z0-9_]`).
+        reason: Reason code, for example, `connect_error` (`[a-z0-9_]`).
     """
 
     reason = "http_error"
@@ -128,7 +128,7 @@ class InvalidRequestURL(RequestNotSent):
 
 
 class InvalidRequest(RequestNotSent):
-    """The request is invalid, e.g., its JSON body or a header."""
+    """The request is invalid, for example, its JSON body or a header."""
 
     reason = "invalid_request"
 
@@ -559,7 +559,7 @@ def check_public_host(url: str, timeout: float = MAX_CONNECT_TIMEOUT) -> None:
 
     Host names are resolved; all their addresses must be public (cf.
     :py:func:`is_public_address`). Use it to check URLs before they are
-    stored (e.g., discovered backends); requests of the
+    stored (for example, discovered backends); requests of the
     :py:class:`GuardedClient` check the addresses of each connection
     themselves.
 
@@ -1129,7 +1129,7 @@ class GuardedClient:
             any.
         timeout: Seconds per request, if no earlier deadline applies.
         allow_private_addresses: Whether addresses that are not public are
-            allowed (e.g., for tests and private deployments).
+            allowed (for example, for tests and private deployments).
         allow_http: Whether `http` URLs are allowed.
         max_response_size: Maximum size of response bodies, in bytes.
         ca_bundle: Path of the file or directory of the certificate
@@ -1166,12 +1166,12 @@ class GuardedClient:
             ca_bundle: Path of a file (PEM) or directory (hashed names, as
                 by `openssl rehash`) of the certificate authorities that TLS
                 certificates are verified with, instead of the public ones
-                (e.g., for backends with certificates of a private
+                (for example, for backends with certificates of a private
                 certificate authority); `None` for the public ones.
                 Verification can't be turned off.
 
         Raises:
-            TypeError: `ca_bundle` is no path or `None` (e.g., `False`).
+            TypeError: `ca_bundle` is no path or `None` (for example, `False`).
             ValueError: `ca_bundle` is empty.
         """
         self.deadline = deadline
@@ -1268,8 +1268,8 @@ class GuardedClient:
             headers: Headers.
             json: Body to send as JSON.
             data: Body to send as is.
-            auth: Authentication of requests (e.g., a `(user, password)`
-                tuple); handlers that add response hooks (e.g.,
+            auth: Authentication of requests (for example, a `(user, password)`
+                tuple); handlers that add response hooks (for example,
                 `HTTPDigestAuth`) are refused.
 
         Returns:
@@ -1281,18 +1281,18 @@ class GuardedClient:
         Raises:
             InvalidRequestURL: The URL or method is invalid, or the scheme
                 is not allowed.
-            InvalidRequest: `json` is no JSON (e.g., `NaN`, a set;
-                `invalid_request`), a header is invalid (e.g., with a line
+            InvalidRequest: `json` is no JSON (for example, `NaN`, a set;
+                `invalid_request`), a header is invalid (for example, with a line
                 break; `invalid_header`), or `auth` adds response hooks
                 (`invalid_request`).
             DeadlineExceeded: The deadline passed before sending.
             RequestNotSent: The request certainly did not reach the server,
-                as no byte of it was sent (e.g.,
+                as no byte of it was sent (for example,
                 :py:class:`AddressNotAllowed`, TLS handshake failed, the CA
                 bundle doesn't exist or holds no certificates, connection
                 lost while connecting).
             RequestMaybeSent: The server may have received the request, as
-                sending it started (e.g., read timeout, TLS error or connection
+                sending it started (for example, read timeout, TLS error or connection
                 lost while waiting for the response,
                 :py:class:`ResponseTooLarge`, deadline passed while reading).
         """
@@ -1442,14 +1442,14 @@ def fetch_json(
     max_response_size: int = MAX_RESPONSE_SIZE,
     ca_bundle: str | os.PathLike[str] | None = None,
 ) -> Any:
-    """Fetch a JSON document (e.g., of a service registry), without token.
+    """Fetch a JSON document (for example, of a service registry), without token.
 
     Args:
         url: URL of the document (`https`).
         timeout: Seconds for the request.
         allow_private_addresses: Whether addresses that are not public are
             allowed.
-        allow_http: Whether `http` URLs are allowed (e.g., for tests).
+        allow_http: Whether `http` URLs are allowed (for example, for tests).
         max_response_size: Maximum size of the document, in bytes.
         ca_bundle: Path of a file or directory of the certificate
             authorities that the TLS certificate is verified with, instead
@@ -1460,7 +1460,7 @@ def fetch_json(
         The document.
 
     Raises:
-        TypeError: `ca_bundle` is no path or `None` (e.g., `False`).
+        TypeError: `ca_bundle` is no path or `None` (for example, `False`).
         ValueError: `ca_bundle` is empty.
         HttpError: The request failed, the status is not `200` (also for
             redirects, which are not followed; reason `http_<status>`), or

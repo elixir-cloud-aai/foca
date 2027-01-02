@@ -91,7 +91,7 @@ def clean_url(url: str) -> str:
 
     Returns:
         URL with scheme, host, port and path only, without trailing slash
-        (only the scheme if the URL cannot be parsed, e.g., with an invalid
+        (only the scheme if the URL cannot be parsed, for example, with an invalid
         port).
     """
     cleaned = _clean_url(url)
@@ -99,7 +99,7 @@ def clean_url(url: str) -> str:
 
 
 def strip_for_forwarding(tags: Mapping[str, str] | None, prefix: str) -> dict[str, str]:
-    """Remove all gateway tags, e.g., from a task relayed to a backend.
+    """Remove all gateway tags, for example, from a task relayed to a backend.
 
     Args:
         tags: Tags of the request, if any.
@@ -199,7 +199,7 @@ def creation_tags(
     Args:
         run: Pipeline run (:py:class:`foca.plugins.PipelineRun`).
         provenance_path: Absolute path of the task's provenance endpoint,
-            e.g., `/ga4gh/tes/v1/tasks/ABC123/provenance`, if served.
+            for example, `/ga4gh/tes/v1/tasks/ABC123/provenance`, if served.
 
     Returns:
         Tags under the run's prefix. `pipeline_hash` is left out if the

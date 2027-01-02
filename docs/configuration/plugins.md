@@ -1,6 +1,6 @@
 # `plugins`
 
-Gateway apps (e.g., proTES) process requests with installed plugins (cf.
+Gateway apps (for example, proTES) process requests with installed plugins (cf.
 [Gateway plugins](../plugins.md)). This section lists which plugins are
 loaded, with their admin settings, and the default pipeline that requests
 go through.
@@ -92,7 +92,7 @@ plugins:
 From FOCA 0.24.0 on, the gateway sets `resolve_threads` (positive integer,
 default 64) and `resolve_failure_ttl` (finite non-negative seconds, default 0)
 once at startup; earlier versions refuse to start with them (unknown field).
-Like other numeric settings, both take numbers in text (e.g., from `${VAR}`
+Like other numeric settings, both take numbers in text (for example, from `${VAR}`
 placeholders), but not booleans. All guarded HTTP lookups in that process
 share the same capacity, including plugins' `ctx.http`, the backend registry,
 `fetch_json` and `check_public_host`. A single caller can occupy all slots.
@@ -102,7 +102,7 @@ warning naming `resolve_threads` is logged, at most once a minute. Callers for
 a name already being resolved can still share that lookup.
 
 There is no share per caller: plugins that resolve hosts that clients choose
-(e.g., URLs in task inputs or tags) let a client that names many slow hosts
+(for example, URLs in task inputs or tags) let a client that names many slow hosts
 occupy all slots, so that other lookups, such as the backend registry's,
 fail with `resolver_busy` until the system resolver gives up on them. If your
 plugins do that:
@@ -112,13 +112,13 @@ plugins do that:
 - raise `resolve_threads` above the number of such lookups that may run at
   once (each is a thread blocked in the system resolver);
 - limit how many hosts a client may name per request, and the rate of
-  requests per client (e.g., in a policy step or at the ingress); and
+  requests per client (for example, in a policy step or at the ingress); and
 - set a positive `resolve_failure_ttl`, so that hosts that fail to resolve
   aren't looked up again at once.
 
 A request deadline cannot interrupt the system resolver. To free slots
 sooner during DNS outages, consider shorter system resolver timeouts,
-e.g., `options timeout:2 attempts:2` via a Kubernetes pod's `dnsConfig`.
+for example, `options timeout:2 attempts:2` via a Kubernetes pod's `dnsConfig`.
 A positive TTL caches failed lookups briefly (up to 1024 names). Zero
 disables caching. Successful lookups are never cached.
 
@@ -138,7 +138,7 @@ availability codes (for example, `http_401`, `http_403`, `http_429`,
 
 ## Allowlist
 
-FOCA's built-in plugins (e.g., the default route step
+FOCA's built-in plugins (for example, the default route step
 `foca.routing.ordered`, cf. [default routing](../plugins.md#default-routing))
 are always available; list them only to change `enabled`, `roles`,
 `client_selectable`, `config` or `store`.
@@ -155,7 +155,7 @@ settings (`config`) are invalid.
 alternatives are dropped from all pipelines. A step left without
 alternatives is dropped if it has `on_failure: skip`; otherwise, the app
 refuses to start. Plugins cannot be enabled or disabled at runtime: change
-the configuration and restart (e.g., with a rolling update).
+the configuration and restart (for example, with a rolling update).
 
 ## Pipelines
 
@@ -216,17 +216,17 @@ need a disabled plugin are unavailable.
 
 The backends themselves are not part of `plugins`: gateway apps configure
 them as a [backend list](../plugins.md#backend-lists) under a key of their
-own (e.g., proTES: `custom.tes.backends`).
+own (for example, proTES: `custom.tes.backends`).
 
 ## Provenance
 
 Records describe each plugin's changes as hashes before and after and the
 changed JSON Pointers, without values. Credentials (`Authorization`,
 `Cookie`, `Proxy-Authorization`), the headers in
-`provenance.secret_headers` (e.g., API keys) and the credential type of
+`provenance.secret_headers` (for example, API keys) and the credential type of
 outbound requests are left out of the hashes, as hashes of short secrets
 can be guessed offline. `provenance.record_failed` stores records of failed
-runs (e.g., rejected requests) for audits, in a collection of the app with
+runs (for example, rejected requests) for audits, in a collection of the app with
 a TTL index (`foca.plugins.provenance.FAILURE_INDEXES`: 30 days; set the
 retention you need); it is off by default, so that no record of rejected
 input is kept (cf. [provenance](../plugins.md#provenance)).
@@ -234,11 +234,11 @@ input is kept (cf. [provenance](../plugins.md#provenance)).
 ## Plugin store
 
 Plugins keep small data across requests in `ctx.store` (cf. [plugin
-store](../plugins.md#plugin-store)), e.g., caches and per-user counters.
+store](../plugins.md#plugin-store)), for example, caches and per-user counters.
 With a database configured (`db.dbs`), the entries are in the collection
 `plugin_store` of the app's **first** database, shared by all processes and
 replicas. The policy database that access control adds when the app has no
-database of that name (e.g., `access_control_db` without `db` section) is
+database of that name (for example, `access_control_db` without `db` section) is
 not the app's: without an app database, the store stays in memory. Gateway
 apps create the collection's indexes at startup, unless
 [`db.create_indexes_on_startup`](../cli.md#startup-switches) is off (a TTL index on
@@ -255,18 +255,18 @@ the app starts anyway. Entries are always read from the primary of a
 replica set, also if the app's connection prefers secondaries.
 
 Without database, each process keeps its entries in memory: they are lost
-on restart, counters (e.g., budgets) hold per process (per Gunicorn worker
+on restart, counters (for example, budgets) hold per process (per Gunicorn worker
 and replica), and memory use grows with the entries that plugins write
 within `max_ttl`, up to `max_namespace_size` per namespace and process
 (expired entries are removed when read, when a namespace is full, and all
 of them every 1024 writes). The same holds for plugins whose store is
-turned off. Without database, configure a short `max_ttl` (e.g., an hour)
+turned off. Without database, configure a short `max_ttl` (for example, an hour)
 and a single worker per replica; apps log a warning once at startup if
 plugins that declare stored data (`data_stored`) keep it in memory.
 
 - `defaults.store.enabled: false`, or `available.<id>.store.enabled:
   false` for one plugin, keeps the entries in the memory of each process
-  even with a database, e.g., when a plugin's data must not be stored
+  even with a database, for example, when a plugin's data must not be stored
   (counters and caches then hold per process only). Set it for all
   plugins of a distribution: otherwise, they don't see each other's
   entries (the app logs a warning).
@@ -276,7 +276,7 @@ plugins that declare stored data (`data_stored`) keep it in memory.
   a distribution) together (default: 16 MiB), so that a plugin that writes
   many keys can't fill the database or the memory. Each entry counts the
   bytes of its key and value in UTF-8 (counters: 8 bytes) plus 64 bytes,
-  e.g., about 200,000 entries of 20 bytes in 16 MiB. `set()`, and
+  for example, about 200,000 entries of 20 bytes in 16 MiB. `set()`, and
   `increment()` of a new counter, fail with `StoreFullError` (a
   `StoreError`) if the entry doesn't fit; replacing an entry by one that
   isn't larger, incrementing existing counters and deleting are never
@@ -302,7 +302,7 @@ plugins that declare stored data (`data_stored`) keep it in memory.
   such a plugin refuse its configuration or calls.
 - Turning the store off for plugins keeps their entries in the database
   until they expire (they are no longer read). To remove them earlier,
-  delete the namespace's entries, e.g., in `mongosh`:
+  delete the namespace's entries, for example, in `mongosh`:
   `db.plugin_store.deleteMany({ns: "<namespace>"})`, with the namespace of
   the plugins' distribution (cf. [plugin store](../plugins.md#plugin-store));
   the same removes the entries of a distribution that is no longer
@@ -313,33 +313,33 @@ plugins that declare stored data (`data_stored`) keep it in memory.
   distributions can't read it. Entries keyed by users are personal data:
   their retention is at most `max_ttl`.
 - `key_secret` turns the keys that plugins derive with
-  `ctx.store.key_for()` (e.g., from user identifiers) into HMAC-SHA256
+  `ctx.store.key_for()` (for example, from user identifiers) into HMAC-SHA256
   keys, with the prefix `hk:`. Without it, the keys are plain SHA-256
   hashes (prefix `h:`): anyone with access to the database or a backup who
-  knows an identifier (e.g., an LS Login `sub`, which is in tokens, logs
+  knows an identifier (for example, an LS Login `sub`, which is in tokens, logs
   and other services) can hash it again and find that user's entries, so
   set the secret whenever the store is in the database. FOCA logs a
   warning at startup if plugins that declare stored data (`data_stored`)
   keep their entries in the database without a secret. It applies to all plugins (not per plugin).
     - **Never commit it.** Don't write it in the configuration file; set the
       environment variable `FOCA_PLUGINS_STORE_KEY_SECRET` (used if
-      `key_secret` is unset or empty, and the variable is not empty), e.g.,
+      `key_secret` is unset or empty, and the variable is not empty), for example,
       from a Kubernetes Secret with `valueFrom.secretKeyRef` (with FOCA's
       [Helm library chart](../helm-chart.md#deployment-notes), via the value
       `pluginStore.existingSecret`), or merge a file that only holds the setting
       and is mounted from a secret (cf. [environment-specific
       configuration](index.md#environment-specific-configuration)). Quote
       numeric secrets: an unquoted number is taken as a string of its YAML
-      value (e.g., `0123` is 83). The secret isn't shown in logs, error
+      value (for example, `0123` is 83). The secret isn't shown in logs, error
       messages (validation errors of the configuration, the plugins' `config`
       and step `params` don't show their input, only names of keys and the
       messages of the models' own validators), `repr()` or the plugin
-      listing; use a long random value (e.g., `openssl rand -base64 32`).
+      listing; use a long random value (for example, `openssl rand -base64 32`).
     - **All processes and replicas must have the same secret**, or they
       don't find each other's entries (budgets and caches then reset
       for the callers they would apply to).
     - **Changing, adding or removing the secret** changes all derived keys:
-      existing entries are no longer found (e.g., per-user budgets start
+      existing entries are no longer found (for example, per-user budgets start
       anew) and expire after at most `max_ttl`; delete them earlier as
       described above if needed. During a rolling update, processes with the
       old and the new secret don't see each other's entries either. Rotate
@@ -361,18 +361,18 @@ still count until the namespace is counted again: each process does that
 before its first write to a namespace, every 5 minutes, and when a write
 doesn't fit (then at most every 10 s, before failing it). A count is one
 aggregation over the namespace's entries and takes at most half the time
-left for the write; if it fails (e.g., a large namespace and a short
+left for the write; if it fails (for example, a large namespace and a short
 `timeout` of the plugin call), the write goes on with the size counted so
 far, the app logs a warning, and a thread of the process tries once to
 count the namespace in the background, for at most 60 s (if that fails
 too, the app logs another warning, and the next count is due as above).
 Concurrent writes near the limit, writes and deletions while a count runs
 (it corrects the size by the difference to what it read before, so they
-may count twice or, for deletions, not at all), and writes that failed (e.g., timed out) after their size was added, may
+may count twice or, for deletions, not at all), and writes that failed (for example, timed out) after their size was added, may
 miscount the size slightly until the next count. Entries written by FOCA
 versions before 0.23.0 have no `size` and count 64 bytes each until they
 are replaced or expire. To reset a namespace's size, delete its document,
-e.g., in `mongosh`: `db.plugin_store_sizes.deleteOne({_id:
+for example, in `mongosh`: `db.plugin_store_sizes.deleteOne({_id:
 "<namespace>"})`; the next write that finds it absent recreates it, and
 the process counts the namespace again at its next write.
 
@@ -384,7 +384,7 @@ Size the memory of processes and the database accordingly.
 ## Attachments
 
 WES gateways hold the files of a run (`workflow_attachment`) in memory, and
-plugins may add files (e.g., a workflow fetched from a TRS). `attachments`
+plugins may add files (for example, a workflow fetched from a TRS). `attachments`
 limits the number of files of a run (`max_count`, default 256) and their
 total size (`max_size`, in bytes, default 32 MiB): apps check the client's
 run against them before the plugins run, and the engine after each plugin
@@ -397,7 +397,7 @@ files at or below these.
 
 ## Migrating from middlewares
 
-Apps that had gateway middlewares (e.g., proTES's `custom.middlewares`)
+Apps that had gateway middlewares (for example, proTES's `custom.middlewares`)
 refuse to start with that key, naming the new sections: list the plugins
 in `available` and the steps in `pipeline`.
 

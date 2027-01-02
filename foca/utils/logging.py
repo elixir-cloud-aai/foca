@@ -29,7 +29,7 @@ def escape_log_value(value: object) -> str:
     """Escape non-printable characters of a value for logging.
 
     Control characters such as line breaks are replaced with their escape
-    sequences (e.g., a line feed with backslash and ``n``), so that values
+    sequences (for example, a line feed with backslash and ``n``), so that values
     from requests cannot forge log lines.
 
     Args:
@@ -187,11 +187,11 @@ def _describe_request() -> tuple[str, str]:
 
     Returns:
         Method, route and protocol of the current request and the address of
-        the client, e.g., ``"GET /pets/{id} HTTP/1.1" from 127.0.0.1``, and
-        the path of the request, e.g., ``/pets/1``, with non-printable
+        the client, for example, ``"GET /pets/{id} HTTP/1.1" from 127.0.0.1``, and
+        the path of the request, for example, ``/pets/1``, with non-printable
         characters escaped. The route is the path template of the operation
         serving the request, or ``<unknown route>`` if there is none; unlike
-        the path, it holds no values of the request (e.g., path parameters).
+        the path, it holds no values of the request (for example, path parameters).
     """
     request = current_request()
     route = _UNKNOWN_ROUTE if request.route is None else request.route
@@ -265,10 +265,10 @@ def log_traffic(
 ) -> Callable[..., Any]:
     """Decorator for logging service requests and responses.
 
-    Request method, route (the path template of the operation, e.g.,
+    Request method, route (the path template of the operation, for example,
     `/pets/{id}`), protocol and client address are logged with non-printable
     characters escaped. The path of the request, which holds values of the
-    request (e.g., path parameters), is logged at `DEBUG` only, once per
+    request (for example, path parameters), is logged at `DEBUG` only, once per
     request. Responses are logged with their type and status code only, as
     bodies may contain sensitive data.
 
@@ -338,8 +338,8 @@ def log_traffic_if(
     """Decorator for logging service requests and responses if enabled.
 
     Like :py:func:`log_traffic`, but whether traffic is logged is decided on
-    each request, e.g., from the configuration of the current app. Outside
-    of request contexts (e.g., when called in an app context by a CLI
+    each request, for example, from the configuration of the current app. Outside
+    of request contexts (for example, when called in an app context by a CLI
     command), the decorated function is called without logging. The
     decorated function is available as `__wrapped__` of the returned
     function.
@@ -347,7 +347,7 @@ def log_traffic_if(
     Args:
         enabled: Function returning whether traffic should be logged; called
             without arguments on each request, in the request context (so
-            that, e.g., :py:func:`foca.config.access.get_config` works).
+            that, for example, :py:func:`foca.config.access.get_config` works).
         log_request: Whether or not the request should be logged.
         log_response: Whether or not the response should be logged.
         log_response_body: Whether to also log the response body (escaped).

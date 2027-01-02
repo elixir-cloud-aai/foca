@@ -17,7 +17,7 @@ This config attaches the `rabbitmq` broker host running on port `5672` and
 registers the tasks found in modules `my_task_1` and `my_task_2`.
 
 To pass credentials or use TLS, set the broker URL via environment variable
-`CELERY_BROKER_URL` (e.g., `amqps://user:password@rabbitmq:5671//`), which
+`CELERY_BROKER_URL` (for example, `amqps://user:password@rabbitmq:5671//`), which
 takes precedence over `jobs.host` and `jobs.port`. Likewise,
 `CELERY_RESULT_BACKEND` takes precedence over `jobs.backend`. Both are logged
 without credentials, and can also [come from
@@ -64,7 +64,7 @@ jobs:
         expires: 3600
 ```
 
-Invalid fields, and dates that never occur (e.g., 31 February), stop
+Invalid fields, and dates that never occur (for example, 31 February), stop
 `Foca.create_celery_app()`. The schedule takes effect in a beat process, which FOCA doesn't start. Run exactly
 one, or jobs start several times: `celery -A my_app.worker beat`, or `celery -A
 my_app.worker worker --beat` if a single worker runs. Beat keeps its state in a file,
@@ -89,18 +89,18 @@ client and the configured indexes. So with Celery's default `prefork` pool, FOCA
 replaces the client just before the worker starts its pool, and again in each
 pool process when it starts. The new clients connect on first use.
 
-Get collections when you need them, e.g., with
+Get collections when you need them, for example, with
 [`get_collection()`](index.md#accessing-the-configuration) in a task. Clients,
-databases and collections kept from earlier (e.g., in a module-level variable,
+databases and collections kept from earlier (for example, in a module-level variable,
 or in a handler of `worker_process_init` that runs before FOCA's) belong to a
 closed client, and using them raises `pymongo.errors.InvalidOperation`. This
 also holds for what an app keeps from its client if a worker starts in its
-process (e.g., `celery.contrib.testing.worker.start_worker` in tests); see
+process (for example, `celery.contrib.testing.worker.start_worker` in tests); see
 [Migrating to 0.21.0](../migration-0.21.md).
 
 ## Worker shutdown
 
-Workers get a `SIGTERM` when they are stopped, e.g., on every rollout of a
+Workers get a `SIGTERM` when they are stopped, for example, on every rollout of a
 Deployment. Without further settings, this can lose tasks, so decide what
 your tasks need before you run them in production. FOCA changes none of
 Celery's defaults.
@@ -139,11 +139,11 @@ With these settings, tasks run **at least once** instead of at most once, so:
 
 - **Tasks must be idempotent.** A task that was killed halfway runs again from
   the start, possibly after it had already done part of its work. Tasks that
-  aren't safe to repeat (e.g., that charge for or submit something) should
+  aren't safe to repeat (for example, that charge for or submit something) should
   stay with the defaults, or record their progress and check it first.
 - **A task that kills its worker runs again and again.** With
   `task_reject_on_worker_lost`, a task that runs out of memory, for example,
-  goes back to the queue each time. Bound this, e.g., with a [delivery
+  goes back to the queue each time. Bound this, for example, with a [delivery
   limit](https://www.rabbitmq.com/docs/quorum-queues#poison-message-handling),
   which needs a quorum queue; Celery declares classic queues by default.
 - **Long tasks need a longer broker timeout.** RabbitMQ closes the channel of
@@ -155,12 +155,12 @@ Set the grace period above the time your longest task takes, or accept that
 such tasks are killed on rollouts. With the [Helm library
 chart](../helm-chart.md), it is `worker.terminationGracePeriodSeconds`
 (default: 30 seconds). A worker must get the signal itself: start it directly
-(e.g., `command: [celery, --app, my_app.worker:celery_app, worker]`), not through a
+(for example, `command: [celery, --app, my_app.worker:celery_app, worker]`), not through a
 shell that doesn't pass signals on.
 
 ## Scheduled tasks and prefetch
 
-A task sent with `countdown` or `eta` (e.g., a poll that schedules its
+A task sent with `countdown` or `eta` (for example, a poll that schedules its
 successor) is delivered to a worker at once, and the worker holds the
 message, unacknowledged, until the task is due. A worker reserves at most
 concurrency x `worker_prefetch_multiplier` messages per consumer (a worker
@@ -206,7 +206,7 @@ scheduled tasks are enough. Apps that schedule tasks have two options:
   celery_app.conf.task_default_routing_key = "my_app"
   ```
 
-  Every app that publishes these tasks (e.g., the web app) needs the same
+  Every app that publishes these tasks (for example, the web app) needs the same
   queue settings as the worker, so that it publishes to the queue the
   worker consumes. A classic queue can't be redeclared as a quorum queue, so use a new
   queue name, and let workers also consume the old queue for a release so

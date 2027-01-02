@@ -24,8 +24,8 @@ class ApiType:
     """API type of backends, as listed in service registries.
 
     Attributes:
-        group: Group of the GA4GH service type, e.g., `org.ga4gh`.
-        artifact: Artifact of the GA4GH service type, e.g., `tes`.
+        group: Group of the GA4GH service type, for example, `org.ga4gh`.
+        artifact: Artifact of the GA4GH service type, for example, `tes`.
         path: API path, removed from the URLs of discovered services, as
             registries list the URLs that the paths of the API are relative
             to, whereas apps append the API path themselves.
@@ -129,16 +129,16 @@ class ServiceEntry(_Model):
         basic: Environment variables with the HTTP Basic credentials; set
             if, and only if, `auth` is `basic`.
         audience: Audience of the gateway's access tokens for the backend
-            (e.g., its client ID at the identity provider), requested with
+            (for example, its client ID at the identity provider), requested with
             `audience_parameter` of the gateway's client
             (:py:class:`ClientCredentialsConfig`); by default, the URL of the
             backend. Only with `auth: client_credentials`.
-        labels: Labels, e.g., `{"region": "eu-north"}`.
-        location: Location, e.g., for distance routing.
+        labels: Labels, for example, `{"region": "eu-north"}`.
+        location: Location, for example, for distance routing.
         api_path: Path of the API, relative to `url`, for backends that
             serve it elsewhere than its specification says; `/` (or empty)
             if it is at `url` itself. By default, the path of the entry
-            type's API (e.g., `/ga4gh/tes/v1`; cf. :py:data:`API_TYPES`).
+            type's API (for example, `/ga4gh/tes/v1`; cf. :py:data:`API_TYPES`).
             Apps send their requests to it; FOCA itself doesn't use it.
 
     Attributes:
@@ -262,7 +262,7 @@ class RegistryEntry(_Model):
 
     Args:
         type: Type of the entry (`ga4gh-service-registry`).
-        url: Base URL of the registry's API (`https`), e.g.,
+        url: Base URL of the registry's API (`https`), for example,
             `https://registry.example.org/ga4gh/registry/v1`.
         url_schemes: Allowed schemes of `url`; `https` only by default
             (tests may allow `http`).
@@ -274,7 +274,7 @@ class RegistryEntry(_Model):
             no candidates until the next good read. At least
             `refresh_interval`.
         timeout: Seconds per request to the registry.
-        versions: Accepted versions of the app's API, as prefixes (e.g.,
+        versions: Accepted versions of the app's API, as prefixes (for example,
             `1.1` accepts `1.1` and `1.1.0`, but not `1.10`).
         environments: Accepted environments of services (`environment`);
             any, also none, if empty.
@@ -283,12 +283,12 @@ class RegistryEntry(_Model):
         allow_private_addresses: Whether discovered backends may have hosts
             with addresses that are not public.
         registry_allow_private_addresses: Whether the registry's own host
-            may have addresses that are not public (e.g., a registry in the
+            may have addresses that are not public (for example, a registry in the
             same cluster).
         registry_ca_bundle: Path of a file (PEM) or directory (hashed
             names, as by `openssl rehash`) of the certificate authorities
             that the registry's TLS certificate is verified with, instead of
-            the public ones (e.g., for a registry with a certificate of a
+            the public ones (for example, for a registry with a certificate of a
             private certificate authority); relative paths are resolved
             against the working directory when validated. Verification
             can't be turned off.

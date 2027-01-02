@@ -1,7 +1,7 @@
 """Base class and exceptions for gateway plugins.
 
 A plugin is a class deriving from :py:class:`Plugin`, registered under an
-entry point of the group `foca.plugins`, e.g., in the plugin's
+entry point of the group `foca.plugins`, for example, in the plugin's
 `pyproject.toml`:
 
 ```toml
@@ -14,7 +14,7 @@ get plain data (cf. :py:mod:`foca.plugins.model`) and a
 :py:class:`foca.plugins.context.Context`:
 
 - `request`, once: `on_request(request, ctx) -> None` changes the inbound
-  request (e.g., its payload) in place;
+  request (for example, its payload) in place;
 - `route`, once: `on_route(candidates, ctx) -> list[Backend]` returns a
   subset of the candidate backends, in order;
 - `forward`, per attempt: `on_forward(outbound, ctx) -> None` changes the
@@ -63,12 +63,12 @@ class NotApplicable(Exception):
     """The plugin does not apply to the request.
 
     The engine tries the next alternative of the step, without logging an
-    error (e.g., distance-based routing for a task without inputs).
+    error (for example, distance-based routing for a task without inputs).
     """
 
 
 class Rejected(Exception):
-    """The plugin rejects the request, e.g., as a policy does not allow it.
+    """The plugin rejects the request, for example, as a policy does not allow it.
 
     The engine stops at once, without trying other alternatives, and the
     client gets the status, title and detail as problem details.
@@ -131,18 +131,18 @@ class Plugin(Generic[ConfigT, ParamsT]):
             admins or, in per-request pipelines, by clients).
         api_version: Major version of the plugin API that the plugin
             implements (`API_VERSION`).
-        apis: APIs that the plugin supports (e.g., `{"tes"}`), or `{"*"}`
+        apis: APIs that the plugin supports (for example, `{"tes"}`), or `{"*"}`
             for all.
         capabilities: Generic descriptors of what the plugin provides, from
-            a community vocabulary (e.g., `crypt4gh-input`), announced in
+            a community vocabulary (for example, `crypt4gh-input`), announced in
             the service info; no package names or code references.
         maturity: `experimental`, `stable` or `deprecated`.
         title: Short name; defaults to the first line of the docstring.
         description: Description for clients; defaults to the docstring.
         data_transfers: Third parties that the plugin sends request data to,
-            e.g., `["geolocation service db-ip.com"]`, listed for clients.
+            for example, `["geolocation service db-ip.com"]`, listed for clients.
         data_stored: What the plugin keeps in its store (`ctx.store`),
-            e.g., `["geolocations of backend hosts", "daily lookup counts
+            for example, `["geolocations of backend hosts", "daily lookup counts
             per user (hashed)"]`, listed for clients.
         id: Identifier of the plugin (its entry point name).
         config: Validated admin settings.
@@ -173,7 +173,7 @@ class Plugin(Generic[ConfigT, ParamsT]):
     def setup(self, config: ConfigT) -> None:
         """Set up the plugin; override as needed.
 
-        It may run more than once per process (e.g., FOCA loads the
+        It may run more than once per process (for example, FOCA loads the
         plugins once on startup, then again in each worker process), so it
         must be idempotent.
 
@@ -231,7 +231,7 @@ def check_plugin_class(cls: Any, plugin_id: str, api: str) -> type[Plugin[Any, A
     Args:
         cls: Object that the entry point refers to.
         plugin_id: Identifier of the plugin, for messages.
-        api: API of the app (e.g., `tes`).
+        api: API of the app (for example, `tes`).
 
     Returns:
         The class.
@@ -240,7 +240,7 @@ def check_plugin_class(cls: Any, plugin_id: str, api: str) -> type[Plugin[Any, A
         ValueError: The object is not a subclass of :py:class:`Plugin`, it
             implements another major version of the plugin API, does not
             support the app's API, implements no hook, has invalid
-            metadata (e.g., a title that is no string), or parameters
+            metadata (for example, a title that is no string), or parameters
             without JSON Schema (which the plugin listing serves).
     """
     if not isinstance(cls, type) or not issubclass(cls, Plugin):

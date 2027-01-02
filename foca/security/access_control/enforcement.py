@@ -179,14 +179,14 @@ def _get_current_service_client() -> "ServiceClientConfig | None":
 def get_current_client() -> str | None:
     """Get the service client of the current request.
 
-    Use this, e.g., to make a service client the owner of a resource it
+    Use this, for example, to make a service client the owner of a resource it
     creates (with `subject_type="client"`, cf. :py:func:`add_resource_role`),
     unless it acts for a user (cf. :py:func:`get_on_behalf_of_user`).
 
     Returns:
         Client ID of the service client (cf. `auth.service_clients`) if the
         validated token of the current request is a service token, otherwise
-        `None` (e.g., for user tokens, also of service clients).
+        `None` (for example, for user tokens, also of service clients).
     """
     client = _get_current_service_client()
     return None if client is None else client.client_id
@@ -197,8 +197,8 @@ def get_on_behalf_of_user(user: str | None = None) -> str | None:
 
     Service clients allowed to (cf. `auth.service_clients[].on_behalf_of`)
     may name the user they act for, in the header configured via
-    `auth.on_behalf_of_header` or in a value that the app passes (e.g.,
-    from a request field), so that the app can, e.g., make that user the
+    `auth.on_behalf_of_header` or in a value that the app passes (for example,
+    from a request field), so that the app can, for example, make that user the
     owner of a resource the client creates. Other callers must not name
     users; their requests are rejected rather than the named user ignored,
     so that clients notice. FOCA does not check whether the named user
@@ -206,7 +206,7 @@ def get_on_behalf_of_user(user: str | None = None) -> str | None:
     whose request it handles.
 
     Args:
-        user: User identifier named by the caller (e.g., from a request
+        user: User identifier named by the caller (for example, from a request
             field). If `None`, the value of the header configured via
             `auth.on_behalf_of_header`, if any, is used.
 
@@ -223,7 +223,7 @@ def get_on_behalf_of_user(user: str | None = None) -> str | None:
             :py:func:`foca.security.auth.namespace_subject`), or, prefixed
             with `access_control.subject_prefix`, is not a valid value of
             policy rules (cf.
-            :py:func:`validate_rule_value`, e.g., as it contains a comma
+            :py:func:`validate_rule_value`, for example, as it contains a comma
             or line break); for a user
             named in the header, an
             :py:class:`foca.errors.InvalidFieldsProblem` that names the
@@ -360,18 +360,18 @@ def _has_global_roles(enforcer: Enforcer) -> bool:
 def get_current_roles() -> list[str]:
     """Get the roles of the current request, as access control applies them.
 
-    Use this, e.g., to restrict features of an app to roles, consistently
+    Use this, for example, to restrict features of an app to roles, consistently
     with the policies (cf. :py:func:`is_permitted`).
 
     Returns:
         The role of the service client (`access_control.client_mapping`),
         if mapped, and the roles from group claims (cf.
         :py:func:`get_current_groups`), followed by the roles that global
-        role rules (`g`, e.g., `g, user:alice, admin`) grant to the
+        role rules (`g`, for example, `g, user:alice, admin`) grant to the
         identity or these roles, also transitively, if access control is
         enabled and its model defines global roles; without duplicates.
         Empty if the request has neither a user nor a service client
-        (e.g., a token without the identity claim).
+        (for example, a token without the identity claim).
 
     Raises:
         pymongo.errors.PyMongoError: The stored rules could not be read.
@@ -416,7 +416,7 @@ def get_claim_groups(issuer: Any) -> str | None:
     Returns:
         The `claim_groups` of the issuer's settings in `auth.issuers`, or by
         default (also for untrusted issuers) `access_control.claim_groups`;
-        `None` if no group claim applies (e.g., an empty `claim_groups` of
+        `None` if no group claim applies (for example, an empty `claim_groups` of
         the issuer).
     """
     claim_groups = _get_access_control_config().claim_groups
@@ -430,7 +430,7 @@ def get_claim_groups(issuer: Any) -> str | None:
 def get_current_group_values() -> list[str]:
     """Get values of the group claim of the current request.
 
-    Use this, e.g., to only let users grant roles to groups they are members
+    Use this, for example, to only let users grant roles to groups they are members
     of (cf. :py:func:`add_resource_role`).
 
     Returns:
@@ -491,7 +491,7 @@ def _get_requested_roles() -> set[str]:
 def get_available_opt_in_roles() -> list[str]:
     """Get the opt-in roles that the subject of the current request may use.
 
-    Use this, e.g., to let a `/me` endpoint report whether a user may switch
+    Use this, for example, to let a `/me` endpoint report whether a user may switch
     to admin mode, together with :py:func:`get_active_opt_in_roles`.
 
     Returns:
@@ -530,7 +530,7 @@ def get_current_groups() -> list[str]:
         (`access_control.opt_in_roles`) only if the request asks for them
         (cf. :py:func:`get_active_opt_in_roles`). Values without a mapping
         are dropped if a mapping is set. Without a mapping, values are
-        prefixed with `group:` (e.g., `group:vo-members`), so that they
+        prefixed with `group:` (for example, `group:vo-members`), so that they
         cannot collide with role names. If a mapping and
         `access_control.keep_group_subjects` are set, all values are
         additionally returned with that prefix, after the mapped roles.
@@ -557,13 +557,13 @@ def grants_opt_in_role(
     Rules must not grant opt-in roles to any subject, also not to other
     opt-in roles: the role would then apply without opt-in, or with the
     opt-in of another role, which :py:func:`get_active_opt_in_roles` would
-    not report. Role rules are those of policy types `g*` (e.g., `g`,
+    not report. Role rules are those of policy types `g*` (for example, `g`,
     `g2`), whose first values are a subject and a role. Object groupings of
-    other models (e.g., `g2` of `default_model.conf`) are checked alike, so
+    other models (for example, `g2` of `default_model.conf`) are checked alike, so
     they must not use names of opt-in roles.
 
     Args:
-        subject: Subject of the rule (e.g., `user:alice` or a role); not
+        subject: Subject of the rule (for example, `user:alice` or a role); not
             used, as no subject may be granted an opt-in role.
         role: Role that the rule grants.
         opt_in_roles: Opt-in roles; default to `access_control.opt_in_roles`
@@ -693,23 +693,23 @@ def _get_enforcer_cache() -> EnforcerCache:
 def locked_enforcer() -> Iterator[Enforcer]:
     """Use the Casbin enforcer of the app, with current policies.
 
-    The enforcer is shared by the threads of the app instance (e.g., of a
+    The enforcer is shared by the threads of the app instance (for example, of a
     gunicorn worker) and updated when stored policy rules change, so it is
     used while holding a lock: other threads wait for the lock to use the
-    enforcer meanwhile. Use it briefly, e.g., without waiting for other
+    enforcer meanwhile. Use it briefly, for example, without waiting for other
     services. Do not store it for later use, and do not change it
-    directly; change policy rules via the adapter (e.g., via FOCA's
+    directly; change policy rules via the adapter (for example, via FOCA's
     helpers), which records the changes for all app instances.
 
     Before the enforcer is used, the changes of stored rules made since the
-    last use (e.g., via FOCA's helpers, the permissions API, or another app
+    last use (for example, via FOCA's helpers, the permissions API, or another app
     instance) are applied, so that a rule granted or revoked applies from
     the next use in any app instance. Rules changed in the database
     directly are only noticed after
     :py:meth:`foca.security.access_control.foca_casbin_adapter.adapter.Adapter.mark_changed`.
 
     If `access_control.resource_roles_cover_subpaths` is set, roles of
-    resource-scoped role definitions (with three fields, e.g.,
+    resource-scoped role definitions (with three fields, for example,
     `g2 = _, _, _`) also apply to sub-paths of the resource path they were
     granted on. When policies are first loaded, a warning is logged for
     each stored resource-scoped role that is a subject (cf.
@@ -883,8 +883,8 @@ def is_permitted_for(path: str, method: str = "GET") -> bool:
 
     The decision of policies for a request with the token and the opt-in
     roles of the current request (cf. :py:func:`is_permitted`) to another
-    path, e.g., for showing only what a caller may open. The route of the
-    path decides whether policies apply: if it doesn't enforce them (e.g.,
+    path, for example, for showing only what a caller may open. The route of the
+    path decides whether policies apply: if it doesn't enforce them (for example,
     public operations, those that set `x-foca-access-control: false` and
     self-service ones), the caller is permitted. This is a decision of
     policies only: operations that don't enforce policies may still require
@@ -893,12 +893,12 @@ def is_permitted_for(path: str, method: str = "GET") -> bool:
 
     The caller is who the current operation validated: on public operations
     (`security: []`), tokens aren't validated, so callers count as anonymous;
-    use optional authentication (e.g., `[{bearerAuth: []}, {}]`) there.
+    use optional authentication (for example, `[{bearerAuth: []}, {}]`) there.
     Denials are logged as `DEBUG`, as no request was denied. Each call on a
     route enforcing policies checks for changes of rules in the database, so
     avoid calling it for many resources in one request.
 
-    Can also be called without a request, e.g., on startup, in an app
+    Can also be called without a request, for example, on startup, in an app
     context: there is no caller then.
 
     Args:
@@ -909,8 +909,8 @@ def is_permitted_for(path: str, method: str = "GET") -> bool:
     Returns:
         `True` if the route of the path and method doesn't enforce policies,
         or if they allow the caller (cf. :py:func:`is_permitted`); `False`
-        if they don't, if the caller can't be identified (e.g., without a
-        token), or if no route serves the path and method directly (e.g.,
+        if they don't, if the caller can't be identified (for example, without a
+        token), or if no route serves the path and method directly (for example,
         if it would redirect, or the method is empty and the path doesn't
         start with one slash).
     """
@@ -1162,26 +1162,26 @@ def add_resource_role(
     """Grant a subject a role on a resource.
 
     Requires a model with resource-scoped roles, i.e., a role definition
-    `<ptype> = _, _, _` (e.g., `g2` in `resource_role_model.conf`).
+    `<ptype> = _, _, _` (for example, `g2` in `resource_role_model.conf`).
 
     Roles granted to a group apply to all subjects whose group claim
     (`access_control.claim_groups`) contains the group, if group claim
     values are used as subjects, i.e., if `access_control.group_mapping` is
     not set, or if `access_control.keep_group_subjects` is set; otherwise,
     a warning is logged, as the role would not apply. Which
-    subjects may grant roles to which groups is up to the app (e.g., only
+    subjects may grant roles to which groups is up to the app (for example, only
     to groups they are members of, cf.
     :py:func:`get_current_group_values`).
 
     Args:
         subject: Subject to grant role to, without prefix: a user identifier
-            (e.g., as returned by :py:func:`get_current_subject`), a group
+            (for example, as returned by :py:func:`get_current_subject`), a group
             claim value if `subject_type` is `group`, or a client ID of a
-            service client if `subject_type` is `client` (e.g., as returned
+            service client if `subject_type` is `client` (for example, as returned
             by :py:func:`get_current_client`). It is prefixed with
             `access_control.subject_prefix`, `group:` or `client:`,
             respectively, in the rule.
-        role: Role to grant (e.g., `owner`).
+        role: Role to grant (for example, `owner`).
         resource: Resource to grant role on, i.e., its full request path.
         ptype: Policy type of resource-scoped role rules.
         subject_type: Type of the subject: `user`, `group` or `client`.
@@ -1348,7 +1348,7 @@ def remove_resource_role(
         subject: Subject to revoke role from, without prefix: a user
             identifier, a group claim value if `subject_type` is `group`, or a
             client ID if `subject_type` is `client`.
-        role: Role to revoke (e.g., `owner`).
+        role: Role to revoke (for example, `owner`).
         resource: Resource to revoke role on, i.e., its full request path.
         ptype: Policy type of resource-scoped role rules.
         subject_type: Type of the subject: `user`, `group` or `client`.
@@ -1358,7 +1358,7 @@ def remove_resource_role(
         set via the app's configuration (`access_control.policies`), in
         which case a warning is logged and the configured rule is kept, as
         it would be added again on the next start. All other stored copies
-        of the rule are removed (e.g., if it was stored twice by concurrent
+        of the rule are removed (for example, if it was stored twice by concurrent
         requests, or also added via the permissions API).
 
     Raises:
@@ -1367,7 +1367,7 @@ def remove_resource_role(
             resource is not a valid value for policy rules. Unlike
             :py:func:`add_resource_role`, empty subjects and roles starting
             with `access_control.subject_prefix`, `group:` or `client:` are
-            accepted, so that such rules (e.g., stored before they were
+            accepted, so that such rules (for example, stored before they were
             rejected) can be revoked.
     """
     # Subject and role checks of `add_resource_role()` do not apply here
@@ -1410,7 +1410,7 @@ def list_resource_roles(
         subject_type: Type of subjects to list roles of: `user`, `group` or
             `client`. If `None`, roles of all subjects are listed, with user
             identifiers without `access_control.subject_prefix` and all other
-            subjects as is (e.g., `group:vo-members`), so that a user whose
+            subjects as is (for example, `group:vo-members`), so that a user whose
             identifier starts with `group:` or `client:` cannot be told apart
             from a group or client; pass the type to tell them apart.
 
@@ -1440,10 +1440,10 @@ def remove_resource(
     resource: str,
     ptype: str = RESOURCE_ROLE_PTYPE,
 ) -> bool:
-    """Revoke all roles granted on a resource, e.g., after deleting it.
+    """Revoke all roles granted on a resource, for example, after deleting it.
 
     Only roles granted on exactly `resource` are revoked, not roles granted
-    on its sub-paths (e.g., `/services/1/files` for `/services/1`) or on
+    on its sub-paths (for example, `/services/1/files` for `/services/1`) or on
     the path with a trailing slash; revoke these separately. Rules set via
     the app's configuration (`access_control.policies`) are kept, with a
     warning, as they would be added again on the next start. Invalid
@@ -1458,7 +1458,7 @@ def remove_resource(
     Returns:
         `True` if any roles were revoked, i.e., if this call removed valid
         rules that are not also set via the configuration. Removing a
-        stored copy of a configured rule (e.g., one added before it was
+        stored copy of a configured rule (for example, one added before it was
         configured) or an invalid rule does not revoke a role, nor does
         removing rules that a concurrent call removed first.
 

@@ -33,20 +33,20 @@ the Connexion app that `create_app()` returns, as in
 the Connexion app, and that keep no `Foca` instance in a module, can't be targeted: for
 them, moving these tasks out of startup needs a change in the app, such as a module-level
 `Foca` instance or a function returning one. `foca` can only tell what a function returns
-by calling it, so with such a factory, what the function does itself (e.g., writing to
+by calling it, so with such a factory, what the function does itself (for example, writing to
 the database) runs before `foca` exits with code 2. `Foca` instances created while the
-module loads, the function runs or the command runs (e.g., in a worker module that a
+module loads, the function runs or the command runs (for example, in a worker module that a
 controller imports) don't write to the database on startup. What the module
 writes to the standard output goes to the standard error, so that the output of the
 commands stays clean.
 
-`foca --help` and, e.g., `foca export-spec --help` tell the options.
+`foca --help` and, for example, `foca export-spec --help` tell the options.
 
 | Exit code | Meaning |
 |-----------|---------|
 | 0 | Success |
-| 1 | Errors of the configuration or the task, e.g., a validation error, or the database not being available; written to the standard error, without traceback |
-| 2 | Errors of usage, e.g., an unknown option or an `--app` that can't be found |
+| 1 | Errors of the configuration or the task, for example, a validation error, or the database not being available; written to the standard error, without traceback |
+| 2 | Errors of usage, for example, an unknown option or an `--app` that can't be found |
 
 ## Commands
 
@@ -57,7 +57,7 @@ Loads and validates the configuration and runs the startup checks of the app and
 without writing to the database, so it's fit as a CI or Helm test step. It does create
 the app, as the checks need it: specifications are checked by registering them with the
 app, and the checks of access control and the service info work on it. Checks that your
-app's functions run on startup (e.g., [fields of the service info computed at
+app's functions run on startup (for example, [fields of the service info computed at
 runtime](configuration/service-info.md)) run too, and what they need must be available.
 Configured policy rules are checked. The startup steps that the
 [switches](#startup-switches) cover aren't run, so this doesn't find conflicting indexes
@@ -98,39 +98,39 @@ base path. The permissions API isn't exported.
 
 Rewrites the bare users of stored policy rules (`user:<subject>`) to users of a trusted
 issuer, namespaced as `user:<namespace>|<subject>` (see [several trusted
-issuers](authentication.md#several-trusted-issuers)), e.g., the users that an app
+issuers](authentication.md#several-trusted-issuers)), for example, the users that an app
 stored up to FOCA 0.22, when subjects of a single issuer were bare (see [Migrating
 to 0.23.0](migration-0.23.md#subjects-are-always-namespaced-by-issuer)). The argument
 is the namespace of the issuer whose users are bare: by default, the issuer itself, as
 in `security.auth.issuers`. Users that start with the namespace of a trusted issuer and
-`|` are kept, so that the command can run again, e.g., after an interrupted run; all
-others count as bare, also those containing `|` (e.g., `user:auth0|123`), and also
+`|` are kept, so that the command can run again, for example, after an interrupted run; all
+others count as bare, also those containing `|` (for example, `user:auth0|123`), and also
 namespaced users of issuers that are no longer trusted: remove or rewrite their rules
 first. So don't choose namespaces that the issuer's subjects may start with, followed
-by `|` (e.g., `auth0` for subjects like `auth0|123`): such subjects count as namespaced
+by `|` (for example, `auth0` for subjects like `auth0|123`): such subjects count as namespaced
 already. The command reports the stored rules whose users start with the namespace of
 any trusted issuer and `|`.
 
-Only stored rules that aren't configured are rewritten (e.g., written via the
+Only stored rules that aren't configured are rewritten (for example, written via the
 permissions API or by the [resource ownership
-helpers](access-control.md#resource-ownership)), in any of their values (e.g., owners
+helpers](access-control.md#resource-ownership)), in any of their values (for example, owners
 in `g2` rules). Stored configured rules are counted, but kept, as the app replaces them
 with those of `security.access_control.policies` (on startup, or with `sync-policies`):
 namespace the users there, as the app refuses to start while configured rules name
 bare users (cf. [startup
 checks](configuration/access-control.md#startup-checks)). Rules whose
 namespaced users wouldn't be valid rule values (more than 1024 characters) are counted
-and kept, and so are roles of bare users on resources (e.g., `g2` rules) on which the
-namespaced user had a stored role before the run, e.g., granted or changed since the
+and kept, and so are roles of bare users on resources (for example, `g2` rules) on which the
+namespaced user had a stored role before the run, for example, granted or changed since the
 upgrade, so that the command doesn't add to roles changed since. The rules are then
 marked as changed, so that running app instances load them again. With `--dry-run`, the
 command only counts the rules.
 
-Run the command while no instance of the old version writes rules (e.g., in a Helm
+Run the command while no instance of the old version writes rules (for example, in a Helm
 `pre-upgrade` hook with the old instances scaled down, or right after the upgrade): rules
 that such instances write or change during the run may stay bare, and rules changed
 during the run aren't rewritten or counted. Running the command again rewrites them, and
-also marks the rules as changed if an earlier run was interrupted (e.g., killed) before
+also marks the rules as changed if an earlier run was interrupted (for example, killed) before
 doing so. Roles of bare users on resources on which an interrupted run already
 namespaced another role of the user count as roles of the namespaced user before the
 run, and are kept: the output counts them; rewrite or remove them yourself.
@@ -138,7 +138,7 @@ run, and are kept: the output counts them; rewrite or remove them yourself.
 It fails if access control isn't enabled, if no trusted issuer has the namespace, and
 if an issuer keeps its subjects bare (`namespace: ""`), as bare users are then that
 issuer's. Run it once the configuration trusts the issuer with its namespace, i.e.,
-with the configuration of the new version. Data that the app stores itself, e.g.,
+with the configuration of the new version. Data that the app stores itself, for example,
 owners in documents (cf. `set_owner_field()`), isn't rewritten.
 
 
@@ -165,6 +165,6 @@ security:
   Configured rules are still checked on startup, but the check for stored rules that
   group settings keep from applying moves to the command.
 
-Run the commands before you start the new version, e.g., in a Helm `pre-upgrade` hook or
+Run the commands before you start the new version, for example, in a Helm `pre-upgrade` hook or
 an init container of a single replica, as without them, the indexes that queries rely on
 and the configured rules won't be there.

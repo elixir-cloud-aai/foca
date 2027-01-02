@@ -339,7 +339,7 @@ class ServerConfig(FOCABaseConfig):
         max_content_length: Maximum size of request bodies in bytes, set as
             Flask's `MAX_CONTENT_LENGTH`; larger bodies are rejected with
             `413` before requests are handled, also if their size is not
-            declared (e.g., chunked bodies, which are read up to one byte
+            declared (for example, chunked bodies, which are read up to one byte
             more than the limit). By default 10 MiB. If ``None``, bodies are
             not limited by the app. As bodies may be read before requests
             are authenticated, keep a limit here or in a reverse proxy or
@@ -355,11 +355,11 @@ class ServerConfig(FOCABaseConfig):
             beyond `max_content_length`.
         public_url: Absolute `http` or `https` URL of the app as clients see
             it, including any path prefix of a reverse proxy or ingress
-            (e.g., ``https://api.example.org/my-app/``), but not the root
+            (for example, ``https://api.example.org/my-app/``), but not the root
             path of the app (`SCRIPT_NAME`), which
             :py:func:`foca.utils.urls.get_public_url` appends. Checked
             like by :py:func:`foca.utils.urls.check_url` (no user info) and
-            normalized (cf. :py:func:`foca.utils.urls.normalize_url`; e.g.,
+            normalized (cf. :py:func:`foca.utils.urls.normalize_url`; for example,
             no trailing slash); must not have a query or fragment. If
             ``None``, the app has no public URL, and
             :py:func:`foca.utils.urls.get_public_url` raises an error.
@@ -429,7 +429,7 @@ class ExceptionConfig(FOCABaseConfig):
 
     Error responses are problem details as per RFC 9457, by default with
     media type `application/problem+json` (cf. `media_type`). By default,
-    exceptions with an HTTP error status code (e.g., werkzeug and Connexion
+    exceptions with an HTTP error status code (for example, werkzeug and Connexion
     exceptions) are mapped to problem details with that status and its
     standard reason phrase as title (as per RFC 9110 for `413`, `414`, `416`
     and `422` on all Python versions), and all other exceptions to `500
@@ -440,11 +440,11 @@ class ExceptionConfig(FOCABaseConfig):
     Args:
         mapping: Path to a dictionary mapping exception classes to problem
             details, as a dot-separated path to the module, followed by the
-            name of the dictionary, e.g., ``myapp.errors.problems`` for
+            name of the dictionary, for example, ``myapp.errors.problems`` for
             dictionary ``problems`` in module ``myapp.errors`` (must be
             importable). Problem details are dictionaries with members
             `status` (HTTP status code, 400 to 599) and `title`, and any
-            other members (e.g., `detail` or `type`). Exceptions that are
+            other members (for example, `detail` or `type`). Exceptions that are
             not listed are handled like their closest listed base class.
         public_members: Members of problem details that are returned to
             clients. If ``None``, all members are returned. Problem details
@@ -452,7 +452,7 @@ class ExceptionConfig(FOCABaseConfig):
         logging: Specifies if and how exceptions and their problem details
             are logged.
         media_type: Media type (`Content-Type`) of all error responses, as
-            `type/subtype`, with subtype `json` or suffix `+json`, e.g.,
+            `type/subtype`, with subtype `json` or suffix `+json`, for example,
             ``application/json`` for APIs whose specifications declare it for
             error responses (as many GA4GH API specifications do). The body
             is the same for all media types.
@@ -474,7 +474,7 @@ class ExceptionConfig(FOCABaseConfig):
             rejected by Connexion's validation (with `validation_details`) is
             the validator's reason, which may quote rejected values of the
             request and parts of the schema. Defaults to false: the
-            `detail` names the invalid fields by location and code, e.g.,
+            `detail` names the invalid fields by location and code, for example,
             ``Invalid fields: #/name (too-long)``, without their values (the
             locations are pointers or parameter names, which may include keys
             of the request); if no invalid fields are listed (or `errors` isn't
@@ -1001,17 +1001,17 @@ class RefusedRulesConfig(FOCABaseConfig):
     :py:func:`foca.security.access_control.refused_rules.check_refused`).
 
     Args:
-        policy_types: Policy types of which no rules can be written (e.g.,
+        policy_types: Policy types of which no rules can be written (for example,
             `g2`, for resource-scoped roles).
         roles: Roles that role rules (policy types `g*`) can't grant, also not
-            to other roles (e.g., `owner`, so that nobody can make themselves
+            to other roles (for example, `owner`, so that nobody can make themselves
             owner of all resources via `g`), nor subjects or roles that inherit
-            them via rules in effect of the same policy type (e.g., `team-lead`
+            them via rules in effect of the same policy type (for example, `team-lead`
             with `[g, team-lead, owner]`).
         paths: Paths for which no rules can be written, as `keyMatch2` patterns
             of full request paths (`*`, only after `/`, matches any
             characters, also `/`;
-            `:name` one segment, e.g., `/ga4gh/tes/v1/tasks/*`). They may start
+            `:name` one segment, for example, `/ga4gh/tes/v1/tasks/*`). They may start
             with the placeholder `{base_path}`, which is replaced by the base
             path of each of the app's APIs. Rules are refused if a value that
             is a path (`obj` fields of policy definitions, the resources of
@@ -1113,13 +1113,13 @@ class AccessControlConfig(FOCABaseConfig):
             options to take effect; requires trusted token issuers
             (`AuthConfig.issuers`).
         api_enabled: Register the permissions API. If `False`, policies are
-            still enforced, including stored ones (e.g., added via the API
+            still enforced, including stored ones (for example, added via the API
             before), which `policies` doesn't remove.
         api_base_path: Base path of the default specification of the permissions
             API. A custom one (`api_specs`) wins, with a warning.
         api_refused_rules: Policy types, roles and paths of rules that the
             permissions API refuses to create or update (cf.
-            :py:class:`RefusedRulesConfig`), e.g., so that whoever may manage
+            :py:class:`RefusedRulesConfig`), for example, so that whoever may manage
             rules can't grant themselves access to the resources of others.
             By default, none.
         api_specs: Path to a custom API specification of the permissions
@@ -1133,7 +1133,7 @@ class AccessControlConfig(FOCABaseConfig):
             they are and whether they are admins.
         me_path: Path of the endpoint.
         me_hook: Dot-separated path to a function without arguments returning
-            further fields for the response of the endpoint, e.g.,
+            further fields for the response of the endpoint, for example,
             ``my_app.access.me_fields``. They can't replace those of FOCA.
         db_name: Name of the database of the policy collection. If it is the
             name of one of the app's databases, the policy collection is
@@ -1148,12 +1148,12 @@ class AccessControlConfig(FOCABaseConfig):
         claim_identity: Claim of the validated JSON Web Token (JWT) used as
             the subject for enforcing policies. If None, use
             `AuthConfig.claim_identity`.
-        subject_prefix: Prefix added to the subject in policy rules (e.g.,
+        subject_prefix: Prefix added to the subject in policy rules (for example,
             `user:alice`), so that subjects cannot collide with role names.
             Must not be empty and must not overlap with `group:`, the prefix
             of group claim values.
         claim_groups: Claim of the validated JWT listing groups or
-            entitlements of the subject (e.g., `eduperson_entitlement`). If
+            entitlements of the subject (for example, `eduperson_entitlement`). If
             set, its values are used as additional subjects (roles) when
             enforcing policies, prefixed with `group:` unless
             `group_mapping` is set. Must not have surrounding whitespace, as
@@ -1171,11 +1171,11 @@ class AccessControlConfig(FOCABaseConfig):
         keep_group_subjects: Whether to also use all values of
             `claim_groups`, prefixed with `group:`, as subjects if
             `group_mapping` is set, i.e., in addition to the roles they are
-            mapped to (e.g., to grant resource-scoped roles to groups). Has
+            mapped to (for example, to grant resource-scoped roles to groups). Has
             no effect without `group_mapping`, as values are then always
             used as such.
         opt_in_roles: Roles (of `group_mapping`) that apply only to requests
-            that ask for them in the header `opt_in_header` (e.g., `admin`,
+            that ask for them in the header `opt_in_header` (for example, `admin`,
             so that admins act as regular users unless they opt in). Like
             mapped roles, they must not be `resource_roles` or start with a
             prefix of subjects. Asking
@@ -1184,12 +1184,12 @@ class AccessControlConfig(FOCABaseConfig):
             apply, and rules must not grant opt-in roles (cf.
             :py:func:`foca.security.access_control.enforcement.grants_opt_in_role`
             and the guide on opt-in roles). Roles that no group is mapped
-            to are allowed (e.g., in the base config of an app, whose
+            to are allowed (for example, in the base config of an app, whose
             deployments set the mapping), but nobody can opt in to them; the
             app warns of them on startup. If empty (default), all mapped
             roles always apply.
         opt_in_header: Request header in which requests ask for opt-in
-            roles, as a comma-separated list (e.g., `X-Request-Roles:
+            roles, as a comma-separated list (for example, `X-Request-Roles:
             admin`). Must be a valid header name without `_` (which servers
             such as Gunicorn drop), other than `auth.on_behalf_of_header`.
         require_enforced: Refuse to start (`ValidationError`) if `enforce` isn't
@@ -1202,7 +1202,7 @@ class AccessControlConfig(FOCABaseConfig):
             `group_mapping`, with `claim_groups` set) or service client (via
             `client_mapping`) is mapped to the role `admin` and no rule of
             `policies` that applies grants it, instead of logging a warning.
-            Roles granted via stored policy rules (e.g., via the permissions
+            Roles granted via stored policy rules (for example, via the permissions
             API) are not checked.
         client_mapping: Mapping of service clients (client IDs of
             `AuthConfig.service_clients`) to roles. Requests with service
@@ -1211,13 +1211,13 @@ class AccessControlConfig(FOCABaseConfig):
             clients cannot be mapped. Roles are restricted as for
             `group_mapping`.
         resource_roles_cover_custom_methods: Whether resource-scoped roles also
-            apply to custom methods of their resources (AIP-136), e.g., to
+            apply to custom methods of their resources (AIP-136), for example, to
             `/tasks/1:cancel` for a role on `/tasks/1`. Don't use it if
             identifiers of resources may contain `:`, as `/tasks/1:2` would
             then count as a custom method of `/tasks/1`.
         resource_roles_cover_subpaths: Whether resource-scoped roles (role
-            definitions with three fields, e.g., `g2 = _, _, _`) granted on
-            a resource path also apply to its sub-paths (e.g., a role on
+            definitions with three fields, for example, `g2 = _, _, _`) granted on
+            a resource path also apply to its sub-paths (for example, a role on
             `/services/ABC` also applies to `/services/ABC/permissions`, but
             not to `/services/ABCD`). What a role may do on a sub-path is
             still decided by policy rules.
@@ -1239,10 +1239,10 @@ class AccessControlConfig(FOCABaseConfig):
             permissions that apply to them via the permissions API (rules
             whose subject is the prefixed subject, one of its roles from
             group claims, or `*`). Subjects allowed to list and get all
-            permissions (e.g., admins) still get all of them. Write
+            permissions (for example, admins) still get all of them. Write
             operations are not affected.
         policies: Policy rules the app relies on, each given as its policy
-            type followed by its values (e.g., `["p", "*", "/pets", "GET"]`).
+            type followed by its values (for example, `["p", "*", "/pets", "GET"]`).
             Values may contain the placeholder `{base_path}`, replaced on
             startup by the base path of the app's API (with several APIs, a
             rule for each).
@@ -1631,7 +1631,7 @@ class AccessControlConfig(FOCABaseConfig):
     def validate_opt_in_roles(self) -> Self:
         """Ensure that opt-in roles apply only to requests that ask for them.
 
-        Opt-in roles that no group is mapped to are allowed, e.g., in the
+        Opt-in roles that no group is mapped to are allowed, for example, in the
         base config of an app whose deployments set `group_mapping`; nobody
         can opt in to them, and `Foca.create_app()` warns of them (cf.
         :py:func:`foca.security.access_control.register_access_control.check_opt_in_roles`).
@@ -1641,7 +1641,7 @@ class AccessControlConfig(FOCABaseConfig):
 
         Raises:
             ValueError: A configured role rule of `policies` (`g`, also
-                resource-scoped, e.g., `g2`) grants an opt-in role (e.g.,
+                resource-scoped, for example, `g2`) grants an opt-in role (for example,
                 `[g, "user:alice", admin]`), also to another opt-in role, as
                 the role would then apply without asking for it.
         """
@@ -1801,14 +1801,14 @@ class AccessControlConfig(FOCABaseConfig):
 class ServiceClientConfig(FOCABaseConfig):
     """Model for a service client, i.e., a client using its own tokens.
 
-    Services call each other with OAuth 2.0 client-credentials tokens (e.g.,
+    Services call each other with OAuth 2.0 client-credentials tokens (for example,
     a workflow engine calling a task service), which represent the client,
     not a user, and have no user info. A token is a service token of a
     service client if it was issued by the client's `issuer` (its `iss`
     claim), to the client (its `client_id` claim, or `azp` without
     `client_id`, is `client_id`), and its subject (the claim configured as
     `AuthConfig.claim_identity`) is `subject`. Other tokens issued to the
-    client (e.g., for users, with their subjects) are user tokens. Check
+    client (for example, for users, with their subjects) are user tokens. Check
     which claims your identity provider puts into client-credentials
     tokens, and set `subject` accordingly.
 
@@ -1823,7 +1823,7 @@ class ServiceClientConfig(FOCABaseConfig):
         on_behalf_of: Whether the client may name the user it acts for (cf.
             `AuthConfig.on_behalf_of_header` and
             :py:func:`foca.security.access_control.get_on_behalf_of_user`),
-            e.g., so that the app makes that user the owner of a resource
+            for example, so that the app makes that user the owner of a resource
             the client creates. Such clients can also list the resources
             of any user they name (cf.
             :py:func:`foca.security.access_control.resource_filter`), so
@@ -1898,7 +1898,7 @@ class IssuerConfig(FOCABaseConfig):
             subjects of different issuers are different users, also if
             only one issuer is trusted, so that trusting another one later
             changes no stored subject. If `None` (default), the issuer. An
-            empty value keeps the issuer's subjects bare, e.g., for an app
+            empty value keeps the issuer's subjects bare, for example, for an app
             whose subjects were stored bare up to FOCA 0.22, so that they
             stay valid without moving data; an explicit opt-out for existing
             deployments, to be reconsidered for FOCA 1.0. At most one issuer
@@ -1914,7 +1914,7 @@ class IssuerConfig(FOCABaseConfig):
             entitlements of the subject (cf.
             `AccessControlConfig.claim_groups`). If `None` (default),
             `AccessControlConfig.claim_groups` applies. An empty value
-            takes no groups from the issuer's tokens, e.g., for an issuer
+            takes no groups from the issuer's tokens, for example, for an issuer
             trusted for login only, whose group claim values could collide
             with those of other issuers.
         userinfo_claims: Claims to add from the issuer's user info if its
@@ -2037,7 +2037,7 @@ class AuthConfig(FOCABaseConfig):
     set, additionally via the issuer's user info endpoint.
 
     Which operations require a bearer token is defined by the security
-    requirements of the operations in the API specifications (e.g., via
+    requirements of the operations in the API specifications (for example, via
     `x-bearerInfoFunc: foca.security.auth.validate_token`).
 
     Args:
@@ -2079,7 +2079,7 @@ class AuthConfig(FOCABaseConfig):
             the tokens, as per the `client_id` claim (RFC 9068) of JWTs or,
             if they have none, the `azp` claim (OpenID Connect), compared
             exactly. If set, JWTs of other clients, and JWTs with neither
-            claim, are rejected, e.g., so that a service behind a gateway
+            claim, are rejected, for example, so that a service behind a gateway
             accepts only tokens obtained by the gateway. Can be used in
             addition to `audience`, or instead of it with `verify_audience`
             set to ``False``. Client IDs are matched for all trusted
@@ -2093,7 +2093,7 @@ class AuthConfig(FOCABaseConfig):
             issuer's user info endpoint, which needs to report the token's
             subject.
         userinfo_claims: Claims to add from the issuer's user info endpoint
-            if the token lacks them, e.g., `eduperson_entitlement`, for
+            if the token lacks them, for example, `eduperson_entitlement`, for
             access control based on group claims (cf.
             `access_control.claim_groups`) with identity providers that
             only provide them via user info. Claims of the token are never
@@ -2121,8 +2121,8 @@ class AuthConfig(FOCABaseConfig):
             `AccessControlConfig.client_mapping`). Client IDs must be unique.
         on_behalf_of_header: Request header in which service clients allowed
             to (cf. `ServiceClientConfig.on_behalf_of`) name the user they
-            act for (e.g., `X-On-Behalf-Of`). If `None`, only the app can
-            pass a named user (e.g., from a request field) to
+            act for (for example, `X-On-Behalf-Of`). If `None`, only the app can
+            pass a named user (for example, from a request field) to
             :py:func:`foca.security.access_control.get_on_behalf_of_user`.
         reject_invalid_tokens: Whether to reject invalid tokens (`401`, with
             an RFC 6750 challenge) also on operations with optional
@@ -2521,14 +2521,14 @@ class CORSConfig(FOCABaseConfig):
 
     Args:
         enabled: Enable/disable CORS for the application.
-        allow_origins: Origins allowed to make cross-origin requests (e.g.,
+        allow_origins: Origins allowed to make cross-origin requests (for example,
             ``https://example.org``), or ``*`` for any origin.
         allow_methods: HTTP methods allowed in cross-origin requests.
         allow_headers: Request headers allowed in cross-origin requests, or
             ``*`` for any header.
         expose_headers: Response headers exposed to the browser.
         allow_credentials: Whether cross-origin requests may include
-            credentials (e.g., cookies). Requires explicit `allow_origins`.
+            credentials (for example, cookies). Requires explicit `allow_origins`.
         max_age: Time (in seconds) for which browsers may cache preflight
             responses. If ``None``, no `Access-Control-Max-Age` header is
             sent.
@@ -2833,7 +2833,7 @@ class MongoConfig(FOCABaseConfig):
         port: Port at which the database is exposed.
         dbs: Mapping of database names (keys) and configuration objects
             (values).
-        client_options: Options of the MongoDB client (PyMongo's names, e.g.,
+        client_options: Options of the MongoDB client (PyMongo's names, for example,
             `maxPoolSize`), passed to `MongoClient`, which fails on unknown
             ones. By default, `serverSelectionTimeoutMS` and `connectTimeoutMS`
             are 5000, and `appname` is the identifier of the service info or
@@ -3353,25 +3353,25 @@ class ServiceInfoConfig(FOCABaseConfig):
     :py:func:`foca.api.service_info.getServiceInfo` (`GET /service-info`),
     built from, in order of precedence, `service`,
     the fields returned by `runtime_fields`, and the version of `package`.
-    Fields and list items set to ``None`` (e.g., in config overlays) are
+    Fields and list items set to ``None`` (for example, in config overlays) are
     removed, also if set at a lower precedence, except for `version`, which
     is then taken from the next source. The service info must be
     valid as per the `Service` schema of the GA4GH service-info
     specification, version 1.0.0.
 
     Args:
-        service: Service info, as per the GA4GH `Service` schema, e.g., with
+        service: Service info, as per the GA4GH `Service` schema, for example, with
             `id`, `name`, `type`, `organization` and `version` (required) and
             `description`, `contactUrl`, `documentationUrl`, `environment`,
             `createdAt` and `updatedAt` (optional, served only if set). Other
             fields are served as they are.
-        package: Name of the app's distribution package (as installed, e.g.,
+        package: Name of the app's distribution package (as installed, for example,
             with `pip install`), whose version is served as `version`,
             unless `service` sets `version` (to a value other than ``None``).
             The package must then be installed.
         runtime_fields: Path to a function returning a dictionary of fields
             that are computed at runtime, as a dot-separated path to the
-            module, followed by the name of the function, e.g.,
+            module, followed by the name of the function, for example,
             ``my_app.service_info.runtime_fields`` (must be importable). It
             is called without arguments, in an app context, on startup and
             for each request. Required fields that it returns may be missing
@@ -3380,7 +3380,7 @@ class ServiceInfoConfig(FOCABaseConfig):
             responses are logged (cf.
             :py:func:`foca.utils.logging.log_traffic`).
         locked_fields: Names of top-level fields that only `runtime_fields`
-            may set, e.g., as they are computed from the config, so that
+            may set, for example, as they are computed from the config, so that
             `service` can't override them. The function must return them.
 
     Attributes:
@@ -3646,7 +3646,7 @@ class ServicePageConfig(FOCABaseConfig):
 
     The page is served by FOCA itself (cf. :py:mod:`foca.api.service_page`), to
     anyone, without authentication. URLs are `https` URLs or references
-    relative to the page (e.g., `/privacy`), unless noted otherwise. All values
+    relative to the page (for example, `/privacy`), unless noted otherwise. All values
     are shown as text, i.e., HTML in them isn't interpreted.
 
     Args:
@@ -3656,7 +3656,7 @@ class ServicePageConfig(FOCABaseConfig):
             FOCA serves that without authentication.
         description: What the service is, in a sentence or two. By default,
             `description` of the service info, as for `title`.
-        operation: How this deployment is used, e.g., how to get access, in
+        operation: How this deployment is used, for example, how to get access, in
             the subset of Markdown of
             :py:func:`foca.utils.service_page.parse_markdown`.
         source_code_url: URL of the source code.

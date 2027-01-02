@@ -121,9 +121,9 @@ def unknown_user_matcher(
     Users are named in rules as `<subject_prefix><namespace>|<subject>`, or
     without namespace for an issuer that keeps its subjects bare (cf.
     :py:func:`foca.security.auth.namespace_subject`). Under the models that
-    FOCA ships, rules naming other users (e.g., bare users of an app that
+    FOCA ships, rules naming other users (for example, bare users of an app that
     stored them up to FOCA 0.22) apply to nobody; custom models may match
-    users in other ways (e.g., `user:*` with `keyMatch`).
+    users in other ways (for example, `user:*` with `keyMatch`).
 
     Args:
         access_control_config: Access control configuration.
@@ -134,7 +134,7 @@ def unknown_user_matcher(
         Pattern matching the rule values (cf.
         :py:func:`foca.security.access_control.foca_casbin_adapter.adapter.unknown_user_pattern`)
         that name users of no trusted issuer, or `None` if any user may apply:
-        no issuer namespaces its subjects (e.g., none is trusted), or the
+        no issuer namespaces its subjects (for example, none is trusted), or the
         model is not one that FOCA ships.
     """
     if not _is_packaged_model(access_control_config.model):

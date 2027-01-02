@@ -69,7 +69,7 @@ MAX_RUN_CHANGES_SIZE = 65536
 
 IMAGE_DIGEST_ENV = "FOCA_IMAGE_DIGEST"
 """Environment variable with the digest of the app's container image, if set
-(e.g., by a Helm chart); stored with the plugin builds."""
+(for example, by a Helm chart); stored with the plugin builds."""
 
 FAILURE_INDEXES: list[dict[str, Any]] = [
     {"keys": {"failed_at": 1}, "options": {"expireAfterSeconds": 30 * 24 * 3600}},
@@ -228,7 +228,7 @@ def changed_paths(
     """List the JSON Pointers at which two JSON values differ.
 
     Objects are compared key by key, and arrays of the same length index
-    by index; arrays of different lengths (e.g., after an insertion, which
+    by index; arrays of different lengths (for example, after an insertion, which
     shifts all later items) and values of other or different types are
     compared as a whole. Pointers longer than :py:data:`MAX_POINTER_LENGTH`
     are recorded as their parent (once).
@@ -337,7 +337,7 @@ def _described_files(payload: Any) -> Any:
 
     Returns:
         The payload; if it is a mapping, with each
-        :py:class:`foca.plugins.model.Attachment` in its arrays (e.g., WES
+        :py:class:`foca.plugins.model.Attachment` in its arrays (for example, WES
         `workflow_attachment`) replaced by its filename, media type, size
         and digest, so that the hashes of changes cover the contents
         without hashing them again per call.
@@ -391,7 +391,7 @@ def _headers(headers: Mapping[str, str], excluded: Iterable[str]) -> dict[str, s
 def change_hash(data: Any) -> str:
     """Hash data for the records of changes, with a key of this process.
 
-    Plain hashes of values with little entropy (e.g., short tokens, user
+    Plain hashes of values with little entropy (for example, short tokens, user
     names) can be guessed offline, and the hashes of changes are compared
     within a run only, so they are keyed (HMAC-SHA256 of the RFC 8785
     form, with a random key per process).
@@ -565,7 +565,7 @@ def build_document(loaded: LoadedPlugin) -> dict[str, Any]:
 
 
 class Collection(Protocol):
-    """Collection that stores documents, e.g., of pymongo."""
+    """Collection that stores documents, for example, of pymongo."""
 
     def update_one(self, filter: Any, update: Any, upsert: bool = ...) -> Any:
         """Update or insert one document.
@@ -596,7 +596,7 @@ class Collection(Protocol):
 class ProvenanceStore:
     """Stores of provenance data in collections of the app.
 
-    The app owns and declares the collections (e.g., in its `db` config);
+    The app owns and declares the collections (for example, in its `db` config);
     documents of plugin builds and pipelines are keyed by hash (`_id`) and
     written once.
 
@@ -693,7 +693,7 @@ class ProvenanceStore:
 
         Args:
             run: Pipeline run.
-            error: Error that ended the run, e.g., a
+            error: Error that ended the run, for example, a
                 :py:class:`foca.plugins.GatewayError`.
 
         Returns:

@@ -329,7 +329,7 @@ class RegistryCache:
     Thread-safe. The registry is read by one thread at a time; meanwhile,
     other threads get the cached backends if there are usable ones (a good
     read within `entry.max_stale` seconds), else they wait for the read
-    (e.g., the first one, or the first after an idle gap). Backends of a
+    (for example, the first one, or the first after an idle gap). Backends of a
     good read are used for `entry.max_stale` seconds at most while the
     registry cannot be read, and only as long as its verifications, whenever
     they can be read, still list them.
@@ -378,7 +378,7 @@ class RegistryCache:
         self._unresolved: set[str] = set()
 
     def reset_lock(self) -> None:
-        """Replace the lock, e.g., in a forked process."""
+        """Replace the lock, for example, in a forked process."""
         self._lock = threading.Lock()
 
     def urls(self, refresh: bool = False) -> list[str]:
@@ -594,6 +594,6 @@ def get_cache(entry: RegistryEntry, api: str) -> RegistryCache:
 
 
 def clear_caches() -> None:
-    """Forget the backends of all registries, e.g., in tests."""
+    """Forget the backends of all registries, for example, in tests."""
     with _caches_lock:
         _caches.clear()

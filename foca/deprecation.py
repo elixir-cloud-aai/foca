@@ -1,10 +1,10 @@
 """Deprecations of FOCA, as warnings and, once per process, in the logs.
 
 Python hides `DeprecationWarning` outside of `__main__` by default, so apps
-served by, e.g., Gunicorn never show them. FOCA therefore also logs each
+served by, for example, Gunicorn never show them. FOCA therefore also logs each
 deprecation once per process, at `WARNING`, on the logger
 :py:data:`LOGGER_NAME`. Processes forked from one that logged a deprecation
-(e.g., Gunicorn's workers) log it again.
+(for example, Gunicorn's workers) log it again.
 
 The public API is :py:func:`warn_deprecated` and :py:data:`LOGGER_NAME`.
 """
@@ -15,7 +15,7 @@ import threading
 import warnings
 
 LOGGER_NAME = "foca.deprecation"
-"""Name of the logger of deprecations, e.g., to silence them in the logs."""
+"""Name of the logger of deprecations, for example, to silence them in the logs."""
 
 _logger = logging.getLogger(LOGGER_NAME)
 
@@ -25,7 +25,7 @@ _lock = threading.Lock()
 
 
 def _forget_logged() -> None:
-    """Forget which deprecations were logged, e.g., in a forked process.
+    """Forget which deprecations were logged, for example, in a forked process.
 
     The lock is replaced rather than taken, as another thread of the parent
     may have held it while forking.
